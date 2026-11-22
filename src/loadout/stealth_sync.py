@@ -42,6 +42,7 @@ from .guarded_write import ChangedDuringSync as _Changed
 from .guarded_write import read_bytes as _read_bytes
 from .guarded_write import write_if_unchanged as _write_document
 from .json_paths import JsonPath, leaf_digest
+from .manifest import mcp_slice_harnesses
 from .native_documents import jsonc_to_json
 from .overlay_leftovers import check_exclude
 from .personal import adopted_facts, adopted_target
@@ -564,25 +565,22 @@ def _collisions(manifest: StealthManifest) -> tuple[str, ...]:
     servers = manifest.servers
     if not servers:
         return ()
-    harnesses = frozenset(
-        target.harness
-        for target in manifest.manifest.permissions
-        if target.harness is not None and target.name == f"{target.harness}-mcp"
-    )
     problems: list[str] = []
-    for path, key in _user_files(harnesses, os.environ):
-        try:
-            names = _user_servers(path, key)
-        except LoadoutError as error:
-            problems.append(str(error))
-            continue
-        problems.extend(
-            f"{path} already defines the MCP server {name}, which the stealth source also defines; "
-            "rename one of them"
-            for name in servers
-            if name in names
-        )
-    return tuple(problems)
+    for harness in sorted(mcp_slice_harnesses(manifest.manifest.permissions)):
+        reaching = manifest.view(harness).servers
+        for path, key in _user_files(frozenset({harness}), os.environ):
+            try:
+                names = _user_servers(path, key)
+            except LoadoutError as error:
+                problems.append(str(error))
+                continue
+            problems.extend(
+                f"{path} already defines the MCP server {name}, which the stealth source also "
+                "defines; rename one of them"
+                for name in reaching
+                if name in names
+            )
+    return tuple(dict.fromkeys(problems))
 
 
 def expansion_notes(expansion: Expansion) -> tuple[str, ...]:

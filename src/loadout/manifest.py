@@ -2,12 +2,14 @@ from __future__ import annotations
 
 import copy
 import tomllib
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
+from .agent_policy import AgentPolicy, parse_agent_policies
 from .errors import LoadoutError
 from .harnesses import DIRECTORY_SLICES, GLOBAL_PRESET, KNOWN_HARNESSES, SliceOutput
+from .item_harnesses import refuse_unoffered
 from .overlay_leftovers import FIRST_REMOVE
 from .server_policy import ServerPolicy, parse_server_policies
 from .skill_policy import SkillPolicy, parse_skill_policies
@@ -142,6 +144,7 @@ class Manifest:
     config_paths: tuple[Path, ...] = ()
     agents: tuple[AgentsTarget, ...] = ()
     server_policies: tuple[ServerPolicy, ...] = ()
+    agent_policies: tuple[AgentPolicy, ...] = ()
 
 
 def _require(block: dict[str, object], key: str, label: str) -> object:
@@ -401,7 +404,7 @@ def _resolve_extends(path: Path) -> tuple[dict[str, object], tuple[Path, ...]]:
             if key in {"extends", "remove"}:
                 continue
             existing = merged.get(key)
-            if key in {"instructions", "permissions", "skills", "servers"} and isinstance(
+            if key in {"instructions", "permissions", "skills", "servers", "agents"} and isinstance(
                 value, dict
             ):
                 targets = dict(existing) if isinstance(existing, dict) else {}
@@ -444,6 +447,7 @@ RESERVED_KEYS = frozenset(
         "permissions",
         "skills",
         "servers",
+        "agents",
         "extends",
         "remove",
         COMMON_BLOCK,
@@ -731,17 +735,34 @@ def _build_manifest(
     try:
         skill_policies = parse_skill_policies(data.get("skills"))
         server_policies = parse_server_policies(data.get("servers"))
+        agent_policies = parse_agent_policies(data.get("agents"))
+        skill_harnesses = {target.harness for target in agent_skills}
+        for policy in skill_policies:
+            refuse_unoffered(
+                f"skills.{policy.name}",
+                policy.harnesses,
+                skill_harnesses,
+                "without an active skills slice",
+            )
+        mcp_harnesses = mcp_slice_harnesses(permissions)
+        for server in server_policies:
+            refuse_unoffered(
+                f"servers.{server.name}",
+                server.harnesses,
+                mcp_harnesses,
+                "without an active mcp slice",
+            )
+        agent_harnesses = {target.harness for target in agent_definitions}
+        for agent in agent_policies:
+            refuse_unoffered(
+                f"agents.{agent.name}",
+                agent.harnesses,
+                agent_harnesses,
+                "without an active agents slice",
+            )
     except LoadoutError as error:
         chain = " + ".join(str(declared) for declared in config_paths or (path,))
         raise LoadoutError(f"{chain}: {error}") from error
-    configured_skill_agents = {target.harness for target in agent_skills}
-    for policy in skill_policies:
-        extra = set(policy.agents or ()) - configured_skill_agents
-        if extra:
-            raise LoadoutError(
-                f"skills.{policy.name} names harness(es) without an active skills slice: "
-                f"{', '.join(sorted(extra))}"
-            )
 
     return Manifest(
         sources=parsed_sources,
@@ -753,6 +774,32 @@ def _build_manifest(
         config_paths=config_paths or (path,),
         agents=agent_definitions,
         server_policies=server_policies,
+        agent_policies=agent_policies,
+    )
+
+
+def target_harness(target: PermissionTarget) -> str | None:
+    """The harness a permission target renders for; a hand-written `[permissions.<name>]`
+    target names none, and its renderer's prefix says which."""
+    if target.harness is not None:
+        return target.harness
+    prefix = target.renderer.split("-", 1)[0]
+    return prefix if prefix in KNOWN_HARNESSES else None
+
+
+def _renders_servers(target: PermissionTarget) -> bool:
+    if target.harness is not None:
+        return target.name == f"{target.harness}-mcp"
+    return target.renderer.endswith("-servers") or target.renderer == "codex-config"
+
+
+def mcp_slice_harnesses(permissions: Iterable[PermissionTarget]) -> frozenset[str]:
+    """The harnesses some target writes MCP servers for: an agent block's active mcp slice,
+    or a hand-written target with a server renderer."""
+    return frozenset(
+        harness
+        for target in permissions
+        if _renders_servers(target) and (harness := target_harness(target)) is not None
     )
 
 

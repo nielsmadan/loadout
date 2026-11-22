@@ -574,7 +574,7 @@ def test_an_unrendered_skill_shares_opaque_document_bytes(project: Path) -> None
         'harnesses = ["codex", "opencode"]\n'
         "\n"
         "[skills.probe]\n"
-        'agents = ["codex", "opencode"]\n'
+        'harnesses = ["codex", "opencode"]\n'
         "render = false\n",
         encoding="utf-8",
     )
@@ -609,7 +609,7 @@ def test_a_supporting_file_is_copied_rather_than_rendered(project: Path) -> None
 def test_a_skill_policy_selects_only_its_named_agents(project: Path) -> None:
     config = project / "loadout/config.toml"
     config.write_text(
-        config.read_text(encoding="utf-8") + '\n[skills.probe]\nagents = ["claude", "droid"]\n',
+        config.read_text(encoding="utf-8") + '\n[skills.probe]\nharnesses = ["claude", "droid"]\n',
         encoding="utf-8",
     )
 

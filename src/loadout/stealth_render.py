@@ -24,14 +24,18 @@ from .permissions.renderers import (
 from .permissions.rules import EMPTY_RULES, Rules
 from .personal import AdoptedFacts, PersonalSource, adopted_claude_servers, permission_target
 from .servers import (
-    Server,
     render_claude_servers,
     render_cursor_servers,
     render_devin_servers,
     render_droid_servers,
     render_pi_servers,
 )
-from .skill_policy import aliased_skill, render_skill_for, selected_skill_agents, skill_aliases_in
+from .skill_policy import (
+    aliased_skill,
+    reaching_skill_harnesses,
+    render_skill_for,
+    skill_aliases_in,
+)
 from .skills import SKILL_DOCUMENT, Skill, check_skill_agents, render_skill, skill_source
 from .stealth_documents import OwnedJson
 from .stealth_manifest import StealthManifest
@@ -83,17 +87,32 @@ def _skill_files(stealth: StealthManifest, root: Path) -> list[tuple[Path, str, 
         tuple(s for s in trees if render_skill_for(s.name, manifest.skill_policies)),
         frozenset(),
     )
-    available = tuple(item.harness for item in manifest.skills)
-    aliases = skill_aliases_in(declaring_file(manifest), trees, manifest.skill_policies)
     placed: list[tuple[Path, str, StealthOutput]] = []
-    for original in trees:
-        selected = selected_skill_agents(original.name, available, manifest.skill_policies)
-        rendered = render_skill_for(original.name, manifest.skill_policies)
-        skill = aliased_skill(original, aliases)
+    for skill, selected, rendered in stealth_skill_selection(stealth):
         for agent in skill_agents(skill, selected, rendered):
             base = root / str(STEALTH_PRESET[agent]["skills"].output)
             placed.extend(_skill_outputs(skill, agent, base, rendered))
     return placed
+
+
+def stealth_skill_selection(
+    stealth: StealthManifest,
+) -> tuple[tuple[Skill, tuple[str, ...], bool], ...]:
+    """Each skill as the stealth source renders it: aliased, the harnesses it reaches, and
+    whether it is rendered per harness."""
+    manifest = stealth.manifest
+    policies = manifest.skill_policies
+    trees = stealth.skill_trees
+    available = tuple(item.harness for item in manifest.skills)
+    aliases = skill_aliases_in(declaring_file(manifest), trees, policies)
+    return tuple(
+        (
+            aliased_skill(original, aliases),
+            reaching_skill_harnesses(original.name, available, policies, stealth.skill_limits),
+            render_skill_for(original.name, policies),
+        )
+        for original in trees
+    )
 
 
 def _skill_outputs(
@@ -111,9 +130,7 @@ def _skill_outputs(
     ]
 
 
-def _json_outputs(
-    stealth: StealthManifest, root: Path, rules: Rules, servers: dict[str, Server]
-) -> list[tuple[Path, str, StealthOutput]]:
+def _json_outputs(stealth: StealthManifest, root: Path) -> list[tuple[Path, str, StealthOutput]]:
     manifest = stealth.manifest
     placed: list[tuple[Path, str, StealthOutput]] = []
 
@@ -123,13 +140,18 @@ def _json_outputs(
             placed.append((root / relative, f"{harness}.{slice_name}", output))
 
     if (target := permission_target(manifest, "claude", "permissions")) is not None:
+        rules = stealth.view("claude").rules
         owned = claude_owned(_target_rules(target, rules), stealth.settings_fragment(target))
         put("claude", "permissions", _with_content(owned))
+    view = stealth.view("droid")
+    rules, servers = view.rules, dict(view.servers)
     if (target := permission_target(manifest, "droid", "permissions")) is not None:
         owned = droid_owned(_target_rules(target, rules), stealth.settings_fragment(target))
         put("droid", "permissions", _with_content(owned))
     if permission_target(manifest, "droid", "mcp") is not None and servers:
         put("droid", "mcp", stealth_seams.serialize_json(render_droid_servers(servers)))
+    view = stealth.view("pi")
+    rules, servers = view.rules, dict(view.servers)
     if (target := permission_target(manifest, "pi", "permissions")) is not None:
         document = render_pi_project(_target_rules(target, rules), {})
         if document != PI_EMPTY_PERMISSIONS:
@@ -142,9 +164,11 @@ def _json_outputs(
 
 
 def _codex_outputs(
-    stealth: StealthManifest, name: str, root: Path, rules: Rules, servers: dict[str, Server]
+    stealth: StealthManifest, name: str, root: Path
 ) -> tuple[list[tuple[Path, str, StealthOutput]], tuple[str, ...]]:
     manifest = stealth.manifest
+    view = stealth.view("codex")
+    rules, servers = view.rules, dict(view.servers)
     permissions = permission_target(manifest, "codex", "permissions")
     codex_rules = _target_rules(permissions, rules) if permissions is not None else EMPTY_RULES
     defined = servers if permission_target(manifest, "codex", "mcp") is not None else {}
@@ -173,9 +197,11 @@ def opencode_shared(stealth: StealthManifest, fragments: str | None) -> dict[Pat
 
 
 def _opencode_outputs(
-    stealth: StealthManifest, root: Path, rules: Rules, servers: dict[str, Server]
+    stealth: StealthManifest, root: Path
 ) -> tuple[list[tuple[Path, str, StealthOutput]], dict[Path, str]]:
     manifest = stealth.manifest
+    view = stealth.view("opencode")
+    rules, servers = view.rules, dict(view.servers)
     fragments = stealth.instruction_fragments("opencode")
     permissions = permission_target(manifest, "opencode", "permissions")
     opencode_rules = _target_rules(permissions, rules) if permissions is not None else None
@@ -194,9 +220,11 @@ def _opencode_outputs(
 
 
 def _cursor_outputs(
-    stealth: StealthManifest, name: str, root: Path, rules: Rules, servers: dict[str, Server]
+    stealth: StealthManifest, name: str, root: Path
 ) -> tuple[list[tuple[Path, str, StealthOutput]], tuple[str, ...]]:
     manifest = stealth.manifest
+    view = stealth.view("cursor")
+    rules, servers = view.rules, dict(view.servers)
     preset = STEALTH_PRESET["cursor"]
     placed: list[tuple[Path, str, StealthOutput]] = []
     if (fragments := stealth.instruction_fragments("cursor")) is not None:
@@ -224,9 +252,11 @@ def _cursor_outputs(
 
 
 def _devin_outputs(
-    stealth: StealthManifest, name: str, root: Path, rules: Rules, servers: dict[str, Server]
+    stealth: StealthManifest, name: str, root: Path
 ) -> tuple[list[tuple[Path, str, StealthOutput]], tuple[str, ...]]:
     manifest = stealth.manifest
+    view = stealth.view("devin")
+    rules, servers = view.rules, dict(view.servers)
     preset = STEALTH_PRESET["devin"]
     placed: list[tuple[Path, str, StealthOutput]] = []
     if (fragments := stealth.instruction_fragments("devin")) is not None:
@@ -257,19 +287,18 @@ def render_stealth(
     stealth: StealthManifest, name: str, target_root: Path, facts: TargetFacts
 ) -> StealthRender:
     manifest = stealth.manifest
-    rules = stealth.rules
-    servers = stealth.servers
+    servers = dict(stealth.view("claude").servers)
 
     placed: list[tuple[Path, str, StealthOutput]] = []
     for harness in ("claude", "droid", "pi"):
         if (text := _instructions(stealth, harness, facts)) is not None:
             relative = str(STEALTH_PRESET[harness]["instructions"].output)
             placed.append((target_root / relative, f"{harness}.instructions", text))
-    placed.extend(_json_outputs(stealth, target_root, rules, servers))
-    codex_placed, notes = _codex_outputs(stealth, name, target_root, rules, servers)
-    opencode_placed, shared = _opencode_outputs(stealth, target_root, rules, servers)
-    cursor_placed, cursor_notes = _cursor_outputs(stealth, name, target_root, rules, servers)
-    devin_placed, devin_notes = _devin_outputs(stealth, name, target_root, rules, servers)
+    placed.extend(_json_outputs(stealth, target_root))
+    codex_placed, notes = _codex_outputs(stealth, name, target_root)
+    opencode_placed, shared = _opencode_outputs(stealth, target_root)
+    cursor_placed, cursor_notes = _cursor_outputs(stealth, name, target_root)
+    devin_placed, devin_notes = _devin_outputs(stealth, name, target_root)
     placed.extend(codex_placed)
     placed.extend(cursor_placed)
     placed.extend(devin_placed)

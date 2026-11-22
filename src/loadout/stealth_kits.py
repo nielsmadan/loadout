@@ -10,6 +10,7 @@ from .emit import (
     aliased_in,
     global_rules,
     global_servers,
+    kit_limits,
     layered_rules,
     layered_servers,
     layered_skill_trees,
@@ -109,9 +110,18 @@ def link_each(
     return tuple(results)
 
 
-def resolve_stealth_kits(names: tuple[str, ...], path: Path) -> ProjectKits:
+def resolve_stealth_kits(
+    names: tuple[str, ...], path: Path, harnesses: tuple[tuple[str, tuple[str, ...]], ...] = ()
+) -> ProjectKits:
     paths = tuple(kit.path for kit in link_kits(names, path))
-    return ProjectKits(paths, load_catalogs(paths)) if paths else NO_KITS
+    if not paths:
+        return NO_KITS
+    return ProjectKits(
+        paths,
+        load_catalogs(paths),
+        kit_limits(names, paths, harnesses),
+        dict(zip(paths, names, strict=True)),
+    )
 
 
 def stealth_instruction_sources(

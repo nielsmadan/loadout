@@ -283,7 +283,9 @@ def test_a_top_level_kits_list_is_refused_with_where_it_belongs(kits: Path, tmp_
 
 def test_a_vendored_hash_table_is_refused(kits: Path, tmp_path: Path) -> None:
     folder = make(tmp_path, '\n[kit.mobile-app]\nvendored = "sha256:00"\n\n[claude]\n')
-    with pytest.raises(LoadoutError, match=r"\[kit\.\*\] is refused: a stealth source links"):
+    with pytest.raises(
+        LoadoutError, match=r"\[kit\.mobile-app\] vendored is refused: a stealth source links"
+    ):
         load_stealth_manifest(folder)
 
 
@@ -353,4 +355,4 @@ def test_a_kit_rule_reaches_the_check_notes(kits: Path, tmp_path: Path) -> None:
     rules.write_text('[shell]\nallow = ["git *"]\n', encoding="utf-8")
     manifest = load_stealth_manifest(make(tmp_path, "\n[droid]\n"))
 
-    assert any("glob 'git *' is not rendered" in note for note in _renderer_notes(manifest))
+    assert any("glob 'git *' is not rendered" in note for note in _renderer_notes(manifest, {}))

@@ -242,7 +242,7 @@ def test_top_level_skill_and_server_aliases_parse(tmp_path: Path) -> None:
         '[servers.figma]\nname = "figma-haufe"\n',
     )
     manifest = load_stealth_manifest(folder).manifest
-    assert [(p.name, p.agents, p.alias) for p in manifest.skill_policies] == [
+    assert [(p.name, p.harnesses, p.alias) for p in manifest.skill_policies] == [
         ("review", None, "review-mine")
     ]
     assert [(p.name, p.alias) for p in manifest.server_policies] == [("figma", "figma-haufe")]

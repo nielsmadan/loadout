@@ -29,31 +29,36 @@ from pathlib import Path
 from typing import Any
 
 from .adapters import OPENCODE_MAPPINGS, PI_MAPPINGS
+from .agent_policy import AgentPolicy, agent_reaches
 from .composition import fragment_paths, load_fragment
 from .destinations import resolve_destination
 from .emit import (
+    CODEX_POLICY_RENDERERS,
     PROJECT_DOCUMENTS,
     SKILLS_SUBDIR,
+    ProjectKits,
     RenderContext,
-    global_rules,
+    TeamSkill,
+    global_view,
+    harness_documents,
     project_agents,
     project_instruction_sources,
     project_kits,
-    project_rules,
-    project_servers,
     project_settings_path,
-    project_skill_trees,
-    project_slice_document,
     refuse_unregistered_global,
+    renderable_rules,
     selected_target,
     settings_document,
+    skill_harnesses,
     skill_trees,
     slice_document,
     source_agents,
+    team_skills,
+    team_views,
     trial_render,
 )
 from .errors import LoadoutError
-from .harnesses import GLOBAL_PRESET
+from .harnesses import CLAUDE_IMPORTS, DISPLAY_NAMES, GLOBAL_PRESET, SHARED_SKILL_READERS
 from .hooks import (
     CLAUDE_EVENTS,
     CODEX_EVENTS,
@@ -64,8 +69,15 @@ from .hooks import (
     devin_hooks,
     unrecognised_events,
 )
+from .kit_catalog import contribution_paths
 from .kits import kit_divergence, unverifiable_kits
-from .manifest import Manifest, load_profile, manifest_path
+from .manifest import (
+    Manifest,
+    load_profile,
+    manifest_path,
+    mcp_slice_harnesses,
+    target_harness,
+)
 from .native_documents import jsonc_to_json
 from .permissions.renderers import (
     CATCH_ALL_RENDERERS,
@@ -76,7 +88,7 @@ from .permissions.renderers import (
     devin_unasked,
     devin_word_prefix,
 )
-from .permissions.rules import Rules, exact_command, is_exact, is_glob
+from .permissions.rules import Rules, exact_command, is_exact, is_glob, mcp_parts
 from .personal import NO_PERSONAL, PersonalTier, personal_inputs
 from .plugins import ADDRESSED_BY, marketplaces, unaddressable, unregistered_marketplaces
 from .project import (
@@ -86,8 +98,12 @@ from .project import (
     project_config_path,
     project_slices,
 )
-from .skill_policy import SkillPolicy, render_skill_for, selected_skill_agents
-from .skills import Skill, loose_skill_files, render_skill
+from .servers import Server
+from .skill_policy import (
+    render_skill_for,
+    selected_skill_harnesses,
+)
+from .skills import loose_skill_files, render_skill
 from .subagents import AGENTS_SUBDIR, Agent, agent_notes, discover_agents
 
 __all__ = [
@@ -349,22 +365,26 @@ def _global_skill_race(manifest: Manifest, environ: Mapping[str, str]) -> tuple[
     available = tuple(target.harness for target in manifest.skills)
     if "opencode" not in available:
         return ()
-    return _claude_skill_race(
-        skill_trees(manifest), available, manifest.skill_policies, environ, "~/.claude/skills"
+    return _claude_skill_race(global_skill_placements(manifest), environ, "~/.claude/skills")
+
+
+def global_skill_placements(manifest: Manifest) -> tuple[TeamSkill, ...]:
+    available = tuple(target.harness for target in manifest.skills)
+    policies = manifest.skill_policies
+    return tuple(
+        (
+            skill,
+            selected_skill_harnesses(skill.name, available, policies),
+            render_skill_for(skill.name, policies),
+        )
+        for skill in skill_trees(manifest)
     )
 
 
 def _claude_skill_race(
-    trees: tuple[Skill, ...],
-    harnesses: tuple[str, ...],
-    policies: tuple[SkillPolicy, ...],
-    environ: Mapping[str, str],
-    claude_skills: str,
+    placements: Iterable[TeamSkill], environ: Mapping[str, str], claude_skills: str
 ) -> tuple[Notice, ...]:
-    races = any(
-        {"claude", "opencode"}.issubset(selected_skill_agents(skill.name, harnesses, policies))
-        for skill in trees
-    )
+    races = any({"claude", "opencode"}.issubset(harnesses) for _, harnesses, _ in placements)
     if not races or not opencode_skills_race(environ):
         return ()
     return (
@@ -569,9 +589,7 @@ def devin_claude_import(
 ) -> tuple[Notice, ...]:
     """Devin reads Claude's instructions, skills and hooks unless its `claude` import is off,
     so with both declared it sees what loadout writes for Claude beside its own copy."""
-    imports = settings.get("read_config_from")
-    off = isinstance(imports, Mapping) and imports.get("claude") is False
-    if off or not {"claude", "devin"}.issubset(harnesses):
+    if not devin_imports_claude(settings) or not {"claude", "devin"}.issubset(harnesses):
         return ()
     return (
         Notice(
@@ -582,6 +600,165 @@ def devin_claude_import(
             'copy; set {"read_config_from": {"claude": false}} in a Devin settings fragment to '
             "stop it; see docs/reference/devin.md#third-party-imports",
         ),
+    )
+
+
+def devin_imports_claude(settings: Mapping[str, Any]) -> bool:
+    imports = settings.get("read_config_from")
+    return not (isinstance(imports, Mapping) and imports.get("claude") is False)
+
+
+_KIND_WORDS = {"agents": "subagents", "mcp": "MCP servers"}
+
+_IMPORT_TERMS = {
+    "cursor": (
+        "while its third-party imports are on, as they are by default",
+        "docs/reference/cursor.md#third-party-imports",
+    ),
+    "devin": (
+        "while its claude import is on, as it is by default",
+        "docs/reference/devin.md#third-party-imports",
+    ),
+    "opencode": (
+        f"while none of {' or '.join(OPENCODE_SKILL_FLAGS)} is set",
+        "docs/reference/opencode.md",
+    ),
+}
+
+
+@dataclass(frozen=True)
+class ItemReach:
+    """One named item and the harnesses that get loadout's copy of it."""
+
+    label: str
+    kind: str
+    harnesses: frozenset[str]
+
+
+def importing_harnesses(
+    environ: Mapping[str, str], devin_settings: Mapping[str, Any]
+) -> frozenset[str]:
+    """The harnesses whose import of Claude's files is on."""
+    return frozenset(
+        {
+            "cursor",
+            *(("devin",) if devin_imports_claude(devin_settings) else ()),
+            *(("opencode",) if opencode_skills_race(environ) else ()),
+        }
+    )
+
+
+def claude_import_limits(
+    declared: Iterable[str], items: Iterable[ItemReach], importing: frozenset[str]
+) -> tuple[Notice, ...]:
+    """An item Claude gets and a declared importer does not still reaches the importer,
+    through what loadout writes for Claude."""
+    importers = sorted(importing.intersection(declared))
+    return tuple(
+        Notice(
+            importer,
+            item.kind,
+            f"{item.label} reaches Claude and not {DISPLAY_NAMES[importer]}, but "
+            f"{DISPLAY_NAMES[importer]} reads Claude's {_KIND_WORDS.get(item.kind, item.kind)} "
+            f"{_IMPORT_TERMS[importer][0]}, so it gets it anyway; see "
+            f"{_IMPORT_TERMS[importer][1]}",
+        )
+        for item in items
+        if "claude" in item.harnesses
+        for importer in importers
+        if importer not in item.harnesses and item.kind in CLAUDE_IMPORTS[importer]
+    )
+
+
+def skill_reach(placements: Iterable[TeamSkill]) -> tuple[ItemReach, ...]:
+    return tuple(
+        ItemReach(f"the skill {skill.name}", "skills", frozenset(harnesses))
+        for skill, harnesses, _ in placements
+    )
+
+
+def server_reach(views: Mapping[str, Mapping[str, Server]]) -> tuple[ItemReach, ...]:
+    names = dict.fromkeys(name for servers in views.values() for name in servers)
+    return tuple(
+        ItemReach(
+            f"the MCP server {name}",
+            "mcp",
+            frozenset(harness for harness, servers in views.items() if name in servers),
+        )
+        for name in names
+    )
+
+
+def agent_reach(
+    agents: Iterable[Agent], readers: Iterable[str], policies: tuple[AgentPolicy, ...]
+) -> tuple[ItemReach, ...]:
+    reading = tuple(readers)
+    return tuple(
+        ItemReach(
+            f"the subagent {agent.name}",
+            "agents",
+            frozenset(h for h in reading if agent_reaches(agent.name, h, policies)),
+        )
+        for agent in agents
+    )
+
+
+def kit_reach(kits: ProjectKits) -> tuple[ItemReach, ...]:
+    """A limited kit's hooks and instructions, which no item table of their own covers."""
+    return tuple(
+        ItemReach(f"[kit.{kits.name(path)}]'s {kind}", kind, frozenset(kits.limits[path]))
+        for path in kits.paths
+        if path in kits.limits
+        for kind in ("hooks", "instructions")
+        if contribution_paths((path,), kind, catalogs=kits.catalogs)
+    )
+
+
+def shared_skill_readers(
+    placements: Iterable[TeamSkill],
+    declared: Iterable[str],
+    folder: str,
+    environ: Mapping[str, str],
+) -> tuple[Notice, ...]:
+    """A skill rendered for Codex lands in a folder other harnesses read too."""
+    reading = tuple(
+        h
+        for h in declared
+        if h in SHARED_SKILL_READERS
+        and h != "codex"
+        and (h != "opencode" or opencode_external_skills_race(environ))
+    )
+    return tuple(
+        Notice(
+            "codex",
+            "skills",
+            f"the skill {skill.name} is written to {folder} for Codex, and "
+            f"{', '.join(DISPLAY_NAMES[h] for h in readers)} read that folder too, although "
+            f"the skill's harnesses leave them out; list them in "
+            f"[skills.{skill.original or skill.name}] harnesses, or leave Codex out",
+        )
+        for skill, harnesses, _ in placements
+        if "codex" in harnesses and (readers := [h for h in reading if h not in harnesses])
+    )
+
+
+def codex_withheld_policy(rules: Rules, withheld: frozenset[str]) -> tuple[Notice, ...]:
+    """Codex cannot hold policy for a server it is not given, so those rules are dropped."""
+    dropped = sorted(
+        {
+            mcp_parts(entry)[0]
+            for entry in (*rules.mcp_deny, *rules.mcp_ask)
+            if mcp_parts(entry)[0] in withheld
+        }
+    )
+    return tuple(
+        Notice(
+            "codex",
+            "mcp",
+            f"deny and ask rules for the MCP server {name} are not written for Codex, which "
+            "does not get the server and keeps a server's approval rules in its definition",
+        )
+        for name in dropped
     )
 
 
@@ -624,9 +801,13 @@ def _permission_notices(manifest: Manifest, profile: str) -> tuple[Notice, ...]:
     selected = [t for t in manifest.permissions if selected_target(t, profile)]
     if not selected:
         return ()
-    rules = global_rules(manifest)
+    view = global_view(manifest)
     found: list[Notice] = []
     for target in selected:
+        target_view = view(target)
+        rules = renderable_rules(target_view, (target.renderer,))
+        if target.renderer in CODEX_POLICY_RENDERERS:
+            found.extend(codex_withheld_policy(target_view.rules, target_view.withheld))
         # `permissions = []` deselects the whole source, not this key in particular —
         # the autonomous profile's mechanism, and reporting it here would fire on
         # every sync that uses it. A legacy target names no agent, so it is
@@ -710,8 +891,38 @@ def collect_notices(
         | {target.harness for target in manifest.skills}
         | {target.harness for target in manifest.agents}
     )
-    found.extend(devin_claude_import(declared, _devin_settings(manifest, root)))
-    found.extend(_agent_notices(source_agents(manifest), tuple(t.harness for t in manifest.agents)))
+    devin_settings = _devin_settings(manifest, root)
+    found.extend(devin_claude_import(declared, devin_settings))
+    view = global_view(manifest)
+    mcp = mcp_slice_harnesses(manifest.permissions)
+    found.extend(
+        claude_import_limits(
+            declared,
+            (
+                *skill_reach(global_skill_placements(manifest)),
+                *server_reach(
+                    {
+                        harness: view(target).servers
+                        for target in manifest.permissions
+                        if (harness := target_harness(target)) in mcp
+                    }
+                ),
+                *agent_reach(
+                    source_agents(manifest),
+                    (t.harness for t in manifest.agents),
+                    manifest.agent_policies,
+                ),
+            ),
+            importing_harnesses(environ, devin_settings),
+        )
+    )
+    found.extend(
+        _agent_notices(
+            source_agents(manifest),
+            tuple(t.harness for t in manifest.agents),
+            manifest.agent_policies,
+        )
+    )
     found.extend(
         Notice(
             owner=source.name,
@@ -776,44 +987,60 @@ def project_notices(
         _agent_notices(
             project_agents(root),
             tuple(h for h in config.harnesses if AGENTS_SUBDIR in PROJECT_PRESET[h]),
+            config.agent_policies,
         )
     )
     kits = project_kits(root, config, RenderContext())
+    team = team_views(root, config, kits)
     rules = personal_inputs(
         personal,
         config.harnesses,
-        project_rules(root, kits, config.server_policies),
-        project_servers(root, kits, config.server_policies),
+        team,
         lambda harness, rules, servers: trial_render(root, harness, rules, servers),
     ).rules
     permissions: list[Notice] = []
     documents: list[Notice] = []
+    slice_documents = harness_documents(root, config.harnesses, kits)
     for agent, slice_name, spec in project_slices(config.harnesses):
         if slice_name == "permissions" and spec.renderer:
             permissions.extend(_renderer_notices(agent, spec.renderer, rules[agent]))
         elif slice_name in PROJECT_DOCUMENTS:
-            document, contributed = project_slice_document(root, slice_name, kits)
+            document, contributed = slice_documents[agent, slice_name]
             if contributed:
                 known = _marketplaces(agent, slice_name, document, environ)
                 documents.extend(notices_for(agent, slice_name, document, known))
+    devin_settings: Mapping[str, Any] = {}
     if "devin" in config.harnesses:
+        settings_path = project_settings_path(root, "devin")
+        devin_settings = json.loads(settings_path.read_text()) if settings_path.is_file() else {}
         permissions.extend(devin_overridden(rules["devin"], devin_user_config(environ)))
-        settings = project_settings_path(root, "devin")
-        found.extend(
-            devin_claude_import(
-                config.harnesses, json.loads(settings.read_text()) if settings.is_file() else {}
-            )
+        found.extend(devin_claude_import(config.harnesses, devin_settings))
+    _, placements = team_skills(root, config, kits)
+    found.extend(
+        claude_import_limits(
+            config.harnesses,
+            (
+                *skill_reach(placements),
+                *server_reach(team.servers),
+                *agent_reach(
+                    project_agents(root),
+                    (h for h in config.harnesses if AGENTS_SUBDIR in PROJECT_PRESET[h]),
+                    config.agent_policies,
+                ),
+                *kit_reach(kits),
+            ),
+            importing_harnesses(environ, devin_settings),
         )
-    trees = project_skill_trees(root, kits)
+    )
+    codex_skills = PROJECT_PRESET["codex"]["skills"].output
     return (
         *found,
         *permissions,
         *documents,
         *_repeated_heading_notices(root, project_instruction_sources(root, config, kits)),
-        *_claude_skill_race(
-            trees, config.harnesses, config.skill_policies, environ, ".claude/skills"
-        ),
-        *_codex_skill_race(trees, config.harnesses, config.skill_policies, environ),
+        *_claude_skill_race(placements, environ, ".claude/skills"),
+        *_codex_skill_race(placements, environ),
+        *shared_skill_readers(placements, skill_harnesses(config), str(codex_skills), environ),
     )
 
 
@@ -876,19 +1103,16 @@ def _marketplaces(
 
 
 def _codex_skill_race(
-    trees: tuple[Skill, ...],
-    harnesses: tuple[str, ...],
-    policies: tuple[SkillPolicy, ...],
-    environ: Mapping[str, str],
+    placements: Iterable[TeamSkill], environ: Mapping[str, str]
 ) -> tuple[Notice, ...]:
     """OpenCode also scans `.agents/skills`, where Codex's variant of a skill lands."""
-    if "opencode" not in harnesses or not opencode_external_skills_race(environ):
+    if not opencode_external_skills_race(environ):
         return ()
     differing = any(
-        {"codex", "opencode"}.issubset(selected_skill_agents(skill.name, harnesses, policies))
-        and render_skill_for(skill.name, policies)
+        {"codex", "opencode"}.issubset(harnesses)
+        and rendered
         and render_skill(skill, "codex") != render_skill(skill, "opencode")
-        for skill in trees
+        for skill, harnesses, rendered in placements
     )
     if not differing:
         return ()
@@ -899,15 +1123,19 @@ def _codex_skill_race(
             message=(
                 f"{OPENCODE_EXTERNAL_SKILL_FLAG} is not set, so OpenCode also scans "
                 ".agents/skills and picks between its variant and Codex's at random; "
-                "export it or restrict the skill's agents; see docs/reference/opencode.md"
+                "export it or restrict the skill's harnesses; see docs/reference/opencode.md"
             ),
         ),
     )
 
 
-def _agent_notices(agents: tuple[Agent, ...], harnesses: tuple[str, ...]) -> tuple[Notice, ...]:
+def _agent_notices(
+    agents: tuple[Agent, ...], harnesses: tuple[str, ...], policies: tuple[AgentPolicy, ...]
+) -> tuple[Notice, ...]:
     return tuple(
         Notice(owner=harness, slice=AGENTS_SUBDIR, message=note)
         for agent in agents
-        for harness, note in agent_notes(agent, harnesses)
+        for harness, note in agent_notes(
+            agent, tuple(h for h in harnesses if agent_reaches(agent.name, h, policies))
+        )
     )

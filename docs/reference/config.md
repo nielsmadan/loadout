@@ -466,7 +466,7 @@ loadout/skills/review/reference.md
 
 `<name>/SKILL.md` is the only skill form; supporting files sit beside it. A loose file directly
 in `skills/` is not a skill — `README.md` silently, anything else with a notice. A skill targets
-every configured harness by default; `[skills.review] agents = ["claude", "droid"]` restricts it.
+every configured harness by default; `[skills.review] harnesses = ["claude", "droid"]` restricts it.
 A `<name>.local/` folder under a project's `skills/` is refused (`project.py`,
 `load_project_config`); a personal replacement belongs in a stealth source.
 The same forms apply to global source catalogs without the `loadout/` prefix, where a

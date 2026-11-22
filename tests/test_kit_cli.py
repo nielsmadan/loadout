@@ -882,3 +882,28 @@ def test_a_source_with_a_templates_folder_is_refused_naming_the_kits_folder(
         f"loadout: source 'ac': {old}: `templates/` is now `kits/`; rename the folder\n"
     )
     assert load_project_config(_config(bare_project)).kits == ()
+
+
+def test_switching_an_inline_limited_kit_to_linked_refuses_before_deleting_the_copy(
+    bare_project: Path,
+    fake_home: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _upstream(fake_home, monkeypatch, "web", '[shell]\nallow = ["vite"]\n')
+    assert main(["kit", "add", "web", "--vendored", "--root", str(bare_project)]) == 0
+    config = _config(bare_project)
+    digest = load_project_config(config).vendored_hash("web")
+    text = config.read_text(encoding="utf-8")
+    start = text.index("[kit.web]")
+    config.write_text(
+        text[:start] + f'[kit]\nweb = {{ vendored = "{digest}", harnesses = ["claude"] }}\n',
+        encoding="utf-8",
+    )
+    capsys.readouterr()
+
+    assert main(["kit", "add", "web", "--linked", "--root", str(bare_project)]) == 3
+
+    assert "inline" in capsys.readouterr().err
+    assert (bare_project / "loadout" / "kits" / "web" / "permissions.toml").is_file()
+    assert load_project_config(config).vendored_hash("web") == digest

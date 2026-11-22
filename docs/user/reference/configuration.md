@@ -379,7 +379,7 @@ renames one, in a global manifest, in a project's `config.toml` and in a stealth
 
 ```toml
 [skills.review]
-agents = ["claude", "droid"]
+harnesses = ["claude", "droid"]
 render = false
 
 [skills.figma]
@@ -388,7 +388,7 @@ name = "figma-work"
 
 | Key | Meaning |
 | --- | --- |
-| `agents` | Optional. The harnesses that get the skill; without it, every harness that consumes the skill. In a global manifest each must have an active skills slice. An empty list means none |
+| `harnesses` | Optional. The harnesses that get the skill; see [harness limits](#harness-limits) |
 | `render` | Optional, default `true`. `false` copies the skill as written to each harness instead of rendering it per harness |
 | `name` | Optional. Renders the skill under this name: its folder and its frontmatter `name`. See [aliases](#aliases) |
 
@@ -396,13 +396,70 @@ A table needs at least one key. A rendered skill has its `::: <harness>` section
 frontmatter selected per harness (see [skills](#skills)). With `render = false`, `SKILL.md` and its
 supporting files are copied byte for byte, except the top-level frontmatter `name:` line of a skill
 that also has a `name`. Init writes `render = false` for every skill it adopts, so each harness
-keeps reading the skill exactly as it was.
+keeps reading the skill exactly as it was. Before 1.0 the key was `agents`; it is refused with
+"`agents` is now `harnesses`; rename the key".
+
+### Harness limits
+
+Every named item reaches every configured harness that consumes it, unless its table lists
+`harnesses`. The same key works on four tables:
+
+```toml
+[skills.review]
+harnesses = ["claude", "droid"]
+
+[servers.bellhop]
+harnesses = ["claude"]
+
+[agents.reviewer]
+harnesses = ["claude"]
+
+[kit.design]
+harnesses = ["claude", "codex"]
+```
+
+| Table | Where | What the list limits |
+| --- | --- | --- |
+| `[skills.<name>]` | global, project, stealth | the harnesses the skill is written for |
+| `[servers.<name>]` | global, project, stealth | the harnesses the MCP server is defined for, and the allow rules naming it |
+| `[agents.<name>]` | global, project | the harnesses the subagent is written for; a stealth source renders none, so the table is refused there |
+| `[kit.<name>]` | project, stealth | everything the kit contributes: instructions, skills, MCP servers, permission rules, `hooks.json` and `plugins.json` |
+
+An empty list reaches no harness. Every harness listed must be one the scope declares, with the
+matching slice active in a global manifest (an active mcp slice for a server, or a hand-written
+target with a server renderer), and a table that limits a skill, server or subagent nothing defines
+is refused, so a misspelt name cannot leave the real one unlimited. The table is matched by the
+name it is keyed by, the one before any [alias](#aliases).
+
+**MCP rules follow the server.** A harness that does not get a server loses the `allow` rules naming
+it, from every tier. Its `deny` and `ask` rules stay: the harness may still get a server of that name
+some other way, from its own config or the other scope, and losing them would widen what it may do.
+Codex is the exception: it keeps a server's approval rules inside the server's own definition, so
+policy for a server it does not get would declare a server with no command, which Codex refuses to
+load. Its deny and ask rules for that server are left out instead, and sync says so.
+
+**Limited kits.** A kit's instructions go into the one instruction document every project harness
+reads, so a project refuses a limited kit with instructions unless the limit lists every declared
+harness; an empty list keeps the instructions out instead. When two kits ship a skill of the same
+name and the later, winning kit's limit would keep it from a harness the earlier copy reaches, the
+render is refused, naming both `[kit.<name>]` tables; rename the skill in one kit, or give both
+kits the same harnesses. A skill the project or stealth
+source defines under the same name replaces the kit's and carries no kit limit.
+
+**Where a limit cannot hold, sync says so.** Cursor reads Claude's skills, subagents, hooks and
+`CLAUDE.local.md`, and Devin Claude's skills, hooks and MCP servers, while their imports are on, as
+they are by default; OpenCode reads Claude's skills unless `OPENCODE_DISABLE_CLAUDE_CODE` or
+`OPENCODE_DISABLE_CLAUDE_CODE_SKILLS` is set. An item that ends up reaching Claude and not a
+declared Cursor, Devin or OpenCode is noted, since that harness gets it through Claude's copy. A
+skill that reaches Codex and not another declared harness that reads `.agents/skills` (Cursor,
+Devin, OpenCode unless `OPENCODE_DISABLE_EXTERNAL_SKILLS` is set, Pi) is noted too, because Codex's
+copy lands in that shared folder.
 
 ### Aliases
 
 `name = "<new>"` renames what a source or kit defines, so a name the team already uses does not
-clash. `[skills.<name>]` renames a skill and `[servers.<name>]` an MCP server, with `name` the only
-key a servers table accepts:
+clash. `[skills.<name>]` renames a skill and `[servers.<name>]` an MCP server; a servers table
+accepts `name` and [`harnesses`](#harness-limits):
 
 ```toml
 [servers.figma]
@@ -420,7 +477,8 @@ rule comes from the same kit or source that defines the server. A rule in the de
 permissions, meaning the `[[source]]` whose path is the manifest's own folder in a global or stealth
 manifest, is not rewritten: write it with the new name. Native `[claude.extra]` and `[opencode.extra]`
 entries do not follow a rename either, because loadout passes them through without parsing them; edit
-those by hand.
+those by hand. For the same reason, neither a native extra nor an own rule left under a server's old
+name is withheld by that server's [harness limit](#harness-limits).
 
 ### Profiles
 
@@ -608,10 +666,11 @@ instructions = ["project", "testing"]
 kits = ["python"]
 
 [skills.review]
-agents = ["claude"]
+harnesses = ["claude"]
 
 [kit.python]
 vendored = "sha256:9f2a1c4e…"
+harnesses = ["claude"]
 ```
 
 | Field | Meaning |
@@ -619,9 +678,11 @@ vendored = "sha256:9f2a1c4e…"
 | `harnesses` | Non-empty list of supported harness names |
 | `instructions` | Ordered project instruction fragment names, from `loadout/instructions/` |
 | `kits` | Ordered kit names |
-| `[skills.NAME]` | `agents`, `render` and `name` for one skill; see [skill policy](#skill-policy) |
-| `[servers.NAME]` | `name` for one MCP server; see [aliases](#aliases) |
-| `[kit.NAME].vendored` | Content hash maintained by `kit add --vendored` and `kit sync`; the only key it accepts |
+| `[skills.NAME]` | `harnesses`, `render` and `name` for one skill; see [skill policy](#skill-policy) |
+| `[servers.NAME]` | `name` and `harnesses` for one MCP server; see [aliases](#aliases) and [harness limits](#harness-limits) |
+| `[agents.NAME]` | `harnesses` for one subagent; see [harness limits](#harness-limits) |
+| `[kit.NAME].vendored` | Content hash maintained by `kit add --vendored` and `kit sync` |
+| `[kit.NAME].harnesses` | The harnesses a listed kit contributes to; see [harness limits](#harness-limits) |
 
 Any other key is refused by name. The project file has no source-path list or profile
 inheritance. Shared sources reach projects through kits.
@@ -727,11 +788,15 @@ project's linked kit does: the `kits/` folder of a source the machine's global m
 then the bundled kits. Every sync picks up the kit's current contents, and a change to it shows in
 `check` as `source-changed`.
 
-A stealth source only links kits. `--vendored` is a usage error, and a `[kit.<name>]` table is
-refused, since a stealth folder keeps no vendored copy. A `kits` key at the top level of the file is
+A stealth source only links kits. `--vendored` is a usage error, and `[kit.<name>] vendored` is
+refused, since a stealth folder keeps no vendored copy. A `[kit.<name>]` table takes only
+`harnesses`, for a kit listed in `kits`, and limits what the kit contributes to those harnesses
+([harness limits](#harness-limits)); Cursor reads Claude's `CLAUDE.local.md`, so a kit's instructions
+limited to Claude still reach it, and sync says so. A `kits` key at the top level of the file is
 refused with where it belongs.
 
-A linked kit contributes to every declared harness, beneath the stealth source's own content:
+A linked kit contributes to every declared harness, or to those its table lists, beneath the
+stealth source's own content:
 
 - **Instructions:** its instruction parts follow the stealth source's own fragments in each
   instruction document. `instructions = false` in a harness table keeps them out of that harness.
@@ -969,7 +1034,9 @@ note; Cursor takes effort in the model instead, as `cursor: claude-opus-5[effort
 A block keyed by a harness holds what only that harness reads; Droid's `droid:` block takes only
 `tools`, `mcpServers` and `version`, since Droid drops any other key when it rewrites its droids
 folder. Droid's copy is written in the form Droid itself writes, so creating or editing a droid in
-`/droids` leaves it unchanged. Removing or renaming the file retires the old agent everywhere. Details:
+`/droids` leaves it unchanged. Removing or renaming the file retires the old agent everywhere. `[agents.<name>] harnesses = [...]`
+keeps one to some harnesses ([harness limits](#harness-limits)); a rendered skill whose `agent:` it
+keeps from one of the skill's harnesses is refused. Details:
 [models](https://github.com/nielsmadan/loadout/blob/main/docs/reference/models.md#what-loadout-does).
 
 ## MCP server definitions

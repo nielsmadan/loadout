@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .errors import LoadoutError
-from .harnesses import KNOWN_HARNESSES
+from .item_harnesses import parse_harnesses, reaches
 from .skills import Skill, renamed_skill
 
 ALIAS = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*")
@@ -15,7 +15,7 @@ ALIAS = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*")
 @dataclass(frozen=True)
 class SkillPolicy:
     name: str
-    agents: tuple[str, ...] | None
+    harnesses: tuple[str, ...] | None
     render: bool = True
     alias: str | None = None
 
@@ -91,38 +91,29 @@ def parse_skill_policies(raw: object, label: str = "skills") -> tuple[SkillPolic
             raise LoadoutError(f"{label}.{name} must be a table")
         if not block:
             raise LoadoutError(
-                f"{label}.{name} is empty; set 'agents', 'render' or 'name', or remove the table"
+                f"{label}.{name} is empty; set 'harnesses', 'render' or 'name', or remove the table"
             )
-        unknown_keys = sorted(set(block) - {"agents", "render", "name"})
+        if "agents" in block:
+            raise LoadoutError(
+                f"{label}.{name}: `agents` is now `harnesses`; "
+                + ("remove `agents`" if "harnesses" in block else "rename the key")
+            )
+        unknown_keys = sorted(set(block) - {"harnesses", "render", "name"})
         if unknown_keys:
             raise LoadoutError(
                 f"{label}.{name}: unrecognised key(s) {', '.join(unknown_keys)}; "
-                f"'agents', 'render' and 'name' are the keys it accepts"
+                f"'harnesses', 'render' and 'name' are the keys it accepts"
             )
         policies.append(
             SkillPolicy(
                 name,
-                _agents(block, f"{label}.{name}"),
+                parse_harnesses(block, f"{label}.{name}.harnesses"),
                 _render(block, f"{label}.{name}"),
                 parse_alias(block, f"{label}.{name}"),
             )
         )
     refuse_alias_clashes(label, [(policy.name, policy.alias) for policy in policies])
     return tuple(policies)
-
-
-def _agents(block: dict[str, object], label: str) -> tuple[str, ...] | None:
-    if "agents" not in block:
-        return None
-    agents = block["agents"]
-    if not isinstance(agents, list) or not all(isinstance(agent, str) for agent in agents):
-        raise LoadoutError(f"{label}.agents must be a list of strings")
-    if len(agents) != len(set(agents)):
-        raise LoadoutError(f"{label}.agents contains duplicates")
-    unknown_harnesses = sorted(set(agents) - KNOWN_HARNESSES)
-    if unknown_harnesses:
-        raise LoadoutError(f"{label}: unknown harness(es) {', '.join(unknown_harnesses)}")
-    return tuple(agents)
 
 
 def _render(block: dict[str, object], label: str) -> bool:
@@ -132,13 +123,41 @@ def _render(block: dict[str, object], label: str) -> bool:
     return render
 
 
-def selected_skill_agents(
+def selected_skill_harnesses(
     name: str, available: tuple[str, ...], policies: tuple[SkillPolicy, ...]
 ) -> tuple[str, ...]:
     for policy in policies:
-        if policy.name == name and policy.agents is not None:
-            return tuple(agent for agent in available if agent in policy.agents)
+        if policy.name == name and policy.harnesses is not None:
+            return tuple(harness for harness in available if harness in policy.harnesses)
     return available
+
+
+def reaching_skill_harnesses(
+    name: str,
+    available: tuple[str, ...],
+    policies: tuple[SkillPolicy, ...],
+    kit_limits: Mapping[str, tuple[str, ...]],
+) -> tuple[str, ...]:
+    """The harnesses a skill renders for: its policy's selection, narrowed by the limit of
+    the kit supplying it."""
+    return tuple(
+        harness
+        for harness in selected_skill_harnesses(name, available, policies)
+        if reaches(kit_limits.get(name), harness)
+    )
+
+
+def refuse_unknown_skills(
+    policies: tuple[SkillPolicy, ...], defined: Iterable[str], where: str
+) -> None:
+    """A limit on a skill nothing defines would leave the intended skill unlimited."""
+    names = frozenset(defined)
+    for policy in policies:
+        if policy.harnesses is not None and policy.name not in names:
+            raise LoadoutError(
+                f"skills.{policy.name}.harnesses limits a skill {where} defines; check the "
+                "name, or remove the table"
+            )
 
 
 def render_skill_for(name: str, policies: tuple[SkillPolicy, ...]) -> bool:

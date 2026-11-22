@@ -201,6 +201,33 @@ gets the new key and the rules for it are rewritten once, on the neutral side
 same kit or source as the server). Native `[claude.extra]` and `[opencode.extra]` entries are not
 rewritten: they are strings in each harness's own syntax. See [kits](kits.md#aliases-renaming-what-a-kit-supplies).
 
+### A limited server takes its allow rules with it
+
+`[servers.<name>] harnesses = [...]` keeps a server to some harnesses, matched on the name it renders
+under after an alias (`server_policy.server_harnesses`). Each harness's view (`harness_view`) holds
+the servers that reach it and the rules minus the **allow** entries naming a server it does not get,
+whichever tier or kit the rule came from. Deny and ask entries stay: a harness can still get a server
+of that name outside loadout (its own config, the other scope), and dropping them would widen its
+policy. The same view drives global targets (a hand-written `[permissions.<name>]` target takes its
+harness from its renderer's prefix, `emit.target_harness`), project slices (`emit.team_views`),
+stealth renders (`StealthManifest.view`) and the personal tier (`personal.personal_inputs`, which
+counts only the stealth sources declaring that harness, and for Claude only the personal servers
+`claude_server_selection` accepted). Native extras and an own rule written under a server's old name
+are not filtered, for the reason they are not renamed.
+
+Codex keys approval policy off the server's own `[mcp_servers.<name>]` table, so a deny or ask kept
+for a server Codex does not get would render a table with no `command`, and Codex refuses to load
+that config. `emit.renderable_rules` therefore drops every rule naming a withheld server for the
+Codex policy renderers (`codex-config`, `codex-mcp-permissions`), and `check` notes each one
+(`notices.codex_withheld_policy`), as the stealth Codex render already does for servers it does not
+define.
+
+A limit naming a server nothing in that scope defines is refused
+(`server_policy.refuse_unknown_servers`, checked against the names before any alias), since a
+misspelt table would otherwise leave the real server unlimited. Devin reads Claude's `.mcp.json` and `~/.claude.json` through its claude import
+([devin.md](devin.md#third-party-imports)), so a server limited to Claude still reaches a declared
+Devin; sync notes it.
+
 ### Personal Claude servers in `~/.claude.json`
 
 In a repository that adopted loadout the project writes `.mcp.json` for the team, so a stealth

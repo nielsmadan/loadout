@@ -188,7 +188,7 @@ def test_check_reports_the_codex_opencode_skill_race(
     messages = [notice.message for notice in collect_notices(project)]
 
     assert any(
-        "Codex's" in message and "restrict the skill's agents" in message for message in messages
+        "Codex's" in message and "restrict the skill's harnesses" in message for message in messages
     )
 
 

@@ -40,8 +40,10 @@ from .kits import (
     resolve_upstream_kit,
     tree_hash,
     unrecord_hash,
+    unrecorded_config,
     vendored_files,
     vendored_path,
+    write_project_config,
 )
 from .machine import Registration, fixed, registration, state_dir
 from .notices import collect_notices
@@ -859,8 +861,10 @@ def _make_linked(root: Path, name: str) -> int:
             file=sys.stderr,
         )
         return 1
+    # Worked out first, so a config it cannot edit refuses before the copy is gone.
+    unrecorded = unrecorded_config(root, name)
     remove_vendored(root, name, found.path)
-    unrecord_hash(root, name)
+    write_project_config(root, unrecorded)
     print(f"changed {name} to linked; resolves from source {found.source}")
     print(f"    {_display(found.path, root)}")
     return 0

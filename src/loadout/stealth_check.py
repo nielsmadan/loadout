@@ -25,6 +25,7 @@ from .errors import LoadoutError
 from .exclude import PERSONAL_UNITS, read_global_state, user_covered
 from .files import Drift, DriftKind
 from .json_paths import JsonPath, display_path, lookup
+from .manifest import mcp_slice_harnesses
 from .native_documents import jsonc_to_json
 from .runtime_paths import harness_owned
 from .stealth_git import (
@@ -48,6 +49,7 @@ from .stealth_record import (
     recorded_paths_within,
 )
 from .stealth_registry import RegisteredStealth
+from .stealth_render import stealth_skill_selection
 from .stealth_sync import (
     StealthRun,
     expansion_notes,
@@ -385,19 +387,40 @@ def global_ignore_hint(
     )
 
 
-def _renderer_notes(manifest: StealthManifest) -> tuple[str, ...]:
-    rules = manifest.rules
+def _renderer_notes(manifest: StealthManifest, environ: Mapping[str, str]) -> tuple[str, ...]:
     found: list[notices.Notice] = []
     for target in manifest.manifest.permissions:
         if target.harness is None or target.name != target.harness or not target.select_all:
             continue
+        rules = manifest.view(target.harness).rules
         if rules.default:
             found.extend(
                 notices.unreached_catch_all(target.harness, target.renderer, rules.default)
             )
         found.extend(notices.unsupported_shell_globs(target.harness, target.renderer, rules))
         found.extend(notices.inexact_shell_entries(target.harness, target.renderer, rules))
-    return tuple(dict.fromkeys(notice.render() for notice in found))
+    limits = _limit_notes(manifest, environ)
+    return tuple(dict.fromkeys(notice.render() for notice in (*found, *limits)))
+
+
+def _limit_notes(
+    manifest: StealthManifest, environ: Mapping[str, str]
+) -> tuple[notices.Notice, ...]:
+    placements = stealth_skill_selection(manifest)
+    available = tuple(item.harness for item in manifest.manifest.skills)
+    mcp = mcp_slice_harnesses(manifest.manifest.permissions)
+    return (
+        *notices.claude_import_limits(
+            manifest.harnesses,
+            (
+                *notices.skill_reach(placements),
+                *notices.server_reach({h: manifest.view(h).servers for h in sorted(mcp)}),
+                *notices.kit_reach(manifest.kits),
+            ),
+            notices.importing_harnesses(environ, notices.devin_user_config(environ)),
+        ),
+        *notices.shared_skill_readers(placements, available, SHARED_SKILLS, environ),
+    )
 
 
 def _read(path: Path) -> str | None:
@@ -654,12 +677,16 @@ def _stealth_notes(
     manifest: StealthManifest | None,
     plans: Sequence[TargetPlan],
     others: Sequence[StealthRecord],
+    environ: Mapping[str, str],
 ) -> tuple[tuple[str, ...], tuple[str, ...]]:
     try:
         hint = _hint(plans, others) if plans else ()
     except (LoadoutError, OSError) as error:
         return (), (f"global gitignore: {error}",)
-    renderer = _renderer_notes(manifest) if manifest is not None else ()
+    try:
+        renderer = _renderer_notes(manifest, environ) if manifest is not None else ()
+    except (LoadoutError, OSError) as error:
+        return hint, (str(error),)
     return (*renderer, *hint), ()
 
 
@@ -684,7 +711,7 @@ def check_stealth(stealth: RegisteredStealth, scope: Path | None) -> StealthChec
     unmanaged = (
         [unmanaged_drift(plan, manifest, records) for plan in plans] if manifest is not None else []
     )
-    stealth_notes, note_errors = _stealth_notes(manifest, plans, others)
+    stealth_notes, note_errors = _stealth_notes(manifest, plans, others, os.environ)
     skipped = expansion.skipped
 
     drift = (

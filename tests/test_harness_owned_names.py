@@ -3,6 +3,7 @@ where it would land on that entry: the two would overwrite each other on every r
 
 from __future__ import annotations
 
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -89,23 +90,20 @@ def test_the_same_name_renders_for_a_harness_that_does_not_own_it(
 
 
 @pytest.mark.migration_integration
-def test_init_refuses_an_agent_it_would_render_onto_a_harness_s_own(
+def test_init_keeps_an_agent_from_one_harness_off_another_harness_s_own(
     tmp_path: Path, fake_home: Path, capsys
 ) -> None:
-    owned, owner, content = _owned(fake_home, "agent")
+    owned, _, content = _owned(fake_home, "agent")
     mine = fake_home / ".claude/agents/scrutiny-feature-reviewer.md"
     mine.parent.mkdir(parents=True)
     mine.write_text("---\nname: scrutiny-feature-reviewer\ndescription: Mine.\n---\nMine.\n")
     source = tmp_path / "agent-config"
     source.mkdir()
-    init = ["init", "global", str(source), "--harness", "claude", "--harness", "droid"]
 
-    for mode in ("--dry-run", "--yes"):
-        assert loadout.main([*init, mode]) == 3
-        assert capsys.readouterr().err.splitlines()[-1] == _refusal(
-            owner, owned, "agent", "scrutiny-feature-reviewer"
-        )
+    init = ["init", "global", str(source), "--harness", "claude", "--harness", "droid", "--yes"]
+    assert loadout.main(init) == 0
 
+    manifest = tomllib.loads((source / "loadout/loadout.toml").read_text())
+    assert manifest["agents"] == {"scrutiny-feature-reviewer": {"harnesses": ["claude"]}}
     assert owned.read_text() == content
     assert mine.read_text().endswith("Mine.\n")
-    assert list(source.iterdir()) == []

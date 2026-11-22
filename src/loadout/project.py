@@ -6,9 +6,11 @@ from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
 from . import containment
+from .agent_policy import AgentPolicy, parse_agent_policies
 from .errors import LoadoutError
 from .gitignore import escape
 from .harnesses import DROID_AGENTS_DIRECTORY, KNOWN_HARNESSES, SliceOutput
+from .item_harnesses import parse_harnesses, refuse_unoffered
 from .server_policy import ServerPolicy, parse_server_policies
 from .skill_policy import SkillPolicy, parse_skill_policies
 
@@ -43,6 +45,8 @@ class ProjectConfig:
     instructions: tuple[str, ...] = ()
     skill_policies: tuple[SkillPolicy, ...] = ()
     server_policies: tuple[ServerPolicy, ...] = ()
+    agent_policies: tuple[AgentPolicy, ...] = ()
+    kit_harnesses: tuple[tuple[str, tuple[str, ...]], ...] = ()
 
     def __post_init__(self) -> None:
         if not self.harnesses:
@@ -57,12 +61,26 @@ class ProjectConfig:
             raise LoadoutError("duplicate kit in the list")
         if len(set(self.instructions)) != len(self.instructions):
             raise LoadoutError("duplicate instruction fragment in the list")
-        _validate_skill_policies(self.skill_policies, self.harnesses)
-        orphan = sorted({name for name, _ in self.vendored} - set(self.kits))
+        for policy in self.skill_policies:
+            refuse_unoffered(
+                f"skills.{policy.name}", policy.harnesses, self.harnesses, "this project lacks"
+            )
+        for server in self.server_policies:
+            refuse_unoffered(
+                f"servers.{server.name}", server.harnesses, self.harnesses, "this project lacks"
+            )
+        for agent in self.agent_policies:
+            refuse_unoffered(
+                f"agents.{agent.name}", agent.harnesses, self.harnesses, "this project lacks"
+            )
+        for kit, harnesses in self.kit_harnesses:
+            refuse_unoffered(f"[kit.{kit}]", harnesses, self.harnesses, "this project lacks")
+        tables = {name for name, _ in self.vendored} | {name for name, _ in self.kit_harnesses}
+        orphan = sorted(tables - set(self.kits))
         if orphan:
             raise LoadoutError(
-                f"[kit.{orphan[0]}] records provenance for a kit this project "
-                f"does not list; add it to `kits` or delete the block"
+                f"[kit.{orphan[0]}] is for a kit this project does not list; add it to "
+                f"`kits` or delete the block"
             )
 
     def vendored_hash(self, name: str) -> str | None:
@@ -70,15 +88,6 @@ class ProjectConfig:
             if recorded == name:
                 return digest
         return None
-
-
-def _validate_skill_policies(policies: tuple[SkillPolicy, ...], harnesses: tuple[str, ...]) -> None:
-    for policy in policies:
-        extra = set(policy.agents or ()) - set(harnesses)
-        if extra:
-            raise LoadoutError(
-                f"skills.{policy.name} names unconfigured harness(es) {', '.join(sorted(extra))}"
-            )
 
 
 def project_config_path(root: Path) -> Path:
@@ -146,13 +155,14 @@ def load_project_config(path: Path) -> ProjectConfig:
             "instructions",
             "skills",
             "servers",
+            "agents",
         }
     )
     if unknown:
         raise LoadoutError(
             f"{path}: unrecognised key(s) {', '.join(unknown)}; 'harnesses', "
-            f"'kits', 'instructions', 'skills', 'servers' and [kit.<name>] are the keys this "
-            f"file accepts"
+            f"'kits', 'instructions', 'skills', 'servers', 'agents' and [kit.<name>] are the "
+            f"keys this file accepts"
         )
 
     raw = data.get("harnesses")
@@ -173,40 +183,68 @@ def load_project_config(path: Path) -> ProjectConfig:
         return ProjectConfig(
             harnesses=tuple(raw),
             kits=tuple(raw_kits),
-            vendored=_parse_provenance(data.get("kit", {}), path),
+            vendored=_parse_provenance(data.get("kit", {})),
+            kit_harnesses=parse_kit_harnesses(data.get("kit", {})),
             instructions=tuple(raw_instructions),
             skill_policies=parse_skill_policies(data.get("skills")),
             server_policies=parse_server_policies(data.get("servers")),
+            agent_policies=parse_agent_policies(data.get("agents")),
         )
     except LoadoutError as error:
         raise LoadoutError(f"{path}: {error}") from error
 
 
-def _parse_provenance(raw: object, path: Path) -> tuple[tuple[str, str], ...]:
+def _parse_provenance(raw: object) -> tuple[tuple[str, str], ...]:
     """`[kit.<name>] vendored = "<hash>"` — the content hash of a vendored copy.
 
     Source rather than generated output, so ADR 0008's prohibition on stamping a
     hash does not reach it: that rule keeps *generated* content a pure function of
     the source, and a hash recorded in the source is the source.
     """
-    if not isinstance(raw, dict):
-        raise LoadoutError(f"{path}: [kit.<name>] must be a table per kit")
     provenance: list[tuple[str, str]] = []
-    for name, block in raw.items():
-        if not isinstance(block, dict):
-            raise LoadoutError(f"{path}: [kit.{name}] must be a table")
-        stray = sorted(set(block) - {"vendored"})
-        if stray:
-            raise LoadoutError(
-                f"{path}: [kit.{name}] has unrecognised key(s) {', '.join(stray)}; "
-                f"'vendored' is the only key it accepts — a kit is referenced by "
-                f"name, never by path"
-            )
-        digest = block.get("vendored")
+    for name, block in _kit_tables(raw, ("vendored", "harnesses")):
+        if "vendored" not in block:
+            continue
+        digest = block["vendored"]
         if not isinstance(digest, str) or not digest:
-            raise LoadoutError(f"{path}: [kit.{name}] vendored must be a non-empty string")
+            raise LoadoutError(f"[kit.{name}] vendored must be a non-empty string")
         provenance.append((name, digest))
     return tuple(provenance)
+
+
+def _kit_tables(
+    raw: object, accepted: tuple[str, ...]
+) -> tuple[tuple[str, dict[str, object]], ...]:
+    if not isinstance(raw, dict):
+        raise LoadoutError("[kit.<name>] must be a table per kit")
+    tables: list[tuple[str, dict[str, object]]] = []
+    for name, block in raw.items():
+        if not isinstance(block, dict):
+            raise LoadoutError(f"[kit.{name}] must be a table")
+        if not block:
+            keys = " or ".join(f"'{key}'" for key in accepted)
+            raise LoadoutError(f"[kit.{name}] is empty; set {keys}, or remove the table")
+        stray = sorted(set(block) - set(accepted))
+        if stray:
+            keys = " and ".join(f"'{key}'" for key in accepted)
+            raise LoadoutError(
+                f"[kit.{name}] has unrecognised key(s) {', '.join(stray)}; "
+                f"{keys} {'is the only key' if len(accepted) == 1 else 'are the keys'} it "
+                "accepts — a kit is referenced by name, never by path"
+            )
+        tables.append((name, block))
+    return tuple(tables)
+
+
+def parse_kit_harnesses(
+    raw: object, accepted: tuple[str, ...] = ("vendored", "harnesses")
+) -> tuple[tuple[str, tuple[str, ...]], ...]:
+    """`[kit.<name>] harnesses = [...]`: the harnesses a kit's contributions reach."""
+    return tuple(
+        (name, harnesses)
+        for name, block in _kit_tables(raw, accepted)
+        if (harnesses := parse_harnesses(block, f"[kit.{name}] harnesses")) is not None
+    )
 
 
 # The project-scope twin of GLOBAL_PRESET: same type, separate table. Separate

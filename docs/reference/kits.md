@@ -156,11 +156,33 @@ kits = ["web", "railway"]
 
 [kit.web]
 vendored = "sha256:9f2a1c4e…"
+harnesses = ["claude"]
 ```
 
 A path in a committed file is wrong for everyone who is not its author: `~/ac/kits/web`
 means nothing on a colleague's machine and less in CI. `[kit.<name>]` accepts `vendored` and
-nothing else, so a path cannot be written there either.
+`harnesses` and nothing else, so a path cannot be written there either.
+
+## Limited to some harnesses
+
+`[kit.<name>] harnesses = [...]` keeps everything the kit contributes (instructions, skills, MCP
+servers, permission rules, `hooks.json` and `plugins.json`) to those harnesses. Each render works
+per harness from the kits that reach it (`ProjectKits.for_harness`), so for a harness outside the
+limit a later kit's server or rule falls back to an earlier kit's, and a withheld server's allow
+rules drop out while its deny and ask rules stay (`server_policy.without_allows`). Two exceptions,
+both refused rather than guessed at:
+
+- **Instructions.** Every project harness reads the one instruction document, so a limited kit
+  with instructions must list every declared harness (`emit.refuse_partial_instructions`). An
+  empty list keeps the instructions out (`ProjectKits.reaching_any`).
+- **A skill two kits ship.** Skill folders are shared between harnesses (`.agents/skills`), so
+  there is one winning copy per name, not one per harness. When the winning kit's limit would keep
+  the skill from a declared harness the earlier copy reaches, `emit.kit_skill_limits` refuses,
+  naming both `[kit.<name>]` tables (`ProjectKits.names`).
+
+`kit add --linked` on a vendored kit with a limit drops only `vendored`; the table stays with
+`harnesses` (`kits.unrecorded_config`). The new config text is worked out before the vendored copy
+is deleted, so an inline `[kit]` table the edit cannot touch refuses before anything changes.
 
 ## Resolution order
 
@@ -196,8 +218,10 @@ makes "where do I edit" answerable from the path.
 A stealth source names kits in its `[stealth]` table (`kits = ["react-native"]`), written by
 `loadout kit add KIT --stealth NAME`. Resolution is the linked half of the order above:
 the machine's global sources, then the bundled kits. There is no vendored step, because a stealth
-folder is personal and keeps no copy, so `--vendored` and `[kit.NAME]` are refused
-([0055](../decisions/0055-a-stealth-source-links-kits-by-name.md)).
+folder is personal and keeps no copy, so `--vendored` and `[kit.NAME] vendored` are refused
+([0055](../decisions/0055-a-stealth-source-links-kits-by-name.md)). A `[kit.NAME]` table that holds
+only `harnesses` limits the kit as at project scope
+([0059](../decisions/0059-a-stealth-source-may-limit-a-linked-kit-to-some-harnesses.md)).
 
 The names are parsed with the manifest, but the kits resolve only when a render, `check` or
 `sync` needs them (`StealthManifest.kits`, cached for the run), so a kit that stops resolving
@@ -207,7 +231,8 @@ never drops a stealth source out of target selection or `stealth list`. They com
 content:
 its instruction parts after the stealth source's own fragments, its rules as the lowest permission
 tier, and its servers and skills replaced by a same-named one in the stealth folder. Only a
-declared harness takes them, and a slice switched off takes nothing from the kit. A kit that
+declared harness takes them, only those its `[kit.NAME] harnesses` lists when it has one
+(`StealthManifest.view`, cached per harness), and a slice switched off takes nothing from the kit. A kit that
 contributes `hooks.json` or `plugins.json` is refused, since a stealth source cannot write either
 additively.
 

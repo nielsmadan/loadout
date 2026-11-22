@@ -8,9 +8,17 @@ from typing import Any
 
 from . import stealth_seams
 from .composition import joined
-from .emit import ProjectKits, settings_document
+from .emit import (
+    ProjectKits,
+    global_servers,
+    kit_skill_limits,
+    layered_servers,
+    settings_document,
+    skill_trees,
+)
 from .errors import LoadoutError
 from .harnesses import KNOWN_HARNESSES
+from .item_harnesses import refuse_unoffered
 from .manifest import (
     COMMON_BLOCK,
     MANIFEST_NAME,
@@ -19,7 +27,10 @@ from .manifest import (
     renamed_overlay_table,
 )
 from .permissions.rules import Rules
+from .project import parse_kit_harnesses
+from .server_policy import HarnessView, harness_view, refuse_unknown_servers
 from .servers import Server
+from .skill_policy import refuse_unknown_skills
 from .skills import Skill
 from .sources import SourceParser, parse_stealth_sources
 from .stealth_kits import (
@@ -80,10 +91,25 @@ class StealthManifest:
     harnesses: tuple[str, ...]
     kit_names: tuple[str, ...] = ()
     instructions_off: frozenset[str] = frozenset()
+    kit_harnesses: tuple[tuple[str, tuple[str, ...]], ...] = ()
 
     @cached_property
     def kits(self) -> ProjectKits:
-        return resolve_stealth_kits(self.kit_names, self.folder / MANIFEST_NAME)
+        return resolve_stealth_kits(self.kit_names, self.folder / MANIFEST_NAME, self.kit_harnesses)
+
+    @cached_property
+    def skill_limits(self) -> dict[str, tuple[str, ...]]:
+        own = (skill.name for skill in skill_trees(self.manifest))
+        harnesses = (item.harness for item in self.manifest.skills)
+        try:
+            refuse_unknown_skills(
+                self.manifest.skill_policies,
+                (skill.name for skill in self.skill_trees),
+                "neither the source nor its kits",
+            )
+            return kit_skill_limits(self.kits, own, harnesses)
+        except LoadoutError as error:
+            raise LoadoutError(f"{self.folder / MANIFEST_NAME}: {error}") from error
 
     @cached_property
     def rules(self) -> Rules:
@@ -91,18 +117,49 @@ class StealthManifest:
 
     @cached_property
     def servers(self) -> dict[str, Server]:
-        return stealth_servers(self.manifest, self.kits)
+        servers = stealth_servers(self.manifest, self.kits)
+        try:
+            refuse_unknown_servers(
+                self.manifest.server_policies,
+                layered_servers(self.kits, global_servers(self.manifest)),
+                "neither the source nor its kits",
+            )
+        except LoadoutError as error:
+            raise LoadoutError(f"{self.folder / MANIFEST_NAME}: {error}") from error
+        return servers
 
     @cached_property
     def skill_trees(self) -> tuple[Skill, ...]:
         return stealth_skill_trees(self.manifest, self.kits)
+
+    @cached_property
+    def _views(self) -> dict[str, HarnessView]:
+        return {}
+
+    def view(self, harness: str) -> HarnessView:
+        """The rules and servers this harness gets from the stealth source and the kits
+        that reach it."""
+        if harness not in self._views:
+            kits = self.kits.for_harness(harness)
+            whole = kits.paths == self.kits.paths
+            self._views[harness] = harness_view(
+                self.rules if whole else stealth_rules(self.manifest, kits),
+                self.servers if whole else stealth_servers(self.manifest, kits),
+                self.manifest.server_policies,
+                harness,
+                self.servers,
+            )
+        return self._views[harness]
 
     def takes_kit_instructions(self, harness: str) -> bool:
         return harness in self.harnesses and harness not in self.instructions_off
 
     def instruction_fragments(self, harness: str) -> str | None:
         paths = stealth_instruction_sources(
-            self.manifest, self.kits, harness, kit_parts=self.takes_kit_instructions(harness)
+            self.manifest,
+            self.kits.for_harness(harness),
+            harness,
+            kit_parts=self.takes_kit_instructions(harness),
         )
         return joined(paths) if paths else None
 
@@ -188,10 +245,21 @@ def misplaced_kits(path: Path) -> LoadoutError:
 
 
 def _refuse_top_level(data: dict[str, object], path: Path) -> None:
-    if "kit" in data:
+    kits = data.get("kit")
+    vendored = sorted(
+        name
+        for name, block in (kits.items() if isinstance(kits, dict) else ())
+        if isinstance(block, dict) and "vendored" in block
+    )
+    if vendored:
         raise LoadoutError(
-            f"{path}: [kit.*] is refused: a stealth source links its kits and keeps no "
-            "vendored copy, so there is no content hash to record"
+            f"{path}: [kit.{vendored[0]}] vendored is refused: a stealth source links its kits "
+            "and keeps no vendored copy, so there is no content hash to record"
+        )
+    if isinstance(data.get("agents"), dict):
+        raise LoadoutError(
+            f"{path}: [agents.*] is refused: a stealth source renders no subagents, so there "
+            "is nothing for it to limit"
         )
     if "extends" in data or "remove" in data:
         raise LoadoutError(
@@ -312,6 +380,7 @@ def stealth_manifest_from(
     kit_names = linked_kit_names(data, path)
     rest = {k: v for k, v in data.items() if k != STEALTH_TABLE}
     _refuse_top_level(rest, path)
+    kit_harnesses = _stealth_kit_harnesses(rest.pop("kit", {}), path, kit_names)
     filtered = _filtered_data(rest, path)
     built = stealth_seams.build_manifest(filtered, path, sources=sources)
     declared = _declared(filtered)
@@ -324,4 +393,32 @@ def stealth_manifest_from(
         instructions_off=frozenset(
             harness for harness, block in declared.items() if block.get("instructions") is False
         ),
+        kit_harnesses=_declared_kit_harnesses(kit_harnesses, tuple(declared), path),
     )
+
+
+def _stealth_kit_harnesses(
+    raw: object, path: Path, kit_names: tuple[str, ...]
+) -> tuple[tuple[str, tuple[str, ...]], ...]:
+    try:
+        parsed = parse_kit_harnesses(raw, ("harnesses",))
+    except LoadoutError as error:
+        raise LoadoutError(f"{path}: {error}") from error
+    unlinked = sorted({name for name, _ in parsed} - set(kit_names))
+    if unlinked:
+        raise LoadoutError(
+            f"{path}: [kit.{unlinked[0]}] limits a kit this stealth source does not link; add "
+            f"it to `kits` in [{STEALTH_TABLE}] or delete the table"
+        )
+    return parsed
+
+
+def _declared_kit_harnesses(
+    parsed: tuple[tuple[str, tuple[str, ...]], ...], declared: tuple[str, ...], path: Path
+) -> tuple[tuple[str, tuple[str, ...]], ...]:
+    for name, harnesses in parsed:
+        try:
+            refuse_unoffered(f"[kit.{name}]", harnesses, declared, "this stealth source lacks")
+        except LoadoutError as error:
+            raise LoadoutError(f"{path}: {error}") from error
+    return parsed

@@ -13,7 +13,13 @@ import pytest
 from loadout import discovery, migration, stealth_check, stealth_sync
 from loadout.destinations import resolve_destination
 from loadout.discovery import AGENTS_MD_READERS, discover
-from loadout.harnesses import GLOBAL_PRESET, KNOWN_HARNESSES, SHARED_SKILL_READERS
+from loadout.harnesses import (
+    CLAUDE_IMPORTS,
+    DISPLAY_NAMES,
+    GLOBAL_PRESET,
+    KNOWN_HARNESSES,
+    SHARED_SKILL_READERS,
+)
 from loadout.hooks import HARNESS_PREFIXES
 from loadout.migration_models import Candidate
 from loadout.notices import _ADAPTED as ADAPTED_EVENTS
@@ -39,7 +45,7 @@ from loadout.servers import (
 )
 from loadout.stealth_preset import STEALTH_PRESET
 from loadout.subagents import EFFORT_KEY, EFFORT_LEVELS, EFFORTLESS
-from loadout.unmanaged import WHOLE_FOLDER_RENDERERS
+from loadout.unmanaged import WHOLE_FOLDER_RENDERERS, _readers
 
 COMPLETE = {
     "project.PROJECT_PRESET": PROJECT_PRESET,
@@ -326,3 +332,18 @@ def test_the_user_server_tables_a_stealth_source_reads_are_the_keys_the_global_r
     }
     for harness, _, key in stealth_sync._USER_SERVERS:
         assert "docs" in rendered[harness][key], (harness, key)
+
+
+def test_every_renderer_is_named_for_a_harness() -> None:
+    # A hand-written target takes its harness view from this prefix; an unknown one gets all.
+    assert {name.split("-", 1)[0] for name in RENDERERS} <= KNOWN_HARNESSES
+
+
+def test_every_harness_has_a_display_name() -> None:
+    assert set(DISPLAY_NAMES) == KNOWN_HARNESSES
+
+
+def test_the_claude_skill_importers_are_the_readers_of_claudes_skills_folder() -> None:
+    readers = _readers(Path(".claude/skills"), "skills", "claude", frozenset(KNOWN_HARNESSES))
+    importers = {harness for harness, kinds in CLAUDE_IMPORTS.items() if "skills" in kinds}
+    assert importers == set(readers) - {"claude"}

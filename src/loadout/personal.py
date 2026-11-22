@@ -21,8 +21,14 @@ from .permissions.renderers import (
 )
 from .permissions.rules import EMPTY_RULES, Rules
 from .project import load_project_config, project_config_path, project_slices
+from .server_policy import without_allows
 from .servers import Server, render_claude_servers
-from .skill_policy import aliased_skill, render_skill_for, selected_skill_agents, skill_aliases_in
+from .skill_policy import (
+    aliased_skill,
+    reaching_skill_harnesses,
+    render_skill_for,
+    skill_aliases_in,
+)
 from .skills import Skill, check_skill_agents
 from .stealth_git import GitFailure, identity
 from .stealth_lock import same_path
@@ -94,6 +100,16 @@ RenderCheck = Callable[[str, Rules, Mapping[str, Server]], LoadoutError | None]
 
 def no_check(harness: str, rules: Rules, servers: Mapping[str, Server]) -> LoadoutError | None:
     return None
+
+
+@dataclass(frozen=True)
+class TeamViews:
+    """The team's rules and servers as each harness gets them, and every team server, which
+    a personal server of the same name clashes with whichever harnesses it reaches."""
+
+    rules: Mapping[str, Rules]
+    servers: Mapping[str, Mapping[str, Server]]
+    every_server: Mapping[str, Server]
 
 
 @dataclass(frozen=True)
@@ -193,7 +209,13 @@ def _source(registered: RegisteredStealth, root: Path, home: Path) -> PersonalSo
     if (reason := stealth_folder_reason(root, registered.folder)) is not None:
         return _unknown(registered.name, reason)
     try:
-        _ = (stealth.kits, stealth.rules, stealth.servers, stealth.skill_trees)
+        _ = (
+            stealth.kits,
+            stealth.rules,
+            stealth.servers,
+            stealth.skill_trees,
+            stealth.skill_limits,
+        )
     except (LoadoutError, OSError) as error:
         return _unknown(registered.name, str(error))
     return PersonalSource(registered.name, stealth, "matched")
@@ -240,9 +262,10 @@ def personal_tier(root: Path, *, retiring: Collection[str] = ()) -> PersonalTier
 
 def _source_rules(stealth: StealthManifest, harness: str) -> Rules | None:
     target = permission_target(stealth.manifest, harness, "permissions")
-    if target is None or not target.select_all or stealth.rules == Rules():
+    if target is None or not target.select_all:
         return None
-    return stealth.rules
+    rules = stealth.view(harness).rules
+    return None if rules == Rules() else rules
 
 
 def _offers_servers(stealth: StealthManifest, harness: str) -> bool:
@@ -299,25 +322,29 @@ def _missing_harnesses(name: str, stealth: StealthManifest, harnesses: Sequence[
 def personal_inputs(
     tier: PersonalTier,
     harnesses: Sequence[str],
-    team_rules: Rules,
-    team_servers: Mapping[str, Server],
+    team: TeamViews,
     check: RenderCheck = no_check,
 ) -> PersonalInputs:
+    team_servers = team.every_server
+    claude_accepted = frozenset(
+        name
+        for servers in claude_server_selection(tier.matched, harnesses, team_servers)[0].values()
+        for name in servers
+    )
     rules: dict[str, Rules] = {}
     servers: dict[str, dict[str, Server]] = {}
     added: dict[str, dict[str, tuple[str, Server]]] = {}
     refusals: list[str] = []
     contributors: list[str] = []
     for harness in harnesses:
-        current_rules, current = team_rules, dict(team_servers)
+        current_rules, current = team.rules[harness], dict(team.servers[harness])
         owners: dict[str, str] = {}
         added[harness] = {}
-        for name, stealth in tier.matched:
-            if harness not in stealth.harnesses:
-                continue
+        targeting = [(name, s) for name, s in tier.matched if harness in s.harnesses]
+        for name, stealth in targeting:
             manifest = stealth.folder / MANIFEST_NAME
             added_rules = _source_rules(stealth, harness)
-            offered = stealth.servers if _offers_servers(stealth, harness) else {}
+            offered = stealth.view(harness).servers if _offers_servers(stealth, harness) else {}
             accepted: dict[str, Server] = {}
             for server, definition in offered.items():
                 original = _original_server(stealth, server)
@@ -352,7 +379,11 @@ def personal_inputs(
             owners.update(dict.fromkeys(accepted, name))
             added[harness].update({key: (name, accepted[key]) for key in accepted})
             contributors.append(name)
-        rules[harness], servers[harness] = current_rules, current
+        defined = frozenset(team_servers).union(*(stealth.servers for _, stealth in targeting))
+        # Claude takes personal servers through ~/.claude.json, not through `current`.
+        reaching = frozenset(current).union(claude_accepted if harness == "claude" else ())
+        rules[harness] = without_allows(current_rules, defined - reaching)
+        servers[harness] = current
     notes = [
         note
         for name, stealth in tier.matched
@@ -397,7 +428,8 @@ def claude_server_selection(
             continue
         manifest = stealth.folder / MANIFEST_NAME
         mine: dict[str, Server] = {}
-        for server, definition in stealth.servers.items():
+        offered = stealth.view("claude").servers
+        for server, definition in offered.items():
             original = _original_server(stealth, server)
             if server in team_servers:
                 refusals.append(clash_refusal(name, "server", server, manifest, original=original))
@@ -469,11 +501,15 @@ def _source_skills(
         PersonalSkill(
             name,
             aliased_skill(skill, aliases),
-            agents,
+            harnesses,
             render_skill_for(skill.name, policies),
         )
         for skill in trees
-        if (agents := selected_skill_agents(skill.name, offered, policies))
+        if (
+            harnesses := reaching_skill_harnesses(
+                skill.name, offered, policies, stealth.skill_limits
+            )
+        )
     )
 
 

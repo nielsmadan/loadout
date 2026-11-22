@@ -133,7 +133,7 @@ def test_a_skill_policy_still_applies_to_the_original_name(tmp_path: Path) -> No
         tmp_path,
         {
             "loadout/config.toml": 'harnesses = ["claude", "droid"]\n\n'
-            '[skills.review]\nname = "review-mine"\nagents = ["droid"]\n',
+            '[skills.review]\nname = "review-mine"\nharnesses = ["droid"]\n',
             "loadout/skills/review/SKILL.md": REVIEW,
         },
     )
@@ -342,7 +342,7 @@ def test_an_empty_agents_list_in_a_project_config_renders_the_skill_nowhere(
     _write(
         tmp_path,
         {
-            "loadout/config.toml": 'harnesses = ["claude"]\n\n[skills.review]\nagents = []\n',
+            "loadout/config.toml": 'harnesses = ["claude"]\n\n[skills.review]\nharnesses = []\n',
             "loadout/skills/review/SKILL.md": REVIEW,
             "loadout/skills/native/SKILL.md": NATIVE,
         },
@@ -396,7 +396,7 @@ REFUSALS = [
     ),
     pytest.param(
         '[servers.figma]\nurl = "https://x"\n',
-        r"servers\.figma: unrecognised key\(s\) url; 'name' is the only key it accepts",
+        r"servers\.figma: unrecognised key\(s\) url; 'name' and 'harnesses' are the keys it accepts",
         id="unknown-server-key",
     ),
     pytest.param(
@@ -406,12 +406,12 @@ REFUSALS = [
     ),
     pytest.param(
         "[servers.figma]\n",
-        r"servers\.figma is empty; set 'name', or remove the table",
+        r"servers\.figma is empty; set 'name' or 'harnesses', or remove the table",
         id="empty-server-table",
     ),
     pytest.param(
         "[skills.x]\n",
-        r"skills\.x is empty; set 'agents', 'render' or 'name', or remove the table",
+        r"skills\.x is empty; set 'harnesses', 'render' or 'name', or remove the table",
         id="empty-skill-table",
     ),
 ]

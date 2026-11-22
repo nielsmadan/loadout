@@ -21,7 +21,10 @@ known slice destination for it.
   per-harness `model` map, and an `effort` word or map, recording what differed. A file adoption
   cannot read (such as a Codex agent holding a table), one with no description, and one whose name
   differs from its file name stay in place, each named in a preview note. Copies whose description
-  or instructions differ are left out (below).
+  or instructions differ are left out (below). An agent found for fewer harnesses than the selected
+  ones that read subagents gets `[agents.<name>] harnesses = [...]` listing where it was found, so
+  it stays with those harnesses; a skill found for some harnesses gets `[skills.<name>] harnesses`
+  the same way.
 - global module configuration and support files
 
 Project command trees and other harness-specific files are left in place. They keep

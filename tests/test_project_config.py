@@ -103,29 +103,31 @@ def test_kits_defaults_to_empty(tmp_path: Path) -> None:
 def test_skill_policies_select_configured_agents(tmp_path: Path) -> None:
     path = write(
         tmp_path,
-        'harnesses = ["claude", "droid"]\n\n[skills.review]\nagents = ["droid"]\n',
+        'harnesses = ["claude", "droid"]\n\n[skills.review]\nharnesses = ["droid"]\n',
     )
 
     config = load_project_config(path)
 
     assert config.skill_policies[0].name == "review"
-    assert config.skill_policies[0].agents == ("droid",)
+    assert config.skill_policies[0].harnesses == ("droid",)
 
 
-def test_skill_policy_rejects_an_unconfigured_agent(tmp_path: Path) -> None:
+def test_skill_policy_rejects_an_unconfigured_harness(tmp_path: Path) -> None:
     path = write(
         tmp_path,
-        'harnesses = ["claude"]\n\n[skills.review]\nagents = ["droid"]\n',
+        'harnesses = ["claude"]\n\n[skills.review]\nharnesses = ["droid"]\n',
     )
 
-    with pytest.raises(LoadoutError, match="unconfigured"):
+    with pytest.raises(
+        LoadoutError, match=r"skills\.review names harness\(es\) this project lacks: droid"
+    ):
         load_project_config(path)
 
 
 def test_skill_policy_can_preserve_native_bytes(tmp_path: Path) -> None:
     path = write(
         tmp_path,
-        'harnesses = ["claude"]\n\n[skills.review]\nagents = ["claude"]\nrender = false\n',
+        'harnesses = ["claude"]\n\n[skills.review]\nharnesses = ["claude"]\nrender = false\n',
     )
 
     assert load_project_config(path).skill_policies[0].render is False

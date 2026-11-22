@@ -69,6 +69,22 @@ DIRECTORY_SLICES = ("skills", "agents")
 DROID_AGENTS_DIRECTORY = "droids"
 # The harnesses that read the cross-harness `.agents/skills` folder, at both scopes.
 SHARED_SKILL_READERS = ("codex", "cursor", "devin", "opencode", "pi")
+DISPLAY_NAMES = {
+    "claude": "Claude",
+    "codex": "Codex",
+    "cursor": "Cursor",
+    "devin": "Devin",
+    "droid": "Droid",
+    "opencode": "OpenCode",
+    "pi": "Pi",
+}
+# What each harness reads of what loadout writes for Claude, through its own import: Cursor's
+# third-party imports, Devin's claude import and OpenCode's scan of Claude's skills folders.
+CLAUDE_IMPORTS: dict[str, frozenset[str]] = {
+    "cursor": frozenset({"skills", "agents", "hooks", "instructions"}),
+    "devin": frozenset({"skills", "hooks", "mcp"}),
+    "opencode": frozenset({"skills"}),
+}
 
 # Destinations carry each harness's config-directory variable rather than a
 # literal path. The variables differ in name and in kind, and two of OpenCode's

@@ -190,8 +190,15 @@ Project instructions are named in `loadout/config.toml` and stored in
 supporting files beside it; that is the only form, and a loose file in `skills/` is not a skill.
 A `loadout/skills/<name>.local/` folder is no longer read and sync refuses it; a personal skill
 lives in a stealth source, in a folder `<name>.local` that replaces the shared `<name>` skill.
-`[skills.<name>] agents = [...]` narrows the default set of configured consumers; `agents` is
-optional, and a `[skills.<name>]` table needs at least one key. `[skills.<name>] name = "<new>"`
+`harnesses = [...]` limits a named item to some harnesses: on `[skills.<name>]`,
+`[servers.<name>]`, `[agents.<name>]` (a subagent; global and project only) and `[kit.<name>]`
+(project and stealth). Every harness listed must be declared, and a table limiting a skill, server
+or subagent nothing defines is refused. A withheld server drops only the allow rules naming it for
+that harness; deny and ask rules stay, except for Codex, which cannot hold policy for a server it
+does not get. A project refuses a limited kit with instructions unless it lists
+every declared harness. The old skill key `agents` is refused: rename it to `harnesses`. Cursor and
+Devin (and OpenCode, for skills) read Claude's copies through their imports, so an item that
+reaches Claude and not them still reaches them; sync notes it. A `[skills.<name>]` table needs at least one key. `[skills.<name>] name = "<new>"`
 renames a skill, and `[servers.<name>] name = "<new>"` renames an MCP server, in a global manifest, a
 project `config.toml` or a stealth manifest. Kits are
 listed by name; use `loadout kit add <name> --linked`, `--vendored`, or

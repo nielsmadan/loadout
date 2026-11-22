@@ -33,7 +33,7 @@ from .extract import (
     states_catch_all,
 )
 from .harnesses import DIRECTORY_SLICES, GLOBAL_PRESET, KNOWN_HARNESSES, SHARED_SKILL_READERS
-from .manifest import MANIFEST_NAME, load_manifest
+from .manifest import MANIFEST_NAME, load_manifest, target_harness
 from .migration_models import (
     Candidate,
     CategoryReadiness,
@@ -57,7 +57,13 @@ from .permissions.rules import Rules
 from .project import PROJECT_CONFIG_NAME, PROJECT_PRESET, load_project_config
 from .servers import serialize_servers
 from .skills import SKILL_DOCUMENT
-from .subagents import NativeAgent, agent_file_name, extract_agent, source_agent
+from .subagents import (
+    AGENTS_SUBDIR,
+    NativeAgent,
+    agent_file_name,
+    extract_agent,
+    source_agent,
+)
 
 SHARED_SKILL_COPY = (
     "Its harness reads the one .agents/skills copy loadout renders for every harness that "
@@ -351,6 +357,7 @@ class _PlanBuilder:
         self.writes: dict[Path, SourceWrite] = {}
         self.expected: dict[Path, ExpectedOutput] = {}
         self.skill_policies: dict[str, dict[str, Any]] = {}
+        self.agent_policies: dict[str, dict[str, Any]] = {}
         self.private_skill_names: set[str] = set()
         self.issues: list[Issue] = []
         self.notes: list[str] = []
@@ -878,8 +885,8 @@ class _PlanBuilder:
                 private=private,
             )
             self.expect(candidate)
-        policy = self.skill_policies.setdefault(name, {"agents": [], "render": False})
-        policy["agents"] = list(dict.fromkeys((*policy["agents"], *agents)))
+        policy = self.skill_policies.setdefault(name, {"harnesses": [], "render": False})
+        policy["harnesses"] = list(dict.fromkeys((*policy["harnesses"], *agents)))
         if self.inventory.scope == "project":
             self.project_skill_route(destination / name, agents)
         else:
@@ -1031,7 +1038,7 @@ class _PlanBuilder:
                 f"{link.path} links to a skill init leaves out, so retiring the link would "
                 "drop it; merge the skill's copies with /loadout, then run init again"
             )
-        policy["agents"] = list(dict.fromkeys((*policy["agents"], *link.harnesses)))
+        policy["harnesses"] = list(dict.fromkeys((*policy["harnesses"], *link.harnesses)))
         self.project_skill_route(link.destination, link.harnesses)
 
     def shared_skill_copies(self) -> None:
@@ -1041,9 +1048,9 @@ class _PlanBuilder:
         if self.inventory.scope != "project":
             return
         for name, policy in self.skill_policies.items():
-            agents = set(policy["agents"])
-            readers = agents.intersection(SHARED_SKILL_READERS) - {"codex"}
-            if "codex" not in agents:
+            harnesses = set(policy["harnesses"])
+            readers = harnesses.intersection(SHARED_SKILL_READERS) - {"codex"}
+            if "codex" not in harnesses:
                 continue
             for reader in sorted(readers):
                 folder = self.inventory.root / str(PROJECT_PRESET[reader]["skills"].output) / name
@@ -1207,12 +1214,7 @@ def _initialized(inventory: Inventory) -> MigrationPlan:
             agents = tuple(
                 dict.fromkeys(
                     (
-                        *(p.harness for p in manifest.permissions if p.harness),
-                        *(
-                            p.renderer.split("-", 1)[0]
-                            for p in manifest.permissions
-                            if p.renderer.split("-", 1)[0] in KNOWN_HARNESSES
-                        ),
+                        *(h for p in manifest.permissions if (h := target_harness(p))),
                         *(t.name for t in manifest.targets if t.name in KNOWN_HARNESSES),
                         *(s.harness for s in manifest.skills),
                         *(m.harness for m in manifest.module_config),
@@ -1338,6 +1340,8 @@ def plan_migration(inventory: Inventory) -> MigrationPlan:
     builder.notes.extend(_seeded_catch_alls(inventory, config, builder))
     if builder.skill_policies:
         config["skills"] = builder.skill_policies
+    if builder.agent_policies:
+        config["agents"] = builder.agent_policies
     builder.write(
         Path(PROJECT_CONFIG_NAME if inventory.scope == "project" else MANIFEST_NAME),
         tomlkit.dumps(config).encode(),
@@ -1534,6 +1538,11 @@ def _adopt_agents(builder: _PlanBuilder, candidates: tuple[Candidate, ...]) -> N
             continue
         source = source_agent([(harness, native) for harness, _, native in group])
         builder.write(Path("agents") / f"{name}.md", source.encode())
+        preset = PROJECT_PRESET if builder.inventory.scope == "project" else GLOBAL_PRESET
+        readers = [h for h in builder.inventory.harnesses if AGENTS_SUBDIR in preset[h]]
+        found = {harness for harness, _, _ in group}
+        if set(readers) - found:
+            builder.agent_policies[name] = {"harnesses": [h for h in readers if h in found]}
         if builder.inventory.scope != "project":
             # Global scope reaches the agents folders through each block's preset route.
             continue

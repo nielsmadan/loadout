@@ -205,7 +205,7 @@ def test_a_linked_skill_reaches_only_the_harnesses_reading_the_link_s_folder(
     assert loadout.main(_init(root, "claude", "codex", "droid")) == 0
 
     config = tomllib.loads((root / "loadout/config.toml").read_text())
-    assert config["skills"]["review"]["agents"] == ["claude", "codex"]
+    assert config["skills"]["review"]["harnesses"] == ["claude", "codex"]
 
 
 def test_a_link_to_a_skill_left_out_for_conflicting_copies_is_refused(

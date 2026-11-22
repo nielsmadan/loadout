@@ -103,7 +103,7 @@ def test_a_copied_skill_keeps_its_agent_as_written(tmp_path: Path) -> None:
     (root / "loadout" / "skills" / "audit").mkdir(parents=True)
     (root / "loadout" / "skills" / "audit" / "SKILL.md").write_text(SKILL)
     (root / "loadout" / "config.toml").write_text(
-        'harnesses = ["claude"]\n\n[skills.audit]\nagents = ["claude"]\nrender = false\n'
+        'harnesses = ["claude"]\n\n[skills.audit]\nharnesses = ["claude"]\nrender = false\n'
     )
 
     copied = render_project(root)[root / ".claude/skills/audit/SKILL.md"]

@@ -334,9 +334,12 @@ into them.
   other two kinds a second stealth source on the same repository is refused for every whole file
   the first one writes (`claimed`, exit 3), `CLAUDE.local.md` among them.
 - **Subagents, hooks, plugins and module config have no personal route** in any repository.
-- **A personal server or kit cannot be limited to some harnesses.** A skill can, with
-  `[skills.<name>] agents = [...]`; for servers only `mcp = false` per harness table exists, which
-  switches off every server for that harness.
+- **Any named item can be limited to some harnesses**, at every scope that has it:
+  `harnesses = [...]` on `[skills.<name>]`, `[servers.<name>]`, `[agents.<name>]` (global and
+  project; a stealth source renders no subagents) and `[kit.<name>]` (project and stealth). A
+  withheld server takes its allow rules with it; deny and ask rules stay. Individual permission
+  rules take no `harnesses`. See
+  [harness limits](user/reference/configuration.md#harness-limits).
 - **Replacing a team skill works only in a loadout repository.** Beside hand-written files the
   team's folder is tracked.
 - **Where the team tracks the harness's only project file**, a personal change for that harness

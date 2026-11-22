@@ -82,7 +82,7 @@ def test_a_global_skill_policy_selects_named_agents(tmp_path: Path) -> None:
     register(tmp_path)
     root = build(
         tmp_path,
-        '\n[claude]\n\n[droid]\n\n[skills.review]\nagents = ["droid"]\n',
+        '\n[claude]\n\n[droid]\n\n[skills.review]\nharnesses = ["droid"]\n',
     )
     skill = root / "skills" / "review"
     skill.mkdir(parents=True)

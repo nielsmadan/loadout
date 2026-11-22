@@ -21,6 +21,7 @@ from loadout.personal import (
     NO_PERSONAL,
     PersonalReport,
     PersonalTier,
+    TeamViews,
     adopted_claude_servers,
     adopted_facts,
     adopted_target,
@@ -455,7 +456,7 @@ def test_personal_inputs_name_the_servers_each_source_added(fake_home: Path) -> 
     _register(RegisteredStealth("mine", folder))
 
     tier = personal_tier(root)
-    inputs = personal_inputs(tier, ("pi",), Rules(), {})
+    inputs = personal_inputs(tier, ("pi",), TeamViews({"pi": Rules()}, {"pi": {}}, {}))
 
     assert {name: source for name, (source, _) in inputs.added["pi"].items()} == {"mine": "mine"}
 

@@ -241,10 +241,26 @@ A vendored project copy is resolved before searching global sources.
 Loadout does not fetch kit repositories. Use git or your existing distribution process
 to update the source on disk, then sync the consuming projects.
 
+## Limit a kit to some harnesses
+
+A kit reaches every harness the project declares. To keep one to some of them, give it a table:
+
+```toml title="loadout/config.toml"
+kits = ["design"]
+
+[kit.design]
+harnesses = ["claude"]
+```
+
+Its skills, MCP servers, permission rules, hooks and plugins then reach Claude only. A kit with
+instructions cannot be limited this way unless the list names every harness, because every harness
+reads the one instruction document; move the instructions to another kit instead. See
+[harness limits](../reference/configuration.md#harness-limits).
+
 ## Remove a kit
 
 Remove its name from `kits` in `loadout/config.toml`. For a vendored kit, also
-remove its matching `[kit.NAME]` hash block and the copy in `loadout/kits/`.
+remove its matching `[kit.NAME]` block and the copy in `loadout/kits/`.
 
 Run `loadout sync`. It retires the generated files it wrote for the kit earlier and no
 longer renders, printing `retired <path>` for each. A file you edited since is refused instead;

@@ -1,6 +1,8 @@
 # 0055 — A stealth source links kits by name
 
-**Status:** accepted (2026-11-08, ruled by the user). Extends kits
+**Status:** accepted (2026-11-08, ruled by the user); superseded in part by
+[0059](0059-a-stealth-source-may-limit-a-linked-kit-to-some-harnesses.md), under which a
+`[kit.NAME]` table may limit a linked kit to some harnesses. Extends kits
 ([0053](0053-overlays-become-stealth-sources-and-templates-become-kits.md)) to stealth sources
 ([0045](0045-an-overlay-source-renders-into-repositories-that-have-not-adopted-loadout.md)).
 

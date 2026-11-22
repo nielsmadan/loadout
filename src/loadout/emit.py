@@ -6,12 +6,14 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path, PurePosixPath
 from typing import Any
 
+from .agent_policy import agents_for, refuse_unknown_agents, refuse_unreached_agents
 from .composition import HEADER, for_destination, load_fragment, render
 from .containment import is_read_through, refuse_escaping, refuse_external_links
 from .destinations import resolve_destination
 from .documents import merge_documents
 from .errors import LoadoutError
 from .harnesses import DIRECTORY_SLICES, SHARED_SKILL_READERS, SliceOutput
+from .item_harnesses import reaches
 from .kit_catalog import Catalog, contribution_paths, load_catalogs
 from .kits import resolve_kit, resolve_upstream_kit
 from .machine import Registration, is_registered, registration, unregistered
@@ -27,6 +29,7 @@ from .manifest import (
     load_manifest,
     load_profile,
     manifest_path,
+    target_harness,
 )
 from .module_config import MODULE_CONFIG_SUBDIR, discover_module_config
 from .output import Copied, Merged, Output, SharedText, output_record_paths
@@ -57,6 +60,7 @@ from .personal import (
     PersonalSkill,
     PersonalSkills,
     PersonalTier,
+    TeamViews,
     claude_server_selection,
     opencode_instruction_paths,
     personal_documents,
@@ -76,13 +80,23 @@ from .project import (
 from .record import owned_now, read_record, render_record
 from .resolve import INSTRUCTIONS, SETTINGS, ResolvedItem, json_slice, resolve_item
 from .runtime_paths import harness_owned
-from .server_policy import ServerPolicy, aliased_rules, aliased_servers
+from .server_policy import (
+    HarnessView,
+    ServerPolicy,
+    aliased_rules,
+    aliased_servers,
+    harness_view,
+    refuse_unknown_servers,
+    without_server_rules,
+)
 from .servers import SERVERS_SOURCE, Server, parse_servers
 from .skill_policy import (
     SkillPolicy,
     aliased_skill,
+    reaching_skill_harnesses,
+    refuse_unknown_skills,
     render_skill_for,
-    selected_skill_agents,
+    selected_skill_harnesses,
     skill_aliases_in,
 )
 from .skills import (
@@ -198,14 +212,46 @@ class ProjectKits:
 
     paths: tuple[Path, ...] = ()
     catalogs: Mapping[Path, Catalog] = field(default_factory=dict)
+    # A kit's `[kit.<name>] harnesses`, by its resolved path; a kit absent here reaches all.
+    limits: Mapping[Path, tuple[str, ...]] = field(default_factory=dict)
+    # The name each path was listed under, for messages; empty when built from paths alone.
+    names: Mapping[Path, str] = field(default_factory=dict)
 
     def contributions(self, slice_name: str) -> tuple[Path, ...]:
         return contribution_paths(self.paths, slice_name, catalogs=self.catalogs)
 
+    def name(self, path: Path) -> str:
+        return self.names.get(path, path.name)
+
+    def _keeping(self, keep: Callable[[Path], bool]) -> ProjectKits:
+        return ProjectKits(
+            tuple(path for path in self.paths if keep(path)), self.catalogs, self.limits, self.names
+        )
+
+    def for_harness(self, harness: str) -> ProjectKits:
+        return self._keeping(lambda path: reaches(self.limits.get(path), harness))
+
+    def reaching_any(self) -> ProjectKits:
+        return self._keeping(lambda path: self.limits.get(path) != ())
+
 
 def project_kits(root: Path, config: ProjectConfig, context: RenderContext) -> ProjectKits:
     paths = tuple(resolve_kit(name, root, upstream=context.upstream).path for name in config.kits)
-    return ProjectKits(paths, load_catalogs(paths))
+    return ProjectKits(
+        paths,
+        load_catalogs(paths),
+        kit_limits(config.kits, paths, config.kit_harnesses),
+        dict(zip(paths, config.kits, strict=True)),
+    )
+
+
+def kit_limits(
+    names: tuple[str, ...],
+    paths: tuple[Path, ...],
+    harnesses: tuple[tuple[str, tuple[str, ...]], ...],
+) -> dict[Path, tuple[str, ...]]:
+    limited = dict(harnesses)
+    return {path: limited[name] for name, path in zip(names, paths, strict=True) if name in limited}
 
 
 def permission_sources(manifest: Manifest) -> tuple[Source, ...]:
@@ -236,10 +282,49 @@ def global_rules(manifest: Manifest) -> Rules:
     )
 
 
+GlobalView = Callable[[PermissionTarget], HarnessView]
+
+# Codex keys a server's approval policy off its definition table, so policy for a server it
+# is not given would declare a server with no command, and Codex refuses that config.
+CODEX_POLICY_RENDERERS = frozenset({"codex-config", "codex-mcp-permissions"})
+
+
+def renderable_rules(view: HarnessView, renderers: Iterable[str]) -> Rules:
+    """The rules a target can carry: a Codex policy renderer drops every rule naming a server
+    withheld from Codex, not only its allows."""
+    if CODEX_POLICY_RENDERERS.isdisjoint(renderers):
+        return view.rules
+    return without_server_rules(view.rules, view.withheld)
+
+
+def global_view(manifest: Manifest) -> GlobalView:
+    """What each target's harness gets of the global rules and servers; a target whose
+    harness is unknown gets all of them."""
+    every_rule = global_rules(manifest)
+    defined = global_servers(manifest)
+    every_server = aliased_in(declaring_file(manifest), defined, manifest.server_policies)
+    try:
+        refuse_unknown_servers(manifest.server_policies, defined, "no source")
+    except LoadoutError as error:
+        raise LoadoutError(f"{declaring_file(manifest)}: {error}") from error
+
+    def view(target: PermissionTarget) -> HarnessView:
+        harness = target_harness(target)
+        if harness is None:
+            return HarnessView(every_rule, every_server)
+        return harness_view(every_rule, every_server, manifest.server_policies, harness)
+
+    return view
+
+
 def _defined_renames(
     policies: tuple[ServerPolicy, ...], defined: Mapping[str, Server]
 ) -> dict[str, str]:
-    return {policy.name: policy.alias for policy in policies if policy.name in defined}
+    return {
+        policy.name: policy.alias
+        for policy in policies
+        if policy.alias is not None and policy.name in defined
+    }
 
 
 def _source_renames(source: Source, manifest: Manifest) -> dict[str, str]:
@@ -828,12 +913,12 @@ def render_global(
 
     selected_permissions = [t for t in manifest.permissions if selected_target(t, profile)]
     if selected_permissions:
-        rules = global_rules(manifest)
-        servers = aliased_in(
-            declaring_file(manifest), global_servers(manifest), manifest.server_policies
-        )
+        view = global_view(manifest)
         groups: dict[Path, list[tuple[PermissionTarget, dict[str, Any], dict[str, Any]]]] = {}
         for target in selected_permissions:
+            target_view = view(target)
+            rules = renderable_rules(target_view, (target.renderer,))
+            servers = dict(target_view.servers)
             # A source offering no mcp.toml contributes no tier, the same as a
             # kit offering no permissions.toml — nothing to write,
             # mirroring render_project's identical guard.
@@ -862,8 +947,13 @@ def render_global(
                 group.append((target, residual, content))
         written = read_written(root)
         for path, contributors in groups.items():
+            group_rules = renderable_rules(
+                view(contributors[0][0]), (target.renderer for target, _, _ in contributors)
+            )
             document = _attach_records(
-                compose_permission_document(contributors, rules, path), contributors, manifest
+                compose_permission_document(contributors, group_rules, path),
+                contributors,
+                manifest,
             )
             outputs[path] = (
                 codex_server_ownership(
@@ -919,7 +1009,21 @@ def _expand_every_skill(
     if not manifest.skills:
         return
     trees = skill_trees(manifest)
+    try:
+        refuse_unknown_skills(manifest.skill_policies, (s.name for s in trees), "no source")
+    except LoadoutError as error:
+        raise LoadoutError(f"{declaring_file(manifest)}: {error}") from error
     _check_skill_agents(trees, manifest.skill_policies, source_agents(manifest))
+    available = tuple(item.harness for item in manifest.skills)
+    refuse_unreached_agents(
+        (
+            (skill, selected_skill_harnesses(skill.name, available, manifest.skill_policies))
+            for skill in trees
+            if render_skill_for(skill.name, manifest.skill_policies)
+        ),
+        (target.harness for target in manifest.agents),
+        manifest.agent_policies,
+    )
     for skills_target in manifest.skills:
         _expand_skills(skills_target, manifest, trees, state, context)
 
@@ -937,7 +1041,7 @@ def _expand_skills(
     for destination in target.destinations:
         base = context.destination(str(destination), f"{target.harness}.skills")
         for skill in trees:
-            if target.harness not in selected_skill_agents(
+            if target.harness not in selected_skill_harnesses(
                 skill.name, available, manifest.skill_policies
             ):
                 continue
@@ -985,12 +1089,18 @@ def _expand_agents(
     context: RenderContext,
 ) -> None:
     agents = source_agents(manifest) if manifest.agents else ()
+    if manifest.agents:
+        try:
+            refuse_unknown_agents(manifest.agent_policies, agents, "no source")
+        except LoadoutError as error:
+            raise LoadoutError(f"{declaring_file(manifest)}: {error}") from error
     owned = harness_owned(context.destination)
     for target in manifest.agents:
         label = f"{target.harness}.{AGENTS_SUBDIR}"
+        reaching = agents_for(agents, manifest.agent_policies, target.harness)
         for destination in target.destinations:
             base = context.destination(str(destination), label)
-            _write_agents(agents, target.harness, base, state, owned)
+            _write_agents(reaching, target.harness, base, state, owned)
 
 
 def _write_agents(
@@ -1010,9 +1120,16 @@ def _write_agents(
 
 def _expand_project_agents(root: Path, config: ProjectConfig, state: _Expansion) -> None:
     agents = project_agents(root)
+    try:
+        refuse_unknown_agents(
+            config.agent_policies, agents, f"nothing in {PROJECT_DIR}/{AGENTS_SUBDIR}"
+        )
+    except LoadoutError as error:
+        raise LoadoutError(f"{project_config_path(root)}: {error}") from error
     for harness, slice_name, spec in project_slices(config.harnesses):
         if slice_name == AGENTS_SUBDIR and spec.output is not None:
-            _write_agents(agents, harness, root / spec.output, state)
+            reaching = agents_for(agents, config.agent_policies, harness)
+            _write_agents(reaching, harness, root / spec.output, state)
 
 
 def project_agents(root: Path) -> tuple[Agent, ...]:
@@ -1164,6 +1281,33 @@ def project_rules(root: Path, kits: ProjectKits, policies: tuple[ServerPolicy, .
     return layered_rules(kits, own, policies)
 
 
+def team_views(root: Path, config: ProjectConfig, kits: ProjectKits) -> TeamViews:
+    policies = config.server_policies
+    defined = layered_servers(kits, parse_servers(root / PROJECT_DIR / SERVERS_SOURCE))
+    every_server = aliased_in(project_config_path(root), defined, policies)
+    try:
+        refuse_unknown_servers(policies, defined, "neither the project nor its kits")
+    except LoadoutError as error:
+        raise LoadoutError(f"{project_config_path(root)}: {error}") from error
+    layers: dict[tuple[Path, ...], tuple[Rules, dict[str, Server]]] = {}
+    views: dict[str, HarnessView] = {}
+    for harness in config.harnesses:
+        reaching = kits.for_harness(harness)
+        if reaching.paths not in layers:
+            layers[reaching.paths] = (
+                project_rules(root, reaching, policies),
+                every_server
+                if reaching.paths == kits.paths
+                else project_servers(root, reaching, policies),
+            )
+        views[harness] = harness_view(*layers[reaching.paths], policies, harness, every_server)
+    return TeamViews(
+        rules={harness: view.rules for harness, view in views.items()},
+        servers={harness: view.servers for harness, view in views.items()},
+        every_server=every_server,
+    )
+
+
 def layered_rules(
     kits: ProjectKits, own: Iterable[Rules], policies: tuple[ServerPolicy, ...] = ()
 ) -> Rules:
@@ -1259,28 +1403,26 @@ def trial_render(
 def _render_project_slices(
     root: Path, config: ProjectConfig, kits: ProjectKits, tier: PersonalTier
 ) -> tuple[dict[Path, Output], PersonalInputs]:
-    team_servers = project_servers(root, kits, config.server_policies)
+    team = team_views(root, config, kits)
+    team_servers = team.every_server
     inputs = personal_inputs(
         tier,
         config.harnesses,
-        project_rules(root, kits, config.server_policies),
-        team_servers,
+        team,
         lambda harness, rules, servers: trial_render(root, harness, rules, servers),
     )
 
     parts = personal_parts(tier, config.harnesses)
     instructions = project_instructions(root, config, kits)
-    trees = project_skill_trees(root, kits)
-    project_documents = {
-        name: project_slice_document(root, name, kits) for name in PROJECT_DOCUMENTS
-    }
+    refuse_partial_instructions(config, kits)
+    project_documents = harness_documents(root, config.harnesses, kits)
 
     def _contributes(agent: str, slice_name: str) -> bool:
         """Whether this slice has anything to write this time."""
         if slice_name == "mcp":
             return bool(inputs.servers[agent])
-        if slice_name in project_documents:
-            return project_documents[slice_name][1]
+        if (agent, slice_name) in project_documents:
+            return project_documents[agent, slice_name][1]
         return True
 
     retired = _retired_keys(root, config, _contributes)
@@ -1299,7 +1441,7 @@ def _render_project_slices(
     # slice writes "permission" into, so both must reach compose_permission_document
     # together rather than each overwriting the other's call.
     groups: dict[Path, list[tuple[PermissionTarget, dict[str, Any], dict[str, Any]]]] = {}
-    skills = _expand_skill_catalog(root, config, trees, tier, expansion)
+    skills = _expand_skill_catalog(root, config, kits, tier, expansion)
     for agent, slice_name, spec in project_slices(config.harnesses):
         if spec.output is None:
             continue
@@ -1347,8 +1489,8 @@ def _render_project_slices(
         content = (
             dict(servers)
             if slice_name == "mcp"
-            else project_documents[slice_name][0]
-            if slice_name in project_documents
+            else project_documents[agent, slice_name][0]
+            if (agent, slice_name) in project_documents
             else {}
         )
         group = groups.setdefault(path, [])
@@ -1469,6 +1611,43 @@ def _project_residual(root: Path, agent: str, path: Path) -> dict[str, Any]:
     return _load_base(settings) if settings.is_file() else _load_existing(path)
 
 
+def refuse_partial_instructions(config: ProjectConfig, kits: ProjectKits) -> None:
+    """Every harness of a project reads its one instruction document (Claude through the
+    CLAUDE.md that imports AGENTS.md), so a kit's instructions cannot reach only some."""
+    for name, path in zip(config.kits, kits.paths, strict=True):
+        limit = kits.limits.get(path)
+        missing = [h for h in config.harnesses if limit and h not in limit]
+        if missing and contribution_paths((path,), "instructions", catalogs=kits.catalogs):
+            document = (
+                "AGENTS.md, which Claude reads through CLAUDE.md"
+                if "claude" in config.harnesses
+                else "AGENTS.md"
+            )
+            raise LoadoutError(
+                f"[kit.{name}] harnesses leaves out {', '.join(missing)}, but the kit's "
+                f"instructions go into {document}, and {', '.join(config.harnesses)} all read "
+                f"it; list every one of them, or move the instructions to a kit without a limit"
+            )
+
+
+def harness_documents(
+    root: Path, harnesses: Iterable[str], kits: ProjectKits
+) -> dict[tuple[str, str], tuple[dict[str, Any], bool]]:
+    """Each harness's hooks and plugins documents, from the kits that reach it."""
+    by_kits: dict[tuple[Path, ...], dict[str, tuple[dict[str, Any], bool]]] = {}
+    documents: dict[tuple[str, str], tuple[dict[str, Any], bool]] = {}
+    for harness in harnesses:
+        reaching = kits.for_harness(harness)
+        if reaching.paths not in by_kits:
+            by_kits[reaching.paths] = {
+                name: project_slice_document(root, name, reaching) for name in PROJECT_DOCUMENTS
+            }
+        documents.update(
+            {(harness, name): document for name, document in by_kits[reaching.paths].items()}
+        )
+    return documents
+
+
 def project_slice_document(
     root: Path, slice_name: str, kits: ProjectKits
 ) -> tuple[dict[str, Any], bool]:
@@ -1479,17 +1658,67 @@ def project_slice_document(
     return merge_documents(*(_load_base(path) for path in paths)), bool(paths)
 
 
-def kit_skills(kits: ProjectKits) -> dict[str, Skill]:
-    """Each kit's skill trees by name, in kit order, a later kit's winning."""
-    return {
-        skill.name: skill
+def _kit_skill_offerings(kits: ProjectKits) -> tuple[tuple[Path, Skill], ...]:
+    return tuple(
+        (kit, skill)
         for kit in kits.paths
         for skill in (
             kits.catalogs[kit].skills()
             if kit in kits.catalogs
             else discover_skills(kit / SKILLS_SUBDIR)
         )
-    }
+    )
+
+
+def kit_skills(kits: ProjectKits) -> dict[str, Skill]:
+    """Each kit's skill trees by name, in kit order, a later kit's winning."""
+    return {skill.name: skill for _, skill in _kit_skill_offerings(kits)}
+
+
+def kit_skill_limits(
+    kits: ProjectKits, own: Iterable[str], harnesses: Iterable[str]
+) -> dict[str, tuple[str, ...]]:
+    """The harnesses each skill reaches when the kit supplying it is limited. The kit whose
+    copy wins decides, and a skill of the same name from the project itself has no limit."""
+    offerings = _kit_skill_offerings(kits) if kits.limits else ()
+    return _kit_skill_limits(offerings, kits, own, harnesses)
+
+
+def _kit_skill_limits(
+    offerings: Iterable[tuple[Path, Skill]],
+    kits: ProjectKits,
+    own: Iterable[str],
+    harnesses: Iterable[str],
+) -> dict[str, tuple[str, ...]]:
+    if not kits.limits:
+        return {}
+    declared = frozenset(harnesses)
+    offered: dict[str, list[Path]] = {}
+    for kit, skill in offerings:
+        offered.setdefault(skill.name, []).append(kit)
+    mine = frozenset(own)
+
+    def reach(kit: Path) -> frozenset[str]:
+        limit = kits.limits.get(kit)
+        return declared if limit is None else declared.intersection(limit)
+
+    limits: dict[str, tuple[str, ...]] = {}
+    for name, offering in offered.items():
+        winner = offering[-1]
+        limit = kits.limits.get(winner)
+        if name in mine or limit is None:
+            continue
+        for earlier in offering[:-1]:
+            if missing := sorted(reach(earlier) - reach(winner)):
+                raise LoadoutError(
+                    f"[kit.{kits.name(earlier)}] and [kit.{kits.name(winner)}] both ship the "
+                    f"skill {name}; [kit.{kits.name(winner)}]'s copy wins, and its harnesses "
+                    f"keep it from {', '.join(missing)}, which "
+                    f"[kit.{kits.name(earlier)}]'s copy reaches; rename the skill in one of "
+                    "the kits, or give both kits the same harnesses"
+                )
+        limits[name] = limit
+    return limits
 
 
 def project_skill_trees(root: Path, kits: ProjectKits) -> tuple[Skill, ...]:
@@ -1498,7 +1727,13 @@ def project_skill_trees(root: Path, kits: ProjectKits) -> tuple[Skill, ...]:
 
 
 def layered_skill_trees(kits: ProjectKits, own: Iterable[Skill]) -> tuple[Skill, ...]:
-    collected = kit_skills(kits)
+    return _layered_skills(_kit_skill_offerings(kits), own)
+
+
+def _layered_skills(
+    offerings: Iterable[tuple[Path, Skill]], own: Iterable[Skill]
+) -> tuple[Skill, ...]:
+    collected = {skill.name: skill for _, skill in offerings}
     for skill in own:
         collected[skill.name] = skill
     return tuple(sorted(collected.values(), key=lambda s: s.name))
@@ -1570,15 +1805,30 @@ def skill_harnesses(config: ProjectConfig) -> tuple[str, ...]:
     return tuple(agent for agent in config.harnesses if "skills" in PROJECT_PRESET[agent])
 
 
-def _team_skills(
-    root: Path, config: ProjectConfig, trees: tuple[Skill, ...]
-) -> tuple[tuple[Skill, tuple[str, ...], bool], ...]:
+TeamSkill = tuple[Skill, tuple[str, ...], bool]
+
+
+def team_skills(
+    root: Path, config: ProjectConfig, kits: ProjectKits
+) -> tuple[tuple[Skill, ...], tuple[TeamSkill, ...]]:
+    """The project's skill trees, and each one as it renders: aliased, the harnesses it
+    reaches, and whether it is rendered per harness."""
+    own = discover_skills(root / PROJECT_DIR / SKILLS_SUBDIR)
+    offerings = _kit_skill_offerings(kits)
+    trees = _layered_skills(offerings, own)
     available = skill_harnesses(config)
+    try:
+        refuse_unknown_skills(
+            config.skill_policies, (s.name for s in trees), "neither the project nor its kits"
+        )
+        limits = _kit_skill_limits(offerings, kits, (s.name for s in own), available)
+    except LoadoutError as error:
+        raise LoadoutError(f"{project_config_path(root)}: {error}") from error
     aliases = skill_aliases_in(project_config_path(root), trees, config.skill_policies)
-    return tuple(
+    return trees, tuple(
         (
             aliased_skill(original, aliases),
-            selected_skill_agents(original.name, available, config.skill_policies),
+            reaching_skill_harnesses(original.name, available, config.skill_policies, limits),
             render_skill_for(original.name, config.skill_policies),
         )
         for original in trees
@@ -1597,13 +1847,18 @@ def _place_skill(
 def _expand_skill_catalog(
     root: Path,
     config: ProjectConfig,
-    trees: tuple[Skill, ...],
+    kits: ProjectKits,
     tier: PersonalTier,
     state: _Expansion,
 ) -> PersonalSkills:
+    trees, team = team_skills(root, config, kits)
     _check_skill_agents(trees, config.skill_policies, project_agents(root))
-    team = _team_skills(root, config, trees)
-    selected = {skill.name: agents for skill, agents, _ in team}
+    refuse_unreached_agents(
+        ((skill, selected) for skill, selected, rendered in team if rendered),
+        (h for h in config.harnesses if AGENTS_SUBDIR in PROJECT_PRESET[h]),
+        config.agent_policies,
+    )
+    selected = {skill.name: harnesses for skill, harnesses, _ in team}
     offered = personal_skills(tier, skill_harnesses(config), selected)
     widened = tuple(_replacing_shared_folder(placed, selected) for placed in offered.skills)
     personal, refusals = _renderable_skills(root, widened)
@@ -1727,7 +1982,7 @@ def project_instruction_sources(
     source = Source(name=PROJECT_DIR, path=root / PROJECT_DIR, use=frozenset({INSTRUCTIONS.use}))
     return (
         *(resolve_item((source,), name, INSTRUCTIONS).path for name in config.instructions),
-        *kits.contributions("instructions"),
+        *kits.reaching_any().contributions("instructions"),
     )
 
 

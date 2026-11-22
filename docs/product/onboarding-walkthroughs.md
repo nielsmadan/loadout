@@ -115,7 +115,7 @@ Default to yes. A skill with no markers renders byte-identically everywhere, so 
 nothing until used.
 
 Both answers remain adjustable later: per harness with `[claude] skills = false`, per skill with
-`[skills.review] agents = [...]`.
+`[skills.review] harnesses = [...]`.
 
 ### 5. Read the existing configuration
 

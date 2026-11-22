@@ -126,7 +126,7 @@ def test_taking_over_a_copy_init_adopted_says_its_render_policy_can_go(
     manifest = root / "loadout.toml"
     manifest.write_text(
         manifest.read_text(encoding="utf-8")
-        + '\n[skills.loadout]\nagents = ["claude", "codex"]\nrender = false\n',
+        + '\n[skills.loadout]\nharnesses = ["claude", "codex"]\nrender = false\n',
         encoding="utf-8",
     )
     declared = manifest.read_bytes()

@@ -348,12 +348,23 @@ def _without_block(text: str, key: str) -> str:
     return updated.rstrip("\n") + "\n"
 
 
-def unrecord_hash(root: Path, name: str) -> None:
-    """Drop the `[kit.<name>]` block so the kit resolves from a source."""
+def unrecorded_config(root: Path, name: str) -> str:
+    """The project config without the kit's recorded hash; a `harnesses` limit beside it
+    stays, and the `[kit.<name>]` block goes only when nothing else is in it."""
     path = project_config_path(root)
     _no_symlinks(path, root)
-    key = key_name(("kit", name))
-    replace_text(path, _without_block(path.read_text(encoding="utf-8"), key), root)
+    limited = dict(load_project_config(path).kit_harnesses)
+    key = key_name(("kit", name, "vendored") if name in limited else ("kit", name))
+    return _without_block(path.read_text(encoding="utf-8"), key)
+
+
+def write_project_config(root: Path, text: str) -> None:
+    replace_text(project_config_path(root), text, root)
+
+
+def unrecord_hash(root: Path, name: str) -> None:
+    """Drop the recorded hash so the kit resolves from a source."""
+    write_project_config(root, unrecorded_config(root, name))
 
 
 def copy_tree(source: Path, destination: Path) -> None:
