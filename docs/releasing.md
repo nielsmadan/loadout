@@ -83,6 +83,8 @@ version number. Those three are the failures this workflow would have caught on 
 
 ## What GitHub verifies and publishes
 
+Steps 1 and 2 run in parallel; publishing waits for both.
+
 1. Run lint, formatting, strict type checks, the full test suite with Node available, and a
    strict docs build on Linux. The same CI workflow checks pull requests and `main`.
 2. On macOS, `curtains ci validate-tag` checks that the tag is an annotated release tag on

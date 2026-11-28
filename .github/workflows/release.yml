@@ -16,7 +16,6 @@ jobs:
     uses: ./.github/workflows/ci.yml
 
   package:
-    needs: check
     runs-on: macos-latest
     timeout-minutes: 30
     outputs:
@@ -93,7 +92,7 @@ jobs:
             release-notes.md
 
   publish:
-    needs: package
+    needs: [check, package]
     runs-on: ubuntu-latest
     permissions:
       contents: write
