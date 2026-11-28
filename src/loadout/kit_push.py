@@ -13,10 +13,18 @@ from pathlib import Path
 from .atomic import read_file
 from .bundled_kits import BUNDLED
 from .errors import LoadoutError
-from .kit_catalog import load_catalog
+from .kit_catalog import load_catalog, sibling_manifests
 from .kit_vendor import apply_changes
-from .kits import kit_files, record_hash, tree_hash, upstream_or_none, vendored_path
+from .kits import (
+    kit_files,
+    record_hash,
+    tree_hash,
+    upstream_or_none,
+    validate_directory_partials,
+    vendored_path,
+)
 from .output import FrozenFile
+from .partials import PARTIALS_SUBDIR, refuse_partial_alias
 from .permissions.rules import parse_rules
 from .project import load_project_config, project_config_path
 from .servers import parse_servers
@@ -106,7 +114,11 @@ def _tree_changes(local: Path, upstream: Path) -> tuple[Changes, tuple[str, ...]
         parse_rules(local / "permissions.toml")
     if (local / "mcp.toml").is_file():
         parse_servers(local / "mcp.toml")
+    validate_directory_partials(local)
     ours = kit_files(local)
+    for relative in ours:
+        if relative.parts[0] == PARTIALS_SUBDIR:
+            refuse_partial_alias(upstream / relative)
     writes = ((upstream / relative, read_file(local / relative)) for relative in ours)
     removals = (
         (upstream / relative, None) for relative in kit_files(upstream) if relative not in ours
@@ -128,6 +140,8 @@ def _catalog_changes(local: Path, upstream: Path) -> tuple[Changes, tuple[str, .
     def there(path: Path) -> Path:
         return upstream if path == local else upstream.parent / path.relative_to(local.parent)
 
+    for path in ours.paths(PARTIALS_SUBDIR):
+        refuse_partial_alias(there(path))
     writes = tuple((there(path), read_file(path)) for path in ours.files())
     for path, content in writes:
         if path not in before and path.exists() and _differs(path, content):
@@ -151,14 +165,17 @@ def _catalog_changes(local: Path, upstream: Path) -> tuple[Changes, tuple[str, .
 
 def _also_changed(upstream: Path, changed: set[Path]) -> tuple[str, ...]:
     """The source's other catalog kits listing a part a changed path is, or is inside."""
+    changed = changed - {upstream}
+    if not changed:
+        return ()
     names: list[str] = []
-    for manifest in sorted(upstream.parent.glob("*.toml")):
-        if manifest == upstream:
-            continue
+    for manifest in sibling_manifests(upstream):
         try:
             parts = tuple(part for _, part in load_catalog(manifest).parts)
-        except LoadoutError:
-            continue
+        except (LoadoutError, OSError) as error:
+            raise LoadoutError(
+                f"cannot determine which kits share the pushed parts: {error}"
+            ) from error
         if any(path == part or path.is_relative_to(part) for part in parts for path in changed):
             names.append(manifest.stem)
     return tuple(names)
@@ -168,8 +185,13 @@ def apply_push(root: Path, push: Push) -> None:
     """Write the push into the source, then record each of the project's vendored kits
     that now matches its source: the pushed kit and any kit sharing a pushed part.
     Refused, with nothing written, when the copy or the source changed since the plan."""
-    if tree_hash(push.local) != push.copy or any(
-        read_file(path) != content for path, content in push.before
+    if (
+        tree_hash(push.local) != push.copy
+        or any(read_file(path) != content for path, content in push.before)
+        or (
+            push.upstream.is_file()
+            and _also_changed(push.upstream, {path for path, _ in push.changes}) != push.also
+        )
     ):
         raise LoadoutError(
             f"{push.name}: the copy or its source changed while waiting; nothing was "

@@ -57,9 +57,13 @@ def copy_skill(harnesses: Iterable[str], bundle: Path | None = None) -> tuple[Pa
     that differs is refused before anything is copied, never overwritten."""
     source = bundled_skill_path() if bundle is None else bundle
     targets = [folder / SKILL_NAME for folder in skill_folders(harnesses)]
-    expected = tree_hash(source)
+    expected = tree_hash(source, kit=False)
     present = [t for t in targets if t.exists() or t.is_symlink()]
-    differing = [t for t in present if t.is_symlink() or not t.is_dir() or tree_hash(t) != expected]
+    differing = [
+        t
+        for t in present
+        if t.is_symlink() or not t.is_dir() or tree_hash(t, kit=False) != expected
+    ]
     if differing:
         raise LoadoutError(
             "a different loadout skill is already at "

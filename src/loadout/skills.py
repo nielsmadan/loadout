@@ -12,13 +12,26 @@ from __future__ import annotations
 
 import os
 import re
-from collections.abc import Mapping
+import stat
+from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass, replace
 from pathlib import Path, PurePath
 
 from .errors import LoadoutError
 from .harnesses import KNOWN_HARNESSES
-from .output import Copied, item_name
+from .output import FrozenFile, item_name
+from .partials import (
+    CLOSE_SECTION,
+    PARTIALS_SUBDIR,
+    BodyOrigin,
+    Partial,
+    ReadPartial,
+    body_lines,
+    cached_partial_reader,
+    include_name,
+    load_partial,
+    section_harnesses,
+)
 
 SKILL_DOCUMENT = "SKILL.md"
 
@@ -47,9 +60,6 @@ EXCLUDED_NAMES = frozenset({".DS_Store", ".loadout-bundle.toml"})
 # their own block sets it.
 CLAUDE_ONLY_KEYS = frozenset({"model", "effort", "context", "agent"})
 
-_OPEN_MARKER = re.compile(r"^::: *([a-z][a-z0-9 _-]*?) *$")
-_CLOSE_MARKER = re.compile(r"^::: *$")
-_FENCE = re.compile(r"^\s*(```|~~~)")
 _CONCEPT = re.compile(r":([a-z][a-z0-9-]*)\[([^\]]*)\]")
 TOP_LEVEL_KEY = re.compile(r"^([A-Za-z][A-Za-z0-9_-]*):(.*)$")
 
@@ -89,6 +99,7 @@ class Skill:
     """Paths relative to supporting_root, sorted, excluding SKILL.md."""
     local: bool = False
     original: str | None = None
+    partial_folders: tuple[Path, ...] = ()
 
 
 def renamed_skill(skill: Skill, alias: str) -> Skill:
@@ -99,11 +110,17 @@ def _renamed_frontmatter(lines: list[str], name: str) -> list[str]:
     return [_renamed_line(line, name) for line in lines]
 
 
-def skill_source(skill: Skill) -> str | Copied:
+def skill_source(skill: Skill) -> str | FrozenFile:
+    with skill.document.open("rb") as source:
+        payload = source.read()
+        mode = stat.S_IMODE(os.fstat(source.fileno()).st_mode)
+    if (include := next(skill_includes(payload, str(skill.document)), None)) is not None:
+        line, _ = include
+        raise LoadoutError(f"{skill.document}:{line}: includes require render = true")
     if skill.original is None:
-        return Copied(skill.document)
+        return FrozenFile(payload, mode)
     try:
-        text = skill.document.read_bytes().decode("utf-8")
+        text = payload.decode("utf-8")
     except UnicodeDecodeError as error:
         raise LoadoutError(
             f"{skill.document}: not UTF-8, so its frontmatter name cannot be renamed to "
@@ -167,12 +184,17 @@ def loose_skill_files(skills_root: Path) -> tuple[Path, ...]:
     )
 
 
-def discover_skills(skills_root: Path) -> tuple[Skill, ...]:
+def discover_skills(
+    skills_root: Path, *, partial_folders: tuple[Path, ...] | None = None
+) -> tuple[Skill, ...]:
     """Every `<name>/SKILL.md` skill, with a `<name>.local/` variant winning."""
     if not skills_root.is_dir():
         return ()
     public: dict[str, Skill] = {}
     local: dict[str, Skill] = {}
+    folders = (
+        (skills_root.parent / PARTIALS_SUBDIR,) if partial_folders is None else partial_folders
+    )
 
     for entry in sorted(skills_root.iterdir()):
         if entry.name in EXCLUDED_DIRECTORIES:
@@ -188,7 +210,9 @@ def discover_skills(skills_root: Path) -> tuple[Skill, ...]:
         is_local = entry.name.endswith(".local")
         name = item_name(entry.name.removesuffix(".local") if is_local else entry.name, entry)
         target = local if is_local else public
-        target[name] = Skill(name, document, entry, _supporting(entry, document), is_local)
+        target[name] = Skill(
+            name, document, entry, _supporting(entry, document), is_local, partial_folders=folders
+        )
 
     return tuple((local.get(name) or public[name]) for name in sorted(public.keys() | local.keys()))
 
@@ -206,6 +230,89 @@ def split_frontmatter(text: str) -> tuple[list[str] | None, str]:
         if lines[index] == "---":
             return lines[1:index], "\n".join(lines[index + 1 :])
     raise LoadoutError("frontmatter opened with --- but never closed")
+
+
+def skill_includes(payload: bytes, label: str) -> Iterator[tuple[int, str]]:
+    if b"8<" not in payload:
+        return
+    text = (
+        payload.decode("utf-8", errors="surrogateescape").replace("\r\n", "\n").replace("\r", "\n")
+    )
+    try:
+        frontmatter, body = split_frontmatter(text)
+    except LoadoutError:
+        return
+    start = 1 if frontmatter is None else len(frontmatter) + 3
+    for number, line, verbatim in body_lines(body, first_line=start):
+        if not verbatim and (name := include_name(line, label, number)) is not None:
+            yield number, name
+
+
+def same_skill_tree(own: Skill, offered: Skill) -> bool:
+    files = _skill_bytes(own)
+    if files != _skill_bytes(offered):
+        return False
+    read_partial = cached_partial_reader()
+    try:
+        for line, name in skill_includes(files[Path(SKILL_DOCUMENT)], str(own.document)):
+            first = read_partial(name, f"{own.document}:{line}", own.partial_folders)
+            second = read_partial(name, f"{offered.document}:{line}", offered.partial_folders)
+            if first.lines != second.lines:
+                return False
+    except LoadoutError:
+        return False
+    return True
+
+
+def _skill_bytes(skill: Skill) -> dict[Path, bytes]:
+    return {
+        Path(SKILL_DOCUMENT): skill.document.read_bytes(),
+        **{
+            relative: (skill.supporting_root / relative).read_bytes()
+            for relative in skill.supporting
+        },
+    }
+
+
+def describe_project_input_link(link: Path, source: Path) -> str:
+    folder = link if link.name == PARTIALS_SUBDIR else link.parent
+    if folder.name != PARTIALS_SUBDIR:
+        return str(link)
+    owner = folder.parent
+    match owner.relative_to(source).parts:
+        case () | ("kits",) | ("kits", _) | ("kits", _, _):
+            pass
+        case _:
+            return str(link)
+    directories = (owner / "skills", owner / "agents") if owner == source else (owner / "skills",)
+    boundary = source.resolve()
+    sites: list[str] = []
+    for directory in directories:
+        try:
+            resolved_dir = directory.resolve()
+            if not resolved_dir.is_relative_to(boundary) or not resolved_dir.is_dir():
+                continue
+            entries = sorted(resolved_dir.iterdir())
+        except (OSError, RuntimeError):
+            continue
+        for entry in entries:
+            if directory.name == "agents" and entry.suffix != ".md":
+                continue
+            document = directory / entry.name
+            if directory.name == "skills":
+                document /= SKILL_DOCUMENT
+            try:
+                resolved = document.resolve()
+                if not resolved.is_relative_to(boundary) or not resolved.is_file():
+                    continue
+                sites.extend(
+                    f"{document}:{line}"
+                    for line, name in skill_includes(resolved.read_bytes(), str(document))
+                    if link == folder or name == link.name
+                )
+            except (LoadoutError, OSError, RuntimeError):
+                continue
+    return f"{', '.join(sites)}: {link}" if sites else str(link)
 
 
 def apply_frontmatter(lines: list[str], harness: str) -> list[str]:
@@ -256,42 +363,62 @@ def apply_frontmatter(lines: list[str], harness: str) -> list[str]:
     return result
 
 
-def apply_body(body: str, harness: str, label: str) -> str:
-    """Resolve marked sections and inline concepts, leaving code fences alone.
+type ReadBodyPartial = Callable[[str, str], Partial]
+
+
+def _missing_partial(name: str, site: str) -> Partial:
+    return load_partial(name, site, ())
+
+
+def _body_with_partials(
+    body: str,
+    label: str,
+    first_line: int,
+    read_partial: ReadBodyPartial,
+) -> Iterator[tuple[str, bool]]:
+    loaded: dict[str, Partial] = {}
+    for number, line, verbatim in body_lines(body, first_line=first_line):
+        if verbatim or (name := include_name(line, label, number)) is None:
+            yield line, verbatim
+            continue
+        if name not in loaded:
+            loaded[name] = read_partial(name, f"{label}:{number}")
+        yield from loaded[name].lines
+
+
+def apply_body(
+    body: str,
+    harness: str,
+    label: str,
+    *,
+    origin: BodyOrigin | None = None,
+    read_partial: ReadBodyPartial = _missing_partial,
+) -> str:
+    """Resolve partials, marked sections and inline concepts, leaving code fences alone.
 
     A marker wraps whole blocks and never sits inside one: markers inside a
     fenced code block are content, and rewriting them would corrupt the example
     a skill is trying to show.
     """
-    lines = body.split("\n")
     result: list[str] = []
-    in_fence = False
     keeping: list[bool] = []
-    for line in lines:
-        if _FENCE.match(line):
-            in_fence = not in_fence
+    source_label = str(origin.document) if origin is not None else label
+    first_line = origin.first_line if origin is not None else 1
+    for line, verbatim in _body_with_partials(body, source_label, first_line, read_partial):
+        if verbatim:
             if all(keeping):
                 result.append(line)
             continue
-        if not in_fence:
-            opening = _OPEN_MARKER.match(line)
-            if opening:
-                named = opening.group(1).split()
-                unknown = sorted(set(named) - KNOWN_HARNESSES)
-                if unknown:
-                    raise LoadoutError(
-                        f"{label}: unknown harness(es) {', '.join(unknown)} in "
-                        f"a ::: marker (known: {', '.join(sorted(KNOWN_HARNESSES))})"
-                    )
-                keeping.append(harness in named)
-                continue
-            if _CLOSE_MARKER.match(line):
-                if not keeping:
-                    raise LoadoutError(f"{label}: ::: closes a section that never opened")
-                keeping.pop()
-                continue
+        if (named := section_harnesses(line, label)) is not None:
+            keeping.append(harness in named)
+            continue
+        if CLOSE_SECTION.match(line):
+            if not keeping:
+                raise LoadoutError(f"{label}: ::: closes a section that never opened")
+            keeping.pop()
+            continue
         if all(keeping):
-            result.append(_expand_line(line, harness) if not in_fence else line)
+            result.append(_expand_line(line, harness))
     if keeping:
         raise LoadoutError(f"{label}: a ::: section was opened and never closed")
     return "\n".join(result)
@@ -344,11 +471,17 @@ def _fork(lines: list[str]) -> list[str]:
     return [*lines[:position], "context: fork", *lines[position:]]
 
 
-def render_skill(skill: Skill, harness: str) -> str:
+def render_skill(skill: Skill, harness: str, *, read_partial: ReadPartial = load_partial) -> str:
     text = skill.document.read_text(encoding="utf-8")
     frontmatter, body = split_frontmatter(text)
     banner = BANNER.format(name=skill.original or skill.name)
-    resolved = apply_body(body, harness, f"{skill.original or skill.name}/{SKILL_DOCUMENT}")
+    resolved = apply_body(
+        body,
+        harness,
+        f"{skill.original or skill.name}/{SKILL_DOCUMENT}",
+        origin=BodyOrigin(skill.document, 1 if frontmatter is None else len(frontmatter) + 3),
+        read_partial=lambda name, site: read_partial(name, site, skill.partial_folders),
+    )
     if frontmatter is None:
         # No frontmatter to sit under, so the banner leads.
         return f"{banner}\n{resolved}"

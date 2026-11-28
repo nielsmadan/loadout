@@ -21,6 +21,7 @@ from pathlib import Path, PurePosixPath
 from . import git_runner
 from .errors import LoadoutError
 from .manifest import MANIFEST_NAME
+from .partials import SOURCE_PARTIAL_FOLDERS
 from .project import PROJECT_CONFIG_NAME, PROJECT_DIR
 from .sources import ARTIFACT_TYPES
 
@@ -216,6 +217,12 @@ def select_inputs(
     files = {str(path) for path in declared.files}
     own.update(str(folder) for folder, _ in sources)
     whole += [folder / kind for folder, use in sources for kind in sorted(use)]
+    whole += [
+        folder / partials
+        for folder, use in sources
+        if use & {"skills", "agents"}
+        for partials in SOURCE_PARTIAL_FOLDERS
+    ]
     prefixes = tuple(_prefix(str(folder)) for folder in whole)
 
     def wanted(name: str) -> bool:

@@ -179,6 +179,58 @@ def test_a_new_file_in_a_shared_part_still_names_the_other_kit(
     assert [path for path, _ in push.changes] == [catalog / "skills" / "build" / "extra.md"]
 
 
+def test_a_partial_push_is_held_if_a_sibling_cannot_be_checked(
+    bare_project: Path, catalog: Path
+) -> None:
+    _write(catalog / "skills/build/SKILL.md", '--8<-- "shared.md"\n')
+    shared = _write(catalog / "partials/shared.md", "Upstream grading.\n")
+    mac = _vendor(bare_project, "mac", catalog / "mac.toml")
+    _write(mac.parent / "partials/shared.md", "Local grading.\n")
+    _write(catalog / "skills/extra/SKILL.md", '--8<-- "missing.md"\n')
+    _write(catalog / "ios.toml", 'skills = ["build", "extra"]\n')
+
+    push = plan_push(bare_project, "mac")
+
+    assert isinstance(push, Held)
+    assert "cannot determine which kits share the pushed parts" in push.reason
+    assert shared.read_text(encoding="utf-8") == "Upstream grading.\n"
+
+
+@pytest.mark.parametrize("layout", ["catalog", "directory"])
+def test_partial_push_refuses_a_destination_filename_alias(
+    bare_project: Path, catalog: Path, web: Path, layout: str
+) -> None:
+    name = "mac" if layout == "catalog" else "web"
+    folder = catalog if layout == "catalog" else web
+    manifest = folder / "mac.toml" if layout == "catalog" else folder
+    relative = Path("partials/Grading.md")
+    document = Path("skills/build/SKILL.md")
+    before = '--8<-- "Grading.md"\n'
+    after = '--8<-- "grading.md"\n'
+    _write(folder / document, before)
+    _write(folder / relative, "Shared grading.\n")
+    local = _vendor(bare_project, name, manifest)
+    copy = local.parent if layout == "catalog" else local
+    intermediate = copy / "partials/rename.md"
+    renamed = Path("partials/grading.md")
+    (copy / relative).rename(intermediate)
+    intermediate.rename(copy / renamed)
+    _write(copy / document, after)
+
+    plan = plan_push(bare_project, name)
+
+    if (folder / renamed).exists():
+        assert isinstance(plan, Held)
+        assert "aliases an existing filename" in plan.reason
+        assert _text(folder / document) == before
+        assert sorted(path.name for path in (folder / "partials").iterdir()) == ["Grading.md"]
+    else:
+        assert isinstance(plan, Push)
+        apply_push(bare_project, plan)
+        assert _text(folder / document) == after
+        assert _text(folder / renamed) == "Shared grading.\n"
+
+
 def test_a_file_removed_from_a_skill_part_is_removed_from_the_source(
     bare_project: Path, catalog: Path
 ) -> None:

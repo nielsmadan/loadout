@@ -11,7 +11,8 @@ from .emit import (
 )
 from .manifest import PermissionTarget, declaring_file
 from .notices import cursor_permission_notices, devin_permission_notices
-from .output import Copied
+from .output import Copied, FrozenFile
+from .partials import cached_partial_reader
 from .permissions.renderers import (
     codex_stealth_notes,
     refuse_mcp_namespace_overlap,
@@ -48,7 +49,7 @@ from .stealth_preset import (
 )
 from .stealth_renderers import claude_owned, droid_owned, opencode_owned
 
-StealthOutput = str | Copied | OwnedJson
+StealthOutput = str | Copied | FrozenFile | OwnedJson
 
 PI_EMPTY_PERMISSIONS: dict[str, Any] = {"permission": {"bash": {}}}
 
@@ -88,10 +89,16 @@ def _skill_files(stealth: StealthManifest, root: Path) -> list[tuple[Path, str, 
         frozenset(),
     )
     placed: list[tuple[Path, str, StealthOutput]] = []
+    read_partial = cached_partial_reader()
     for skill, selected, rendered in stealth_skill_selection(stealth):
-        for agent in skill_agents(skill, selected, rendered):
+        agents = skill_agents(skill, selected, rendered, read_partial=read_partial)
+        copied = skill_source(skill) if agents and not rendered else None
+        for agent in agents:
             base = root / str(STEALTH_PRESET[agent]["skills"].output)
-            placed.extend(_skill_outputs(skill, agent, base, rendered))
+            document = (
+                render_skill(skill, agent, read_partial=read_partial) if copied is None else copied
+            )
+            placed.extend(_skill_outputs(skill, agent, base, document))
     return placed
 
 
@@ -116,11 +123,10 @@ def stealth_skill_selection(
 
 
 def _skill_outputs(
-    skill: Skill, agent: str, base: Path, rendered: bool
+    skill: Skill, agent: str, base: Path, document: str | FrozenFile
 ) -> list[tuple[Path, str, StealthOutput]]:
     directory = base / skill.name
     owner = f"{agent}.skills"
-    document: StealthOutput = render_skill(skill, agent) if rendered else skill_source(skill)
     return [
         (directory / SKILL_DOCUMENT, owner, document),
         *(

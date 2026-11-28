@@ -1003,6 +1003,36 @@ skill.
 A kit contributes `skills/` as a tier beneath the project, so a skill the project defines
 under the same name replaces the kit's.
 
+## Partials
+
+Put repeated Markdown in a partial and use the following line in a rendered `SKILL.md` or
+subagent body.
+
+```markdown
+--8<-- "review-grading.md"
+```
+
+Use the exact filename with `.md`, double quotes, a single space after `--8<--`, and no surrounding
+whitespace. The filename is a single path segment. A slash, backslash, `..` or symlink is refused.
+
+| Document | Lookup directories, in order |
+| --- | --- |
+| Global skill or subagent, or a stealth skill | `<source>/partials/`, then `<source>/kits/partials/` |
+| Project skill or subagent | `loadout/partials/` |
+| Directory-kit skill | `kits/<kit>/partials/` |
+| Catalog-kit skill | `partials/` beside that catalog's manifest |
+
+The directive borrows its single-line spelling from PyMdown Extensions Snippets. Loadout
+leaves fenced examples literal and refuses missing files, indentation and nested includes.
+Partials can contain `::: <harness>` sections and code fences, each closed within the partial.
+Loadout strips exactly one trailing newline before inserting the text. Keep skill-specific
+paragraphs beside the include. [PyMdown Extensions Snippets](https://facelessuser.github.io/pymdown-extensions/extensions/snippets/)
+
+Include errors report the referring file and line. An include requires `render = true`.
+Supporting files are copied byte for byte. Unused partials can stay in `partials/`, and skill
+discovery uses `skills/`. Editing a partial changes each generated copy that includes it.
+`check` reports drift on those copies. `init` adopts complete skill text.
+
 ## Subagents
 
 A subagent is one Markdown file, `agents/<name>.md` in a global source or `loadout/agents/<name>.md`

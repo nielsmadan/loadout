@@ -33,7 +33,7 @@ from fixture_root import (
 )
 from loadout.emit import RenderContext, declared_profiles, render_global, render_project
 from loadout.machine import registered_at
-from loadout.output import Copied, Merged
+from loadout.output import Copied, FrozenFile, Merged
 
 
 def render_everything() -> dict[str, str]:
@@ -48,6 +48,8 @@ def render_everything() -> dict[str, str]:
                 # A merged output shares its file with the harness; the expected tree
                 # holds the part loadout owns.
                 content = rendered.document if isinstance(rendered, Merged) else rendered
+                if isinstance(content, (Copied, FrozenFile)):
+                    content = _decode(path, content)
                 try:
                     key = f"{profile}/{path.relative_to(root)}"
                 except ValueError:
@@ -63,7 +65,7 @@ def render_everything() -> dict[str, str]:
             # expected tree holds their bytes: the comparison is about what lands
             # at the destination, not about how it got there.
             files[f"project/{path.relative_to(root)}"] = (
-                _decode(content) if isinstance(content, Copied) else content
+                _decode(path, content) if isinstance(content, (Copied, FrozenFile)) else content
             )
 
     with tempfile.TemporaryDirectory() as directory:
@@ -71,7 +73,7 @@ def render_everything() -> dict[str, str]:
     return files
 
 
-def _decode(source: Copied) -> str:
+def _decode(path: Path, source: Copied | FrozenFile) -> str:
     """The expected tree is text, and a `Copied` file need not be.
 
     `Copied` exists because a skill carries executables and a mode does not
@@ -81,10 +83,12 @@ def _decode(source: Copied) -> str:
     expected tree is real work that nothing needs yet.
     """
     try:
-        return source.read_bytes().decode("utf-8")
+        payload = source.read_bytes() if isinstance(source, Copied) else source.content
+        return payload.decode("utf-8")
     except UnicodeDecodeError as error:
         raise SystemExit(
-            f"{source.source} is not UTF-8, and the expected tree is text-only. A fixture "
+            f"{source.source if isinstance(source, Copied) else path} is not UTF-8, "
+            "and the expected tree is text-only. A fixture "
             f"skill may carry a binary supporting file at its destination, but not "
             f"one the expected output has to hold — use a text file, or teach this "
             f"script and the comparison in test_project_output.py to handle bytes."

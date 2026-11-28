@@ -9,9 +9,10 @@ from pathlib import Path
 from .containment import no_symlinks as _no_symlinks
 from .errors import LoadoutError
 from .output import regular_file as _regular_file
+from .partials import PARTIALS_SUBDIR, ReadPartial, cached_partial_reader
 from .permissions.rules import parse_rules
 from .servers import parse_servers
-from .skills import EXCLUDED_DIRECTORIES, SKILL_DOCUMENT, Skill, excluded
+from .skills import EXCLUDED_DIRECTORIES, SKILL_DOCUMENT, Skill, excluded, skill_includes
 
 CATEGORIES = {"instructions": ".md", "permissions": ".toml", "mcp": ".toml", "skills": ""}
 _NAME = re.compile(r"[A-Za-z0-9_-][A-Za-z0-9_.-]*")
@@ -32,6 +33,7 @@ class Catalog:
     path: Path
     parts: tuple[tuple[str, Path], ...]
     content: tuple[Path, ...]
+    skill_partials: Mapping[Path, tuple[Path, ...]]
 
     def paths(self, category: str) -> tuple[Path, ...]:
         return tuple(path for kind, path in self.parts if kind == category)
@@ -50,12 +52,21 @@ class Catalog:
                     for p in self.content
                     if p.is_relative_to(path) and p != path / SKILL_DOCUMENT
                 ),
+                partial_folders=(self.path.parent / PARTIALS_SUBDIR,),
             )
             for path in self.paths("skills")
         )
 
 
-def _validate_part(target: Path, category: str, folder: Path) -> tuple[Path, ...]:
+@dataclass(frozen=True)
+class _PartFiles:
+    files: tuple[Path, ...]
+    partials: tuple[Path, ...] = ()
+
+
+def _validate_part(
+    target: Path, category: str, folder: Path, read_partial: ReadPartial
+) -> _PartFiles:
     """A part of the catalog in `folder`, refused if a link sits between them."""
     _no_symlinks(target, folder)
     if not target.exists():
@@ -70,7 +81,16 @@ def _validate_part(target: Path, category: str, folder: Path) -> tuple[Path, ...
                 _regular_file(item)
                 if not excluded(item.relative_to(target)):
                     files.append(item)
-        return tuple(sorted(files))
+        document = target / SKILL_DOCUMENT
+        payload = document.read_bytes()
+        references: dict[str, str] = {}
+        for line, name in skill_includes(payload, str(document)):
+            references.setdefault(name, f"{document}:{line}")
+        partials = tuple(
+            read_partial(name, site, (folder / PARTIALS_SUBDIR,)).path
+            for name, site in references.items()
+        )
+        return _PartFiles(tuple(sorted(files)), partials)
     _regular_file(target)
     if category == "permissions":
         parse_rules(target)
@@ -81,19 +101,45 @@ def _validate_part(target: Path, category: str, folder: Path) -> tuple[Path, ...
             target.read_text(encoding="utf-8")
         except UnicodeError as error:
             raise LoadoutError(f"{target}: instructions must be UTF-8") from error
-    return (target,)
+    return _PartFiles((target,))
 
 
 def load_catalog(path: Path) -> Catalog:
-    return _load_catalog(path, {})
+    return _load_catalog(path, {}, cached_partial_reader())
+
+
+def sibling_manifests(manifest: Path) -> tuple[Path, ...]:
+    if not manifest.parent.is_dir():
+        return ()
+    siblings: list[Path] = []
+    existing = manifest.is_file()
+    for entry in sorted(manifest.parent.iterdir()):
+        if entry.suffix.lower() != ".toml" or not (entry.is_file() or entry.is_symlink()):
+            continue
+        candidate = entry.with_suffix(".toml")
+        if entry != candidate and not (candidate.is_file() and entry.samefile(candidate)):
+            continue
+        if candidate == manifest or (
+            existing and candidate.is_file() and candidate.samefile(manifest)
+        ):
+            continue
+        siblings.append(candidate)
+    return tuple(siblings)
 
 
 def load_catalogs(paths: Iterable[Path]) -> dict[Path, Catalog]:
-    validated: dict[tuple[str, Path], tuple[Path, ...]] = {}
-    return {path: _load_catalog(path, validated) for path in dict.fromkeys(paths) if path.is_file()}
+    validated: dict[tuple[str, Path], _PartFiles] = {}
+    read_partial = cached_partial_reader()
+    return {
+        path: _load_catalog(path, validated, read_partial)
+        for path in dict.fromkeys(paths)
+        if path.is_file()
+    }
 
 
-def _load_catalog(path: Path, validated: dict[tuple[str, Path], tuple[Path, ...]]) -> Catalog:
+def _load_catalog(
+    path: Path, validated: dict[tuple[str, Path], _PartFiles], read_partial: ReadPartial
+) -> Catalog:
     # Bounded at the catalog's folder: a link above it, such as a home under a linked
     # prefix, is where the catalog is, not a way out of it (review 3, batch 4.1).
     _no_symlinks(path, path.parent)
@@ -106,6 +152,7 @@ def _load_catalog(path: Path, validated: dict[tuple[str, Path], tuple[Path, ...]
         raise LoadoutError(f"{path}: unknown kit categories: {', '.join(sorted(unknown))}")
     parts: list[tuple[str, Path]] = []
     content = {path}
+    skill_partials: dict[Path, tuple[Path, ...]] = {}
     for category, names in data.items():
         if not isinstance(names, list) or any(
             not isinstance(n, str) or not _NAME.fullmatch(n) for n in names
@@ -117,10 +164,15 @@ def _load_catalog(path: Path, validated: dict[tuple[str, Path], tuple[Path, ...]
             target = path.parent / category / (name + CATEGORIES[category])
             key = (category, target)
             if key not in validated:
-                validated[key] = _validate_part(target, category, path.parent)
-            content.update(validated[key])
+                validated[key] = _validate_part(target, category, path.parent, read_partial)
+            content.update(validated[key].files)
+            if category == "skills":
+                skill_partials[target] = validated[key].partials
             parts.append((category, target))
-    return Catalog(path, tuple(parts), tuple(sorted(content)))
+    partials = {partial for dependencies in skill_partials.values() for partial in dependencies}
+    parts.extend((PARTIALS_SUBDIR, partial) for partial in sorted(partials))
+    content.update(partials)
+    return Catalog(path, tuple(parts), tuple(sorted(content)), skill_partials)
 
 
 def contribution_paths(

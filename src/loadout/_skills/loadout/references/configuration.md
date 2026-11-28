@@ -190,6 +190,15 @@ Project instructions are named in `loadout/config.toml` and stored in
 supporting files beside it; that is the only form, and a loose file in `skills/` is not a skill.
 A `loadout/skills/<name>.local/` folder is no longer read and sync refuses it; a personal skill
 lives in a stealth source, in a folder `<name>.local` that replaces the shared `<name>` skill.
+
+For Markdown shared by rendered skills or subagents, add a line exactly
+`--8<-- "review-grading.md"` in the body. Put the file under the source's `partials/`.
+Global and stealth sources then look under their own `kits/partials/`. A project uses
+`loadout/partials/`. A directory kit or catalog uses its own `partials/`, and catalog kits
+vendor the partials their skills reference. Use a regular file with the exact bare name.
+Includes require `render = true`. Indentation and nested includes are refused. Fenced examples
+stay literal, and each `:::` section or code fence in a partial must close within that file.
+
 `harnesses = [...]` limits a named item to some harnesses: on `[skills.<name>]`,
 `[servers.<name>]`, `[agents.<name>]` (a subagent; global and project only) and `[kit.<name>]`
 (project and stealth). Every harness listed must be declared, and a table limiting a skill, server

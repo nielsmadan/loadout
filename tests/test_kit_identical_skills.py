@@ -59,3 +59,30 @@ def test_add_names_the_project_skill_the_kit_supplies_and_keeps_it(
     ]
     assert (own / "SKILL.md").is_file()
     assert "rm -r loadout/skills/probe" in identical_skill_note("rn", "probe")
+
+
+@pytest.mark.parametrize("matching", [True, False])
+def test_add_compares_the_partials_behind_identical_skill_documents(
+    bare_project: Path,
+    fake_home: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    matching: bool,
+) -> None:
+    own = _catalog(fake_home, monkeypatch, bare_project)
+    catalog = fake_home / "ac/loadout/kits"
+    text = '--8<-- "grading.md"\n'
+    (own / "SKILL.md").write_text(text, encoding="utf-8")
+    (catalog / "skills/probe/SKILL.md").write_text(text, encoding="utf-8")
+    own_partial = own.parent.parent / "partials/grading.md"
+    kit_partial = catalog / "partials/grading.md"
+    own_partial.parent.mkdir()
+    kit_partial.parent.mkdir()
+    own_partial.write_text("Project grading.\n", encoding="utf-8")
+    kit_partial.write_text("Project grading.\n" if matching else "Kit grading.\n", encoding="utf-8")
+
+    assert main(["kit", "add", "rn", "--vendored", "--root", str(bare_project)]) == 0
+
+    out = capsys.readouterr().out.splitlines()
+    expected = [identical_skill_note("rn", "probe")] if matching else []
+    assert [line for line in out if "already supplies" in line] == expected

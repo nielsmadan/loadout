@@ -11,7 +11,7 @@ import json
 import shutil
 from pathlib import Path
 
-from loadout.output import Copied
+from loadout.output import Copied, FrozenFile
 from loadout.stealth_documents import OwnedJson, apply_owned
 from loadout.stealth_manifest import load_stealth_manifest
 from loadout.stealth_preset import gather_facts
@@ -116,11 +116,13 @@ def build_stealth(destination: Path) -> tuple[Path, Path]:
     return folder, target
 
 
-def _stealth_text(output: str | Copied | OwnedJson) -> str:
+def _stealth_text(output: str | Copied | FrozenFile | OwnedJson) -> str:
     if isinstance(output, OwnedJson):
         return serialize_json(apply_owned(None, output, None).document)
     if isinstance(output, Copied):
         return output.read_bytes().decode("utf-8")
+    if isinstance(output, FrozenFile):
+        return output.content.decode("utf-8")
     return output
 
 

@@ -79,6 +79,7 @@ from .manifest import (
     target_harness,
 )
 from .native_documents import jsonc_to_json
+from .partials import cached_partial_reader
 from .permissions.renderers import (
     CATCH_ALL_RENDERERS,
     DEVIN_CATCH_ALL,
@@ -1108,10 +1109,12 @@ def _codex_skill_race(
     """OpenCode also scans `.agents/skills`, where Codex's variant of a skill lands."""
     if not opencode_external_skills_race(environ):
         return ()
+    read_partial = cached_partial_reader()
     differing = any(
         {"codex", "opencode"}.issubset(harnesses)
         and rendered
-        and render_skill(skill, "codex") != render_skill(skill, "opencode")
+        and render_skill(skill, "codex", read_partial=read_partial)
+        != render_skill(skill, "opencode", read_partial=read_partial)
         for skill, harnesses, rendered in placements
     )
     if not differing:

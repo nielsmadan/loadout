@@ -173,6 +173,29 @@ def test_nested_global_snapshot_contains_sibling_sources_and_isolates_destinatio
         check_staged(root)
 
 
+@pytest.mark.parametrize("folder", ["partials", "kits/partials"])
+@pytest.mark.parametrize("slice_name", ["skills", "agents"])
+def test_staged_global_render_uses_the_partial_from_the_index(repo, folder, slice_name):
+    register(repo)
+    (repo / "loadout.toml").write_text(
+        f'[[source]]\nname = "shared"\npath = "."\nuse = ["{slice_name}"]\n\n[claude]\n'
+    )
+    document = repo / ("skills/review/SKILL.md" if slice_name == "skills" else "agents/reviewer.md")
+    document.parent.mkdir(parents=True)
+    document.write_text('---\ndescription: Reviewer\n---\n--8<-- "grading.md"\n')
+    partial = repo / folder / "grading.md"
+    partial.parent.mkdir(parents=True)
+    partial.write_text("Staged grading.\n")
+    _git(repo, "add", "loadout.toml", slice_name, folder)
+    partial.unlink()
+
+    assert loadout.main(["check", "--staged", "--root", str(repo)]) == 0
+
+    _git(repo, "rm", "--cached", str(partial.relative_to(repo)))
+    with pytest.raises(LoadoutError, match=r"missing partial 'grading\.md'"):
+        check_staged(repo)
+
+
 @pytest.mark.parametrize("old_source", ["absolute", "escaping-symlink"])
 def test_head_source_migration_keeps_head_and_index_output_ownership(repo, fake_home, old_source):
     register(repo)

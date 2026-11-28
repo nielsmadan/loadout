@@ -54,6 +54,8 @@ kits/python/
 ├── skills/
 │   └── python-review/
 │       └── SKILL.md
+├── partials/
+│   └── review-grading.md
 ├── mcp.toml
 ├── hooks.json
 └── plugins.json
@@ -62,6 +64,9 @@ kits/python/
 Every file is optional. The kit directory name is the name projects use. `hooks.json`
 reaches Cursor, Devin and Factory Droid, the harnesses with project hooks, and `plugins.json`
 reaches Factory Droid only.
+
+A skill in a directory kit can share a Markdown block from the kit's `partials/` directory.
+Use the [include line](../reference/configuration.md#partials) in each skill body that needs it.
 
 ### Share parts between kits
 
@@ -75,6 +80,10 @@ skills = ["review-typescript"]
 mcp = ["github"]
 permissions = ["node"]
 ```
+
+Catalog skills can include blocks from `kits/partials/`. When two catalog skills include the
+same block, vendoring stores one copy. A global skill in the same source can use that file
+through the same include line.
 
 The parts live at `kits/instructions/typescript.md`, `kits/skills/review-typescript/`,
 `kits/mcp/github.toml` and `kits/permissions/node.toml`. Projects use the manifest's

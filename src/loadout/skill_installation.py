@@ -93,9 +93,9 @@ def _classify(path: Path, bundle_hash: str) -> tuple[SourceSkillState, str | Non
         return SourceSkillState.CONFLICTING, None
     recorded = _read_marker(path)
     if recorded is None:
-        identical = tree_hash(path) == bundle_hash
+        identical = tree_hash(path, kit=False) == bundle_hash
         return (SourceSkillState.IDENTICAL if identical else SourceSkillState.CONFLICTING), None
-    if tree_hash(path) != recorded:
+    if tree_hash(path, kit=False) != recorded:
         return SourceSkillState.MODIFIED, recorded
     if recorded == bundle_hash:
         return SourceSkillState.INSTALLED, recorded
@@ -143,7 +143,7 @@ def inspect_skill_source(
         )
 
     path = selected.path / "skills" / SKILL_NAME
-    bundle_hash = tree_hash(bundle)
+    bundle_hash = tree_hash(bundle, kit=False)
     state, _ = _classify(path, bundle_hash)
     return SkillSourceLocation(selected.name, path, state, bundle_hash)
 
@@ -257,13 +257,13 @@ def _stage_bundle(destination: Path, bundle: Path, digest: str) -> tuple[Path, P
             raise unwritable(destination, error) from error
         raise
     staged = staging_root / SKILL_NAME
-    copy_tree(bundle, staged)
+    copy_tree(bundle, staged, kit=False)
     _write_marker(staged, digest)
     return staging_root, staged
 
 
 def install_skill_source(location: SkillSourceLocation, bundle: Path) -> bool:
-    if tree_hash(bundle) != location.bundle_hash:
+    if tree_hash(bundle, kit=False) != location.bundle_hash:
         raise LoadoutError(f"bundled skill at {bundle} changed after it was inspected")
     state, _ = _classify(location.path, location.bundle_hash)
     if state is SourceSkillState.INSTALLED:

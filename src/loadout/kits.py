@@ -25,12 +25,19 @@ from .containment import no_symlinks as _no_symlinks
 from .containment import refuse_external_links
 from .errors import LoadoutError
 from .gitignore import replace_text
-from .kit_catalog import kit_name, load_catalog
+from .kit_catalog import kit_name, load_catalog, sibling_manifests
 from .machine import load_machine_config, machine_config_path
 from .manifest import load_manifest, manifest_path
+from .partials import PARTIALS_SUBDIR, cached_partial_reader
 from .project import PROJECT_DIR, load_project_config, project_config_path
 from .resolve import ResolvedItem, Slice
-from .skills import EXCLUDED_DIRECTORIES, excluded
+from .skills import (
+    EXCLUDED_DIRECTORIES,
+    describe_project_input_link,
+    discover_skills,
+    excluded,
+    skill_includes,
+)
 from .sources import Source
 from .toml_paths import apply_paths, key_name
 
@@ -44,7 +51,7 @@ KITS = Slice(use="kits", subdir=KITS_SUBDIR, suffix="", directory=True)
 VENDORED = "(vendored)"
 
 # A `kits/` directory's shared-part collections, never kits themselves.
-PART_DIRECTORIES = frozenset({"instructions", "permissions", "mcp", "skills"})
+PART_DIRECTORIES = frozenset({"instructions", "permissions", "mcp", "skills", PARTIALS_SUBDIR})
 # A directory kit's own source documents: an empty one parses as a catalog, which
 # it is not (review 5, batch 3.3).
 SOURCE_DOCUMENTS = frozenset({"permissions.toml", "mcp.toml"})
@@ -55,6 +62,10 @@ def vendored_root(root: Path) -> Path:
     project's own fragments — otherwise nothing could later tell kit-owned
     content from content you wrote, and sync would be impossible."""
     return root / PROJECT_DIR / KITS_SUBDIR
+
+
+def _partials_directory(name: str) -> bool:
+    return name.casefold() == PARTIALS_SUBDIR
 
 
 def vendored_names(root: Path) -> tuple[str, ...]:
@@ -68,7 +79,7 @@ def vendored_names(root: Path) -> tuple[str, ...]:
         return ()
     names: list[str] = []
     for entry in sorted(base.iterdir()):
-        if entry.name in PART_DIRECTORIES and entry.is_dir():
+        if (entry.name in PART_DIRECTORIES or _partials_directory(entry.name)) and entry.is_dir():
             continue
         if entry.is_file() and entry.suffix == ".toml":
             try:
@@ -97,10 +108,23 @@ def vendored_names(root: Path) -> tuple[str, ...]:
     return tuple(dict.fromkeys(names))
 
 
-def vendored_path(root: Path, name: str) -> Path:
+def vendored_catalog_path(root: Path, name: str) -> Path:
     kit_name(name)
+    qualifier, slash, _ = name.partition("/")
+    if slash and _partials_directory(qualifier):
+        raise LoadoutError(
+            f"{name!r}: the partials directory is reserved; use an unqualified kit name "
+            "or rename the source qualifier"
+        )
     directory = vendored_root(root) / name
-    manifest = directory.with_name(directory.name + ".toml")
+    return directory.with_name(directory.name + ".toml")
+
+
+def vendored_path(root: Path, name: str) -> Path:
+    manifest = vendored_catalog_path(root, name)
+    directory = vendored_root(root) / name
+    if _partials_directory(directory.name):
+        return manifest
     if manifest.exists() and directory.exists():
         raise LoadoutError(f"ambiguous kit {name!r}: both {directory} and {manifest} exist")
     return manifest if manifest.exists() else directory
@@ -110,7 +134,7 @@ def contained(root: Path, name: str | None = None) -> None:
     """What every kit command checks before it reads or writes `loadout/`: sync's
     input containment, and no link at all on the way to the config or the copy, since
     both are written and a copy is replaced wholesale."""
-    refuse_external_links(root, EXCLUDED_DIRECTORIES)
+    refuse_external_links(root, EXCLUDED_DIRECTORIES, describe_link=describe_project_input_link)
     _no_symlinks(project_config_path(root), root)
     if name is not None:
         _no_symlinks(vendored_path(root, name), root)
@@ -179,7 +203,7 @@ def source_kit_names(source: Source) -> tuple[str, ...]:
         return ()
     names: list[str] = []
     for entry in sorted(kits_dir.iterdir()):
-        if entry.name in PART_DIRECTORIES and entry.is_dir():
+        if (entry.name in PART_DIRECTORIES or _partials_directory(entry.name)) and entry.is_dir():
             continue
         if entry.is_file() and entry.suffix == ".toml":
             try:
@@ -198,6 +222,11 @@ def _not_found(name: str, root: Path, offered: Iterable[str], *, configured: boo
     if not configured:
         sentences.append(
             "No global source is configured, so only vendored and bundled kits resolve."
+        )
+    if _partials_directory(name.rsplit("/", 1)[-1]):
+        sentences.append(
+            "The partials/ directory is reserved. Rename a directory kit called partials "
+            "and update its references, or use the catalog form partials.toml."
         )
     sentences.append(f"Available: {', '.join(names)}.")
     sentences.append("Run 'loadout kit add' to choose.")
@@ -218,8 +247,9 @@ def resolve_upstream_kit(name: str, *, offering: tuple[Source, ...] | None = Non
             raise LoadoutError(f"unknown source {qualifier!r} in {name!r}")
     hits: list[ResolvedItem] = []
     searched: list[str] = []
+    suffixes = (".toml",) if _partials_directory(bare) else ("", ".toml")
     for source in sources:
-        for suffix in ("", ".toml"):
+        for suffix in suffixes:
             candidate = source.path / KITS_SUBDIR / (bare + suffix)
             searched.append(str(candidate))
             if candidate.exists() or candidate.is_symlink():
@@ -284,27 +314,31 @@ def record_hash(root: Path, name: str, digest: str) -> None:
     )
 
 
-def _catalog_parts(manifest: Path) -> tuple[Path, ...]:
+def _catalog_parts(manifest: Path) -> tuple[tuple[str, Path], ...]:
     try:
-        return tuple(part for _, part in load_catalog(manifest).parts)
+        return load_catalog(manifest).parts
     except LoadoutError:
         return ()
 
 
 def owned_parts(local: Path, upstream: Path | None) -> tuple[Path, ...]:
     """Parts of a vendored manifest or its upstream that are here and no sibling uses."""
-    others = {
-        part
-        for sibling in local.parent.glob("*.toml")
-        if sibling != local
-        for part in _catalog_parts(sibling)
-    }
+    try:
+        others = {
+            part for sibling in sibling_manifests(local) for _, part in load_catalog(sibling).parts
+        }
+    except (LoadoutError, OSError) as error:
+        raise LoadoutError(f"cannot determine which kit parts are shared: {error}") from error
     relocated = (
         ()
         if upstream is None
-        else (local.parent / part.relative_to(upstream.parent) for part in _catalog_parts(upstream))
+        else (
+            local.parent / part.relative_to(upstream.parent)
+            for kind, part in _catalog_parts(upstream)
+            if kind != PARTIALS_SUBDIR
+        )
     )
-    candidates = dict.fromkeys((*_catalog_parts(local), *relocated))
+    candidates = dict.fromkeys((*(part for _, part in _catalog_parts(local)), *relocated))
     return tuple(part for part in candidates if part not in others and part.exists())
 
 
@@ -367,7 +401,7 @@ def unrecord_hash(root: Path, name: str) -> None:
     write_project_config(root, unrecorded_config(root, name))
 
 
-def copy_tree(source: Path, destination: Path) -> None:
+def copy_tree(source: Path, destination: Path, *, kit: bool = True) -> None:
     """Copy bytes and modes; replace directories, but refuse conflicting catalog files."""
     if source.is_file():
         files = load_catalog(source).files()
@@ -389,10 +423,13 @@ def copy_tree(source: Path, destination: Path) -> None:
             shutil.copyfile(path, target)
             shutil.copymode(path, target)
         return
+    if kit:
+        validate_directory_partials(source)
+    files = kit_files(source) if kit else _directory_files(source)
     if destination.exists():
         shutil.rmtree(destination)
     destination.mkdir(parents=True)
-    for relative in kit_files(source):
+    for relative in files:
         target = destination / relative
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(source / relative, target)
@@ -452,6 +489,31 @@ def kit_files(tree: Path) -> tuple[Path, ...]:
     """Sorted content paths relative to the directory or manifest parent, excluding build output."""
     if tree.is_file():
         return tuple(p.relative_to(tree.parent) for p in load_catalog(tree).files())
+    _refuse_partial_links(tree)
+    return _directory_files(tree)
+
+
+def validate_directory_partials(tree: Path) -> None:
+    read_partial = cached_partial_reader()
+    for skill in discover_skills(tree / "skills"):
+        document = skill.document
+        for line, name in skill_includes(document.read_bytes(), str(document)):
+            read_partial(name, f"{document}:{line}", skill.partial_folders)
+
+
+def _refuse_partial_links(tree: Path) -> None:
+    folder = tree / PARTIALS_SUBDIR
+    if not folder.exists() and not folder.is_symlink():
+        return
+    try:
+        _no_symlinks(folder, tree)
+    except LoadoutError as error:
+        raise LoadoutError(f"{describe_project_input_link(folder, tree)}: {error}") from error
+    if link := next((path for path in sorted(folder.rglob("*")) if path.is_symlink()), None):
+        raise LoadoutError(f"path is a symlink: {describe_project_input_link(link, tree)}")
+
+
+def _directory_files(tree: Path) -> tuple[Path, ...]:
     if not tree.is_dir():
         return ()
     return tuple(
@@ -468,7 +530,7 @@ def kit_base(tree: Path) -> Path:
     return tree.parent if tree.is_file() else tree
 
 
-def tree_hash(tree: Path) -> str:
+def tree_hash(tree: Path, *, kit: bool = True) -> str:
     """A content hash of a kit, independent of where the tree sits.
 
     Path-independent by construction — only paths *relative* to the kit root
@@ -479,7 +541,7 @@ def tree_hash(tree: Path) -> str:
     repository behind it.
     """
     digest = hashlib.sha256()
-    for relative in kit_files(tree):
+    for relative in kit_files(tree) if kit else _directory_files(tree):
         path = kit_base(tree) / relative
         payload = path.read_bytes()
         digest.update(relative.as_posix().encode("utf-8"))

@@ -24,6 +24,7 @@ from . import droid_form
 from .errors import LoadoutError
 from .harnesses import KNOWN_HARNESSES
 from .output import item_name
+from .partials import PARTIALS_SUBDIR, BodyOrigin, ReadPartial, load_partial
 from .skills import TOP_LEVEL_KEY, apply_body, split_frontmatter
 from .source_text import read_source_text
 
@@ -69,6 +70,9 @@ class Agent:
     effort: str | None = None
     efforts: Mapping[str, str] = field(default_factory=dict)
     extra: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
+    source: Path | None = None
+    first_line: int = 1
+    partial_folders: tuple[Path, ...] = ()
 
 
 def agent_file_name(name: str, harness: str) -> str:
@@ -217,7 +221,7 @@ def _harness_map(children: list[str], label: str, key: str) -> dict[str, str]:
     return mapped
 
 
-def parse_agent(path: Path) -> Agent:
+def parse_agent(path: Path, *, partial_folders: tuple[Path, ...] | None = None) -> Agent:
     label = f"agents/{path.name}"
     frontmatter, body = split_frontmatter(read_source_text(path))
     if frontmatter is None:
@@ -258,7 +262,12 @@ def parse_agent(path: Path) -> Agent:
             )
     if "droid" in extra:
         droid_block(extra["droid"], label)
-    return Agent(name, description, body, models, effort, efforts, extra)
+    folders = (
+        (path.parent.parent / PARTIALS_SUBDIR,) if partial_folders is None else partial_folders
+    )
+    return Agent(
+        name, description, body, models, effort, efforts, extra, path, len(frontmatter) + 3, folders
+    )
 
 
 def _dedent(lines: list[str]) -> list[str]:
@@ -352,8 +361,14 @@ def agent_notes(agent: Agent, harnesses: tuple[str, ...]) -> tuple[tuple[str, st
     )
 
 
-def render_agent(agent: Agent, harness: str) -> str:
-    body = apply_body(agent.body, harness, f"agents/{agent.name}.md")
+def render_agent(agent: Agent, harness: str, *, read_partial: ReadPartial = load_partial) -> str:
+    body = apply_body(
+        agent.body,
+        harness,
+        f"agents/{agent.name}.md",
+        origin=BodyOrigin(agent.source, agent.first_line) if agent.source is not None else None,
+        read_partial=lambda name, site: read_partial(name, site, agent.partial_folders),
+    )
     if harness == "codex":
         return _render_codex(agent, body)
     effort, _ = effort_for(agent, harness)

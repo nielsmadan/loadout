@@ -107,6 +107,28 @@ def _stamps(root: Path) -> dict[str, int]:
     return {name: (root / name).stat().st_mtime_ns for name in _files(root)}
 
 
+def test_stealth_sync_records_the_copied_skill_bytes_and_mode(
+    fake_home: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    folder, (root,) = _stealth(fake_home, "a")
+    manifest = folder / "loadout.toml"
+    with manifest.open("a", encoding="utf-8") as handle:
+        handle.write("\n[skills.probe]\nrender = false\n")
+    document = folder / "skills/probe/SKILL.md"
+    payload = document.read_bytes().replace(b"\n", b"\r\n")
+    document.write_bytes(payload)
+    document.chmod(0o751)
+
+    assert loadout.main(["sync", "--stealth", NAME]) == 0
+
+    deployed = root / ".claude/skills/probe/SKILL.md"
+    assert deployed.read_bytes() == payload
+    assert deployed.stat().st_mode & 0o777 == 0o751
+    capsys.readouterr()
+    assert loadout.main(["check", "--stealth", NAME, "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["drift"] == []
+
+
 def test_sync_in_a_target_syncs_only_that_target(
     fake_home: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

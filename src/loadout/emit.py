@@ -32,7 +32,8 @@ from .manifest import (
     target_harness,
 )
 from .module_config import MODULE_CONFIG_SUBDIR, discover_module_config
-from .output import Copied, Merged, Output, SharedText, output_record_paths
+from .output import Copied, FrozenFile, Merged, Output, SharedText, output_record_paths
+from .partials import SOURCE_PARTIAL_FOLDERS, ReadPartial, cached_partial_reader, load_partial
 from .permissions.merge import merge_rules
 from .permissions.renderers import (
     MCP_NAMESPACE_HARNESS,
@@ -104,6 +105,7 @@ from .skills import (
     SKILL_DOCUMENT,
     Skill,
     check_skill_agents,
+    describe_project_input_link,
     discover_skills,
     render_skill,
     skill_source,
@@ -775,6 +777,8 @@ class _Expansion:
 
     outputs: dict[Path, Output]
     claimed: dict[Path, str]
+    read_partial: ReadPartial = field(default_factory=cached_partial_reader)
+    copied_skills: dict[Skill, str | FrozenFile] = field(default_factory=dict)
 
 
 def _refuse_owned(path: Path, kind: str, name: str, owned: Mapping[Path, str]) -> None:
@@ -979,9 +983,18 @@ def render_global(
 SKILLS_SUBDIR = "skills"
 
 
+def _source_partial_folders(source: Path) -> tuple[Path, ...]:
+    return tuple(source / folder for folder in SOURCE_PARTIAL_FOLDERS)
+
+
 def skill_trees(manifest: Manifest) -> tuple[Skill, ...]:
     offerings = [
-        (source, discover_skills(source.path / SKILLS_SUBDIR))
+        (
+            source,
+            discover_skills(
+                source.path / SKILLS_SUBDIR, partial_folders=_source_partial_folders(source.path)
+            ),
+        )
         for source in manifest.sources
         if SKILLS_SUBDIR in source.use
     ]
@@ -1070,7 +1083,7 @@ def source_agents(manifest: Manifest) -> tuple[Agent, ...]:
         AGENTS_SUBDIR, ((source, {path.stem for path in paths}) for source, paths in offerings)
     )
     return tuple(
-        parse_agent(path)
+        parse_agent(path, partial_folders=_source_partial_folders(path.parent.parent))
         for path in sorted(
             (
                 path
@@ -1115,7 +1128,7 @@ def _write_agents(
         path = base / agent_file_name(agent.name, harness)
         _refuse_owned(path, "agent", agent.name, owned or {})
         _claim(path, f"{harness}.{AGENTS_SUBDIR}", claimed)
-        outputs[path] = render_agent(agent, harness)
+        outputs[path] = render_agent(agent, harness, read_partial=state.read_partial)
 
 
 def _expand_project_agents(root: Path, config: ProjectConfig, state: _Expansion) -> None:
@@ -1225,7 +1238,7 @@ def render_all_detailed(
 def refuse_project_inputs(root: Path) -> None:
     """Refuse a project whose inputs sync would not read: a `loadout/` that is a link, or
     a link out of it. Init asks the same question of a source it would adopt as it is."""
-    refuse_external_links(root, EXCLUDED_DIRECTORIES)
+    refuse_external_links(root, EXCLUDED_DIRECTORIES, describe_link=describe_project_input_link)
 
 
 def render_project(root: Path, context: RenderContext | None = None) -> dict[Path, Output]:
@@ -1779,23 +1792,33 @@ def _write_skill(
     directory = base / skill.name
     document = directory / SKILL_DOCUMENT
     _claim(document, f"{agent}.skills", claimed)
-    outputs[document] = render_skill(skill, agent) if render else skill_source(skill)
+    if render:
+        outputs[document] = render_skill(skill, agent, read_partial=state.read_partial)
+    else:
+        if skill not in state.copied_skills:
+            state.copied_skills[skill] = skill_source(skill)
+        outputs[document] = state.copied_skills[skill]
     for relative in skill.supporting:
         path = directory / relative
         _claim(path, f"{agent}.skills", claimed)
         outputs[path] = Copied(source=skill.supporting_root / relative)
 
 
-def skill_agents(skill: Skill, selected: tuple[str, ...], rendered: bool) -> list[str]:
+def skill_agents(
+    skill: Skill,
+    selected: tuple[str, ...],
+    rendered: bool,
+    *,
+    read_partial: ReadPartial = load_partial,
+) -> list[str]:
     remaining = list(selected)
     if "codex" not in selected:
         return remaining
     shared = frozenset(SHARED_SKILL_READERS).intersection(selected)
-    variants = {
-        agent: render_skill(skill, agent) if rendered else skill.document.read_bytes()
-        for agent in shared
-    }
-    if len(variants) > 1 and len(set(variants.values())) == 1:
+    if len(shared) > 1 and (
+        not rendered
+        or len({render_skill(skill, agent, read_partial=read_partial) for agent in shared}) == 1
+    ):
         remaining = [agent for agent in remaining if agent not in SHARED_SKILL_READERS]
         remaining.insert(0, "codex")
     return remaining
@@ -1838,7 +1861,7 @@ def team_skills(
 def _place_skill(
     root: Path, skill: Skill, selected: tuple[str, ...], rendered: bool, state: _Expansion
 ) -> None:
-    for agent in skill_agents(skill, selected, rendered):
+    for agent in skill_agents(skill, selected, rendered, read_partial=state.read_partial):
         spec = PROJECT_PRESET[agent]["skills"]
         assert spec.output is not None
         _write_skill(skill, agent, root / spec.output, state, render=rendered)
@@ -1861,7 +1884,7 @@ def _expand_skill_catalog(
     selected = {skill.name: harnesses for skill, harnesses, _ in team}
     offered = personal_skills(tier, skill_harnesses(config), selected)
     widened = tuple(_replacing_shared_folder(placed, selected) for placed in offered.skills)
-    personal, refusals = _renderable_skills(root, widened)
+    personal, refusals = _renderable_skills(root, widened, state)
     _expand_project_catalog(root, team, personal, state)
     return PersonalSkills(
         personal,
@@ -1923,14 +1946,15 @@ def _shared_folder_note(placed: PersonalSkill, original: PersonalSkill) -> str:
 
 
 def _renderable_skills(
-    root: Path, personal: tuple[PersonalSkill, ...]
+    root: Path, personal: tuple[PersonalSkill, ...], state: _Expansion
 ) -> tuple[tuple[PersonalSkill, ...], tuple[str, ...]]:
     failed: dict[str, str] = {}
     for placed in personal:
         if placed.source in failed:
             continue
         try:
-            _place_skill(root, placed.skill, placed.agents, placed.rendered, _Expansion({}, {}))
+            trial = _Expansion({}, {}, state.read_partial, state.copied_skills)
+            _place_skill(root, placed.skill, placed.agents, placed.rendered, trial)
         except (LoadoutError, OSError) as error:
             failed[placed.source] = (
                 f"refused: stealth {placed.source}: {error}; none of its skills render"

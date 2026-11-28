@@ -12,7 +12,7 @@ import pytest
 from loadout.composition import HEADER
 from loadout.emit import render_project
 from loadout.errors import LoadoutError
-from loadout.output import Copied, Output
+from loadout.output import Copied, FrozenFile, Output
 from loadout.permissions.renderers import CODEX_STEALTH_HEADER, render_codex_stealth_config
 from loadout.permissions.rules import Rules
 from loadout.servers import parse_servers
@@ -53,6 +53,8 @@ def relative(files: dict[Path, Any], target: Path) -> set[str]:
 
 
 def content(output: Output | OwnedJson) -> str | bytes:
+    if isinstance(output, FrozenFile):
+        return output.content
     assert isinstance(output, (str, Copied))
     return output.read_bytes() if isinstance(output, Copied) else output
 

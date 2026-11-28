@@ -11,7 +11,7 @@ from typing import Literal
 from .atomic import atomic_install, read_file
 from .diffs import diff_lines
 from .errors import LoadoutError, UsageError
-from .kit_catalog import load_catalog
+from .kit_catalog import load_catalog, load_catalogs, sibling_manifests
 from .kits import (
     copy_tree,
     declare,
@@ -21,9 +21,11 @@ from .kits import (
     record_hash,
     resolve_upstream_kit,
     tree_hash,
+    vendored_catalog_path,
     vendored_path,
 )
 from .output import FrozenFile
+from .partials import PARTIALS_SUBDIR, refuse_partial_alias
 from .project import ProjectConfig, load_project_config, project_config_path
 from .resolve import ResolvedItem
 
@@ -52,21 +54,34 @@ def _desired(
     local: Path, upstream: Path, selected: dict[str, Path]
 ) -> dict[Path, FrozenFile | None]:
     incoming = load_catalog(upstream)
-    desired = {
-        local.parent / p.relative_to(upstream.parent): read_file(p) for p in incoming.files()
-    }
+
+    def here(path: Path) -> Path:
+        return local.parent / path.relative_to(upstream.parent)
+
+    for partial in incoming.paths(PARTIALS_SUBDIR):
+        refuse_partial_alias(here(partial))
+    desired = {here(path): read_file(path) for path in incoming.files()}
     manifest = local.parent / upstream.name
     if manifest != local:
         desired[local] = desired.pop(manifest)
-    retained: set[Path] = set()
-    for other in selected.values():
-        if other != local:
-            retained.update(load_catalog(other).files())
-    updated_parts = tuple(local.parent / p.relative_to(upstream.parent) for _, p in incoming.parts)
+    siblings = load_catalogs(other for other in selected.values() if other != local)
+    retained = {path for catalog in siblings.values() for path in catalog.files()}
+    updates = {
+        here(skill): tuple(here(partial) for partial in dependencies)
+        for skill, dependencies in incoming.skill_partials.items()
+    }
+    retained_partials = {
+        partial
+        for catalog in siblings.values()
+        for skill, dependencies in catalog.skill_partials.items()
+        for partial in updates.get(skill, dependencies)
+    }
+    updated_parts = tuple(here(part) for _, part in incoming.parts)
     current = load_catalog(local).files() if local.exists() else ()
     for path in current:
         replaced = any(path == p or path.is_relative_to(p) for p in updated_parts)
-        if path not in desired and (path not in retained or replaced):
+        kept = retained_partials if path.parent == local.parent / PARTIALS_SUBDIR else retained
+        if path not in desired and (path not in kept or replaced):
             desired[path] = None
     for path, content in desired.items():
         before = read_file(path)
@@ -88,10 +103,11 @@ def _affected(
     changed = {path for path, content in desired.items() if read_file(path) != content}
     affected = {name}
     candidates = dict(selected)
-    if local.parent.is_dir():
-        for path in local.parent.glob("*.toml"):
-            if path != local and path not in selected.values():
-                candidates[str(path)] = path
+    for path in sibling_manifests(local):
+        if path not in selected.values() and not any(
+            path.is_file() and path.samefile(chosen) for chosen in selected.values()
+        ):
+            candidates[str(path)] = path
     for other, manifest in candidates.items():
         if manifest.parent != local.parent:
             continue
@@ -193,7 +209,7 @@ def vendor_catalog(
     if not update:
         if local.exists():
             raise LoadoutError(f"{name} is already vendored; run `loadout kit sync {name}`")
-        local = local.with_name(local.name + ".toml")
+        local = vendored_catalog_path(root, name)
     if not upstream.path.is_file() or (update and not local.is_file()):
         raise LoadoutError("kit sync cannot change between a directory and a catalog manifest")
     selected = {n: p for n in config.kits if (p := vendored_path(root, n)).is_file()}
@@ -216,8 +232,10 @@ def vendor_catalog(
     if not _confirm(root, changes, affected, yes=yes):
         print("declined; no changes made")
         return False
-    if any(read_file(path) != content for path, content in before.items()) or any(
-        tree_hash(path) != digest for path, digest in hashes.items()
+    if (
+        any(read_file(path) != content for path, content in before.items())
+        or any(tree_hash(path) != digest for path, digest in hashes.items())
+        or _affected(local, name, desired, selected) != affected
     ):
         raise LoadoutError("kit source changed during confirmation; nothing written, retry")
     apply_changes(changes, before, "kit update failed; previous files restored")

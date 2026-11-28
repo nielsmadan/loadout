@@ -136,6 +136,268 @@ def test_shared_update_refuses_local_edits_in_other_affected_kit(
     assert (local / "instructions/typescript.md").read_text() == "Shared TypeScript advice\n"
 
 
+def test_sync_of_a_shared_partial_updates_both_vendored_hashes(
+    bare_project: Path,
+    catalog: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    names = ("app-review", "web-review")
+    relative = Path("partials/review-grading.md")
+    upstream = _write(catalog / relative, "Original review grading\n")
+    _write(catalog / "partials/unused.md", "Unused text\n")
+    for name in names:
+        _write(catalog / f"{name}.toml", f'skills = ["{name}"]\n')
+        _write(catalog / f"skills/{name}/SKILL.md", f'## {name}\n--8<-- "{relative.name}"\n')
+        assert _kit(bare_project, "vendored", name) == 0
+
+    local = bare_project / "loadout/kits" / relative
+    assert local.read_bytes() == upstream.read_bytes()
+    config_path = project_config_path(bare_project)
+    before = load_project_config(config_path)
+    upstream.write_text("Revised review grading\n")
+    capsys.readouterr()
+    _answering(monkeypatch, lambda _: "yes")
+
+    assert _kit(bare_project, "sync", "web-review") == 0
+
+    out = capsys.readouterr().out
+    assert "Affected kits: app-review, web-review" in out
+    assert f"write loadout/kits/{relative}" in out
+    assert local.read_bytes() == upstream.read_bytes()
+    after = load_project_config(config_path)
+    for name in names:
+        assert after.vendored_hash(name) != before.vendored_hash(name)
+        assert after.vendored_hash(name) == tree_hash(vendored_path(bare_project, name))
+        assert after.vendored_hash(name) == tree_hash(catalog / f"{name}.toml")
+    assert sorted(p.name for p in local.parent.iterdir()) == [relative.name]
+
+
+def test_linking_catalog_kits_leaves_a_partial_until_the_last_user_is_linked(
+    bare_project: Path, catalog: Path
+) -> None:
+    relative = Path("partials/review-grading.md")
+    _write(catalog / relative, "Review grading.\n")
+    for name in ("app-review", "web-review"):
+        _write(catalog / f"{name}.toml", f'skills = ["{name}"]\n')
+        _write(catalog / f"skills/{name}/SKILL.md", f'--8<-- "{relative.name}"\n')
+        assert _kit(bare_project, "vendored", name) == 0
+    local = bare_project / "loadout/kits" / relative
+
+    assert _kit(bare_project, "linked", "web-review") == 0
+
+    assert local.read_text() == "Review grading.\n"
+    assert (
+        "Review grading.\n"
+        in render_project(bare_project)[bare_project / ".claude/skills/app-review/SKILL.md"]
+    )
+    assert _kit(bare_project, "linked", "app-review") == 0
+    assert not local.exists()
+
+
+def test_linking_preserves_a_partial_owned_by_a_resolvable_manifest_spelling(
+    bare_project: Path, catalog: Path
+) -> None:
+    _write(catalog / "skills/review-typescript/SKILL.md", '--8<-- "grading.md"\n')
+    _write(catalog / "partials/grading.md", "Grading.\n")
+    for name in ("nextjs", "react-native"):
+        assert _kit(bare_project, "vendored", name) == 0
+    local = bare_project / "loadout/kits"
+    manifest = local / "react-native.toml"
+    intermediate = manifest.with_suffix(".bak")
+    alias = manifest.with_suffix(".TOML")
+    manifest.rename(intermediate)
+    intermediate.rename(alias)
+    if not manifest.is_file():
+        alias.rename(manifest)
+
+    assert _kit(bare_project, "linked", "nextjs") == 0
+
+    assert (local / "partials/grading.md").read_text() == "Grading.\n"
+    assert load_catalog(manifest).paths("partials") == (local / "partials/grading.md",)
+
+
+@pytest.mark.parametrize("survives", [False, True])
+def test_sync_retires_a_partial_after_its_last_consumer(
+    bare_project: Path, catalog: Path, survives: bool
+) -> None:
+    skill = _write(catalog / "skills/review-typescript/SKILL.md", '--8<-- "old.md"\n')
+    _write(catalog / "partials/old.md", "Old grading.\n")
+    if survives:
+        _write(catalog / "react-native.toml", 'skills = ["review-typescript", "sibling"]\n')
+        _write(catalog / "skills/sibling/SKILL.md", '--8<-- "old.md"\n')
+    names = ("nextjs", "react-native")
+    for name in names:
+        assert _kit(bare_project, "vendored", name) == 0
+    local = bare_project / "loadout/kits/partials"
+    assert (local / "old.md").read_text() == "Old grading.\n"
+
+    skill.write_text('--8<-- "new.md"\n')
+    _write(catalog / "partials/new.md", "New grading.\n")
+    assert _kit(bare_project, "sync", "nextjs", "--yes") == 0
+
+    expected = {"new.md": "New grading.\n"}
+    if survives:
+        expected["old.md"] = "Old grading.\n"
+        sibling = render_project(bare_project)[bare_project / ".claude/skills/sibling/SKILL.md"]
+        assert isinstance(sibling, str)
+        assert sibling.endswith("Old grading.\n")
+    assert {path.name: path.read_text() for path in local.iterdir()} == expected
+    config = load_project_config(project_config_path(bare_project))
+    for name in names:
+        assert config.vendored_hash(name) == tree_hash(vendored_path(bare_project, name))
+
+
+def test_linking_refuses_if_sibling_partial_ownership_is_unknown(
+    bare_project: Path, catalog: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _write(catalog / "skills/review-typescript/SKILL.md", '--8<-- "shared.md"\n')
+    _write(catalog / "partials/shared.md", "Shared grading.\n")
+    _write(catalog / "partials/extra.md", "Extra grading.\n")
+    _write(catalog / "skills/extra/SKILL.md", '--8<-- "extra.md"\n')
+    _write(catalog / "react-native.toml", 'skills = ["review-typescript", "extra"]\n')
+    for name in ("nextjs", "react-native"):
+        assert _kit(bare_project, "vendored", name) == 0
+    local = bare_project / "loadout/kits/partials"
+    (local / "extra.md").write_text("::: claude\nUnclosed.\n")
+    before = _loadout_tree(bare_project)
+
+    assert _kit(bare_project, "linked", "nextjs") == 3
+
+    assert "cannot determine which kit parts are shared" in capsys.readouterr().err
+    assert _loadout_tree(bare_project) == before
+    (local / "extra.md").write_text("Extra grading.\n")
+    assert _kit(bare_project, "linked", "nextjs") == 0
+    assert (local / "shared.md").read_text() == "Shared grading.\n"
+
+
+def test_linking_leaves_an_unused_draft_outside_the_vendored_closure(
+    bare_project: Path, catalog: Path
+) -> None:
+    assert _kit(bare_project, "vendored", "nextjs") == 0
+    draft = _write(bare_project / "loadout/kits/partials/grading.md", "Draft grading.\n")
+    _write(catalog / "skills/review-typescript/SKILL.md", '--8<-- "grading.md"\n')
+    _write(catalog / "partials/grading.md", "Upstream grading.\n")
+
+    assert _kit(bare_project, "linked", "nextjs") == 0
+
+    assert draft.read_text() == "Draft grading.\n"
+    assert resolve_kit("nextjs", bare_project).path == catalog / "nextjs.toml"
+
+
+def test_sync_refuses_to_remove_a_partial_claimed_during_confirmation(
+    bare_project: Path,
+    catalog: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    source = _write(catalog / "skills/review-typescript/SKILL.md", '--8<-- "old.md"\n')
+    _write(catalog / "partials/old.md", "Old grading.\n")
+    for name in ("nextjs", "react-native"):
+        assert _kit(bare_project, "vendored", name) == 0
+    local = bare_project / "loadout/kits"
+    source.write_text('--8<-- "new.md"\n')
+    _write(catalog / "partials/new.md", "New grading.\n")
+    before = project_config_path(bare_project).read_bytes()
+
+    def adopt_partial(_: object) -> str:
+        _write(local / "new-consumer.toml", 'skills = ["new-consumer"]\n')
+        _write(local / "skills/new-consumer/SKILL.md", '--8<-- "old.md"\n')
+        return "yes"
+
+    _answering(monkeypatch, adopt_partial)
+    assert _kit(bare_project, "sync", "nextjs") == 3
+
+    assert "new-consumer.toml" in capsys.readouterr().err
+    assert project_config_path(bare_project).read_bytes() == before
+    assert {path.name: path.read_text() for path in (local / "partials").iterdir()} == {
+        "old.md": "Old grading.\n"
+    }
+
+
+@pytest.mark.parametrize("existing_copy", [False, True])
+@pytest.mark.parametrize("layout", ["catalog", "directory"])
+def test_linking_checks_the_upstream_partial_before_changing_the_project(
+    bare_project: Path,
+    catalog: Path,
+    capsys: pytest.CaptureFixture[str],
+    existing_copy: bool,
+    layout: str,
+) -> None:
+    name = "nextjs" if layout == "catalog" else "legacy"
+    source = catalog if layout == "catalog" else catalog / name
+    document = _write(source / "skills/review-typescript/SKILL.md", '--8<-- "grading.md"\n')
+    partial = _write(source / "partials/grading.md", "Grading.\n")
+    if existing_copy:
+        assert _kit(bare_project, "vendored", name) == 0
+    partial.unlink()
+    before = _loadout_tree(bare_project)
+
+    assert _kit(bare_project, "linked", name) == 3
+
+    assert f"{document}:1: missing partial" in capsys.readouterr().err
+    assert _loadout_tree(bare_project) == before
+
+
+def test_a_shared_partials_directory_is_reserved_but_its_namesake_manifest_can_vendor(
+    bare_project: Path, catalog: Path
+) -> None:
+    _write(catalog / "skills/review-typescript/SKILL.md", '--8<-- "grading.md"\n')
+    _write(catalog / "partials/grading.md", "Grading.\n")
+    assert _kit(bare_project, "vendored", "nextjs") == 0
+    before = _loadout_tree(bare_project)
+
+    assert _kit(bare_project, "vendored", "PARTIALS") == 3
+    assert _kit(bare_project, "linked", "partials") == 3
+
+    assert _loadout_tree(bare_project) == before
+    _write(catalog / "partials.toml", 'skills = ["review-typescript"]\n')
+    assert _kit(bare_project, "vendored", "partials") == 0
+    assert vendored_path(bare_project, "partials").name == "partials.toml"
+    assert _kit(bare_project, "linked", "partials") == 0
+    assert _loadout_tree(bare_project)["kits/partials/grading.md"] == b"Grading.\n"
+
+
+def test_a_qualified_kit_cannot_adopt_a_shared_partial(
+    bare_project: Path, catalog: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    manifest = catalog.parent.parent / "loadout.toml"
+    manifest.write_text(manifest.read_text().replace('name = "ac"', 'name = "partials"'))
+    _write(catalog / "grading.md.toml", "")
+    _write(catalog / "skills/review-typescript/SKILL.md", '--8<-- "grading.md"\n')
+    _write(catalog / "partials/grading.md", "# Grading\n")
+    assert _kit(bare_project, "vendored", "nextjs") == 0
+    before = _loadout_tree(bare_project)
+
+    assert _kit(bare_project, "vendored", "partials/grading.md") == 3
+
+    assert "the partials directory is reserved" in capsys.readouterr().err
+    assert _loadout_tree(bare_project) == before
+
+
+@pytest.mark.parametrize("folder_link", [False, True])
+def test_vendoring_a_directory_kit_refuses_to_copy_a_symlinked_partial(
+    bare_project: Path, catalog: Path, capsys: pytest.CaptureFixture[str], folder_link: bool
+) -> None:
+    directory = catalog / "legacy"
+    document = _write(directory / "skills/review/SKILL.md", '--8<-- "grading.md"\n')
+    folder = directory / "partials"
+    outside = _write(catalog.parent / "outside/grading.md", "Outside the kit.\n")
+    if folder_link:
+        link = folder
+        link.symlink_to(outside.parent, target_is_directory=True)
+    else:
+        folder.mkdir()
+        link = folder / "grading.md"
+        link.symlink_to(outside)
+    before = _loadout_tree(bare_project)
+
+    assert _kit(bare_project, "vendored", "legacy") == 3
+
+    assert f"{document}:1: path is a symlink: {link}" in capsys.readouterr().err
+    assert _loadout_tree(bare_project) == before
+
+
 @pytest.mark.parametrize("reference", ("../skills/global", "/tmp/skill", "nested/skill", ".."))
 def test_references_cannot_escape_catalog(catalog: Path, reference: str) -> None:
     path = _write(catalog / "invalid.toml", f"skills = [{json.dumps(reference)}]\n")

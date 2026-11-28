@@ -8,7 +8,7 @@ from pathlib import Path
 import tomlkit
 
 from . import stealth_seams
-from .commands import KitMode, choose_kit, skill_bytes
+from .commands import KitMode, choose_kit
 from .composition import fragment_paths
 from .containment import no_symlinks
 from .emit import ProjectKits, kit_skills, skill_trees
@@ -17,6 +17,7 @@ from .gitignore import replace_text
 from .kit_catalog import load_catalogs
 from .kit_discover import available_kits
 from .manifest import MANIFEST_NAME
+from .skills import same_skill_tree
 from .stealth_commands import refuse_overlay_registry, registered_by_name
 from .stealth_kits import LinkedKit, link_each, link_kits
 from .stealth_manifest import (
@@ -99,7 +100,7 @@ def _shadowing(manifest: StealthManifest, kit: LinkedKit) -> tuple[str, ...]:
         "it is there it replaces the kit's and stops following it, so delete it to take the "
         f"kit's: rm -r {shown(skill.supporting_root)}"
         for skill in skill_trees(manifest.manifest)
-        if skill.name in offered and skill_bytes(skill) == skill_bytes(offered[skill.name])
+        if skill.name in offered and same_skill_tree(skill, offered[skill.name])
     )
     parts = {path.read_bytes() for path in kits.contributions("instructions")}
     own = dict.fromkeys(

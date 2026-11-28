@@ -8,7 +8,7 @@ import pytest
 from loadout.emit import CLAUDE_IMPORT, render_all, render_project
 from loadout.errors import LoadoutError
 from loadout.harnesses import SliceOutput
-from loadout.output import Copied, SharedText
+from loadout.output import Copied, FrozenFile, SharedText
 from loadout.project import PROJECT_PRESET
 from registration import register
 
@@ -82,7 +82,13 @@ def test_every_project_output_matches_the_expected_output(project: Path) -> None
     rendered = {str(p.relative_to(project)): c for p, c in render_project(project).items()}
     assert set(rendered) == set(OUTPUTS) | skill_outputs(*SKILL_DIRS) | agent_outputs(*AGENT_FILES)
     for name, content in sorted(rendered.items()):
-        actual = content.read_bytes().decode("utf-8") if isinstance(content, Copied) else content
+        match content:
+            case Copied():
+                actual = content.read_bytes().decode("utf-8")
+            case FrozenFile():
+                actual = content.content.decode("utf-8")
+            case _:
+                actual = content
         assert actual == (EXPECTED / name).read_text(encoding="utf-8"), name
 
 
@@ -570,6 +576,7 @@ def test_identical_convention_variants_share_the_agents_directory(project: Path)
 def test_an_unrendered_skill_shares_opaque_document_bytes(project: Path) -> None:
     document = project / "loadout/skills/probe/SKILL.md"
     document.write_bytes(b"\xffopaque\n")
+    document.chmod(0o640)
     (project / "loadout/config.toml").write_text(
         'harnesses = ["codex", "opencode"]\n'
         "\n"
@@ -582,8 +589,7 @@ def test_an_unrendered_skill_shares_opaque_document_bytes(project: Path) -> None
     rendered = render_project(project)
 
     skill = rendered[project / ".agents/skills/probe/SKILL.md"]
-    assert isinstance(skill, Copied)
-    assert skill.read_bytes() == b"\xffopaque\n"
+    assert skill == FrozenFile(b"\xffopaque\n", 0o640)
 
 
 def test_a_project_skill_beats_a_kit_skill_of_the_same_name(project: Path) -> None:

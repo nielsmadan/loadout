@@ -118,6 +118,34 @@ def test_a_linked_kit_renders_every_slice_it_offers(kits: Path, tmp_path: Path) 
     assert "Kit mobile rules." in rendered.shared[folder / ".loadout/opencode-instructions.md"]
 
 
+def test_stealth_and_linked_catalog_skills_each_find_their_own_partials(
+    kits: Path, tmp_path: Path
+) -> None:
+    directive = '--8<-- "grading.md"\n'
+    catalog = kits / "loadout/kits"
+    (catalog / "partials").mkdir()
+    (catalog / "partials/grading.md").write_text("Catalog grading.\n", encoding="utf-8")
+    (catalog / "skills/kit-only/SKILL.md").write_text(directive, encoding="utf-8")
+    folder = make(
+        tmp_path,
+        "\n[claude]\n",
+        {
+            "skills/mine/SKILL.md": directive,
+            "partials/grading.md": "Stealth grading.\n",
+            "kits/partials/grading.md": "Stealth fallback.\n",
+        },
+    )
+    target = tmp_path / "app"
+
+    files = render(folder, target)
+
+    assert text(files[".claude/skills/mine/SKILL.md"]).endswith("Stealth grading.\n")
+    assert text(files[".claude/skills/kit-only/SKILL.md"]).endswith("Catalog grading.\n")
+    (folder / "partials/grading.md").unlink()
+    fallback = render(folder, target)
+    assert text(fallback[".claude/skills/mine/SKILL.md"]).endswith("Stealth fallback.\n")
+
+
 def test_the_stealth_sources_own_fragments_come_before_the_kits(kits: Path, tmp_path: Path) -> None:
     folder = make(
         tmp_path,

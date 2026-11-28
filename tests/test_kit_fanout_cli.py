@@ -71,6 +71,44 @@ def _terminal(monkeypatch: pytest.MonkeyPatch, answer: str | None) -> list[str]:
     return asked
 
 
+def test_project_sync_pushes_a_partial_only_edit_shared_by_two_catalog_kits(
+    tmp_path: Path,
+    source: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    catalog = source / "loadout/kits"
+    relative = Path("partials/review-grading.md")
+    upstream = _write(catalog / relative, "Original grading.\n")
+    editing = tmp_path / "editing"
+    _write(editing / "loadout/config.toml", 'harnesses = ["claude"]\n')
+    names = ("app-review", "web-review")
+    for name in names:
+        _write(catalog / f"{name}.toml", f'skills = ["{name}"]\n')
+        _write(catalog / f"skills/{name}/SKILL.md", f'--8<-- "{relative.name}"\n')
+        assert main(["kit", "add", name, "--vendored", "--root", str(editing)]) == 0
+    _write(editing / "loadout/kits" / relative, "Edited grading.\n")
+    asked = _terminal(monkeypatch, "y")
+    capsys.readouterr()
+
+    assert main(["sync", "--root", str(editing)]) == 0
+
+    assert asked == ["Push them to source ac? [y/N] "]
+    out, err = capsys.readouterr()
+    assert "which also changes kits web-review in source ac" in out
+    assert "+Edited grading." in err
+    assert upstream.read_text(encoding="utf-8") == "Edited grading.\n"
+    config = load_project_config(project_config_path(editing))
+    for name in names:
+        assert config.vendored_hash(name) == tree_hash(vendored_path(editing, name))
+        assert config.vendored_hash(name) == tree_hash(catalog / f"{name}.toml")
+        assert (
+            (editing / f".claude/skills/{name}/SKILL.md")
+            .read_text(encoding="utf-8")
+            .endswith("Edited grading.\n")
+        )
+
+
 def test_a_global_sync_updates_every_project_using_the_kit(
     tmp_path: Path, source: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

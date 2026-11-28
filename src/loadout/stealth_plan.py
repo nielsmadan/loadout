@@ -12,7 +12,7 @@ from .errors import LoadoutError
 from .exclude import TEMP_PATTERN, anchored
 from .files import Drift, DriftKind, check_all
 from .json_paths import JsonPath, display_path
-from .output import Copied, digests
+from .output import Copied, FrozenFile, digests
 from .retirement import orphan_drift
 from .stealth_documents import (
     DocumentKind,
@@ -28,10 +28,10 @@ from .stealth_git import tracked_message, tracked_note
 from .stealth_lock import same_path
 from .stealth_preset import STEALTH_PRESET
 from .stealth_record import StealthRecord, TargetRecord, united_document
-from .stealth_render import StealthRender
+from .stealth_render import StealthOutput, StealthRender
 from .stealth_targets import Expansion, RecordedFate, Target
 from .sync import Unaccepted, unaccepted_against_record
-from .written import WrittenEntry, copied_entry, text_entry
+from .written import WrittenEntry, copied_entry, frozen_entry, text_entry
 
 RefusalKind = Literal[
     "tracked",
@@ -86,7 +86,7 @@ class Refusal:
 class TargetPlan:
     root: Path
     whole: bool
-    writes: Mapping[Path, str | Copied]
+    writes: Mapping[Path, str | Copied | FrozenFile]
     deletes: tuple[Path, ...]
     block_before: tuple[str, ...]
     block_after: tuple[str, ...]
@@ -174,9 +174,7 @@ def _unit(root: Path, path: Path) -> tuple[str, bool]:
     return str(relative), False
 
 
-def _orphans(
-    rendered: Mapping[Path, str | Copied | OwnedJson], entry: TargetRecord
-) -> tuple[Path, ...]:
+def _orphans(rendered: Mapping[Path, StealthOutput], entry: TargetRecord) -> tuple[Path, ...]:
     return (
         *(path for path in entry.files if path not in rendered),
         *(path for path in entry.documents if path not in rendered),
@@ -456,15 +454,19 @@ def _block(units: Iterable[tuple[str, bool]], covered: frozenset[str]) -> tuple[
     return (*patterns, TEMP_PATTERN) if patterns else ()
 
 
-def _new_entry(path: Path, output: str | Copied, sources: Callable[[Path], str]) -> WrittenEntry:
+def _new_entry(
+    path: Path, output: str | Copied | FrozenFile, sources: Callable[[Path], str]
+) -> WrittenEntry:
     if isinstance(output, Copied):
         return copied_entry(output.source, sources)
+    if isinstance(output, FrozenFile):
+        return frozen_entry(output.content)
     return text_entry(path, output)
 
 
 @dataclass(frozen=True)
 class _Split:
-    whole: dict[Path, str | Copied]
+    whole: dict[Path, str | Copied | FrozenFile]
     owned: dict[Path, OwnedJson]
     orphan_files: dict[Path, WrittenEntry]
     orphan_docs: dict[Path, DocumentRecord]
@@ -475,7 +477,7 @@ class _Split:
 
 def _split(  # noqa: PLR0913
     root: Path,
-    rendered: Mapping[Path, str | Copied | OwnedJson],
+    rendered: Mapping[Path, StealthOutput],
     entry: TargetRecord,
     git: GitFacts,
     claims: Mapping[Path, str],

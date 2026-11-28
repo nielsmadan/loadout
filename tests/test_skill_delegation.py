@@ -9,7 +9,7 @@ import pytest
 
 from loadout.emit import render_global, render_project
 from loadout.errors import LoadoutError
-from loadout.output import Copied
+from loadout.output import FrozenFile
 from loadout.skills import BANNER, discover_skills, render_skill
 from registration import register
 
@@ -101,12 +101,12 @@ def test_a_project_skill_naming_an_unknown_agent_is_an_error(tmp_path: Path) -> 
 def test_a_copied_skill_keeps_its_agent_as_written(tmp_path: Path) -> None:
     root = tmp_path / "p"
     (root / "loadout" / "skills" / "audit").mkdir(parents=True)
-    (root / "loadout" / "skills" / "audit" / "SKILL.md").write_text(SKILL)
+    document = root / "loadout" / "skills" / "audit" / "SKILL.md"
+    document.write_text(SKILL)
     (root / "loadout" / "config.toml").write_text(
         'harnesses = ["claude"]\n\n[skills.audit]\nharnesses = ["claude"]\nrender = false\n'
     )
 
     copied = render_project(root)[root / ".claude/skills/audit/SKILL.md"]
 
-    assert isinstance(copied, Copied)
-    assert copied.read_bytes() == SKILL.encode()
+    assert copied == FrozenFile(SKILL.encode(), document.stat().st_mode & 0o777)

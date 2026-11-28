@@ -19,6 +19,7 @@ loadout/
     nextjs.toml
     react-native.toml
     skills/review-typescript/SKILL.md
+    partials/review-grading.md
     instructions/typescript.md
     instructions/nextjs.md
     mcp/github.toml
@@ -41,6 +42,15 @@ references, missing parts and unknown categories are errors. Skills require `SKI
 carry their supporting files. MCP and permission fragments use the existing portable TOML
 formats. A catalog manifest carries no settings, hooks or plugins; a directory kit can
 carry hooks and plugins (below).
+
+A catalog skill's include resolves in `partials/` beside the catalog manifest. The loader
+records the referenced file as a `("partials", path)` part and deduplicates it across skills.
+The catalog's four manifest lists select the skills and other explicit parts. A directory kit
+uses its own `partials/` directory. The catalog's `partials/` collection is reserved for shared
+files. A kit named `partials` uses the `partials.toml` form. Give a directory kit with that
+name a new name and update the projects that link it. Use another source qualifier for
+project kit names such as `partials/web`.
+[0061](../decisions/0061-skills-and-subagents-include-shared-markdown.md).
 
 Catalog presence never activates global output. A project must select the manifest:
 
@@ -72,6 +82,11 @@ copies must match their recorded hashes; one local edit blocks the whole update.
 updates refresh every affected hash. Removing a reference keeps a part still used elsewhere;
 removing a file inside an updated shared skill removes that file for every consumer. A
 sibling manifest using the changed part that `kits` does not list must be added first.
+On a case-insensitive filesystem, rename a partial through a distinct filename so that
+the update or push can address both paths.
+
+When an updated shared skill drops an include, the update frees the partial after its last
+reference is gone. Other skills' surviving references keep it in the vendored catalog.
 
 The update renders a prospective copy before writing, rechecks local bytes, modes and
 referenced file membership after confirmation, and rolls back applied files on a caught
@@ -120,8 +135,8 @@ copy that cannot be proved unmodified is refused with sync's diff and exit 1 for
 3 for a catalog manifest, and nothing overrides it, `--yes` included. Deleting the copy and
 running `--linked` again discards the edits and drops the stale `[kit.<name>]` hash. A catalog
 copy is the manifest plus each part no sibling manifest in its folder uses
-(`kits.py:vendored_files`, which also counts the upstream manifest's parts, so a copy whose
-manifest was edited still names them); a part a sibling uses stays, as in `kit sync`, so no other
+(`kits.py:vendored_files` counts upstream explicit parts for edited-copy recovery and
+counts partials from the local references). A part a sibling uses stays, as in `kit sync`, so no other
 kit is affected and no `--yes` applies. The refusal names exactly those files. Deleting the
 manifest alone left those parts behind, and the next `--vendored` read them and refused them as
 conflicting shared parts once the source had changed one. Dropping the hash also drops the blank
@@ -346,6 +361,7 @@ and the digest is rendered as `sha256:<64 hex digits>`. Notes on each part:
 The hash lives in `loadout/config.toml`, which is **source**, not generated output.
 For a catalog manifest, the hashed files are the manifest itself and its referenced closure,
 with paths relative to the catalog directory. Unselected catalog parts are excluded.
+Each referenced partial contributes its relative path, executable bit and raw file bytes once.
 [0008](../decisions/0008-generated-files-carry-no-machine-state.md)'s prohibition on stamping a
 hash governs generated files, and exists so generated content stays a pure function of the
 source; a hash recorded in the source *is* the source. It carries no machine state — the digest
@@ -422,8 +438,9 @@ update runs `vendor_catalog(yes=True)`: the run already asked to update everythi
 - a catalog push writes the manifest and every part it lists, removes from a skill part only
   files the source catalog already listed, and refuses a newly listed part that would replace a
   different source file;
-- `also` names the source's other manifests listing a changed part, matched by part, so a new
-  file inside a shared skill counts; their projects are updated afterwards too;
+- `also` names the source's other manifests using a changed part. A change in a shared partial
+  or a new file inside a shared skill counts. Their projects are updated afterwards too.
+  The push is held if a sibling catalog cannot be validated.
 - the plan holds each target's bytes, and `apply_push` refuses when they or the copy changed while
   the question waited, then writes through `kit_vendor.apply_changes`, which restores on failure;
 - each kit is planned in turn against the source's hash from before the run, so a kit sharing a

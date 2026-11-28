@@ -41,6 +41,7 @@ from .kits import (
     tree_hash,
     unrecord_hash,
     unrecorded_config,
+    validate_directory_partials,
     vendored_files,
     vendored_path,
     write_project_config,
@@ -71,6 +72,7 @@ from .project import (
     load_project_config,
     project_config_path,
 )
+from .resolve import ResolvedItem
 from .skill_installation import (
     SkillSourceLocation,
     SourceSkillState,
@@ -80,7 +82,7 @@ from .skill_installation import (
     install_skill_source,
     uninstall_skill_source,
 )
-from .skills import SKILL_DOCUMENT, Skill, discover_skills
+from .skills import discover_skills, same_skill_tree
 from .state import SyncState, sync_state
 from .stealth_lock import project_lock
 from .sync import (
@@ -674,9 +676,11 @@ def cmd_kit_list(root: Path) -> int:
 
 
 def cmd_kit_add(root: Path, name: str | None, mode: KitMode | None, *, yes: bool = False) -> int:
-    chosen, code = _add_kit(root, name, mode, yes=yes)
+    chosen, code, identical = _add_kit(root, name, mode, yes=yes)
     if code == 0:
-        for skill in _identical_skills(root, chosen):
+        if identical is None:
+            identical = _identical_skills(root, resolve_kit(chosen, root).path)
+        for skill in identical:
             print(identical_skill_note(chosen, skill))
     return code
 
@@ -690,30 +694,19 @@ def identical_skill_note(kit: str, skill: str) -> str:
     )
 
 
-def _identical_skills(root: Path, name: str) -> tuple[str, ...]:
-    """The project skills `name` supplies with the same files and bytes."""
-    path = resolve_kit(name, root).path
+def _identical_skills(root: Path, path: Path) -> tuple[str, ...]:
+    """The project skills a kit supplies with the same files and bytes."""
     offered = kit_skills(ProjectKits((path,), load_catalogs((path,))))
     return tuple(
         skill.name
         for skill in discover_skills(root / PROJECT_DIR / SKILLS_SUBDIR)
-        if skill.name in offered and skill_bytes(skill) == skill_bytes(offered[skill.name])
+        if skill.name in offered and same_skill_tree(skill, offered[skill.name])
     )
-
-
-def skill_bytes(skill: Skill) -> dict[Path, bytes]:
-    return {
-        Path(SKILL_DOCUMENT): skill.document.read_bytes(),
-        **{
-            relative: (skill.supporting_root / relative).read_bytes()
-            for relative in skill.supporting
-        },
-    }
 
 
 def _add_kit(
     root: Path, name: str | None, mode: KitMode | None, *, yes: bool = False
-) -> tuple[str, int]:
+) -> tuple[str, int, tuple[str, ...] | None]:
     """Choose a kit and how this project uses it, and the name chosen.
 
     Bare `add` enumerates every resolvable kit and prompts for a name and a
@@ -745,20 +738,8 @@ def _add_kit(
     listed = name in config.kits
 
     if mode == "linked":
-        if listed and is_vendored:
-            return name, _make_linked(root, name)
-        if is_vendored:
-            raise LoadoutError(
-                f"{name} has a vendored copy at {_display(local, root)} but is not "
-                f"listed in `kits`; use `--vendored` to adopt it, or delete the copy first"
-            )
-        if listed:
-            return name, _keep_linked(root, name, config.vendored_hash(name))
-        found = resolve_kit(name, root)
-        declare(root, name)
-        print(f"linked {name} in {PROJECT_DIR}/{PROJECT_CONFIG_NAME}")
-        print(f"resolves from source {found.source}: {_display(found.path, root)}")
-        return name, 0
+        code, identical = _add_linked(root, name, local, listed, config.vendored_hash(name))
+        return name, code, identical
 
     if is_vendored:
         if listed:
@@ -766,13 +747,38 @@ def _add_kit(
                 f"{name} is already vendored at {_display(local, root)}; run "
                 f"`loadout kit sync {name}` to update it"
             )
-        found = resolve_kit(name, root)
+        if local.is_dir():
+            validate_directory_partials(local)
+        digest = tree_hash(local)
         declare(root, name)
         if config.vendored_hash(name) is None:
-            record_hash(root, name, tree_hash(local))
+            record_hash(root, name, digest)
         print(f"adopted the existing vendored copy of {name} at {_display(local, root)}")
-        return name, 0
-    return name, _make_vendored(root, name, yes=yes)
+        return name, 0, None
+    return name, _make_vendored(root, name, yes=yes), None
+
+
+def _add_linked(
+    root: Path, name: str, local: Path, listed: bool, recorded: str | None
+) -> tuple[int, tuple[str, ...]]:
+    is_vendored = local.exists()
+    if is_vendored and not listed:
+        raise LoadoutError(
+            f"{name} has a vendored copy at {_display(local, root)} but is not "
+            f"listed in `kits`; use `--vendored` to adopt it, or delete the copy first"
+        )
+    found = resolve_upstream_kit(name) if is_vendored else resolve_kit(name, root)
+    if found.path.is_dir():
+        validate_directory_partials(found.path)
+    identical = _identical_skills(root, found.path)
+    if is_vendored:
+        return _make_linked(root, name, found), identical
+    if listed:
+        return _keep_linked(root, name, recorded, found), identical
+    declare(root, name)
+    print(f"linked {name} in {PROJECT_DIR}/{PROJECT_CONFIG_NAME}")
+    print(f"resolves from source {found.source}: {_display(found.path, root)}")
+    return 0, identical
 
 
 def _choose_kit(root: Path) -> str:
@@ -830,8 +836,7 @@ def _make_vendored(root: Path, name: str, *, yes: bool = False) -> int:
     return 0
 
 
-def _keep_linked(root: Path, name: str, recorded: str | None) -> int:
-    found = resolve_kit(name, root)
+def _keep_linked(root: Path, name: str, recorded: str | None, found: ResolvedItem) -> int:
     if recorded is not None:
         unrecord_hash(root, name)
     print(f"{name} is already linked; resolves from source {found.source}")
@@ -839,10 +844,9 @@ def _keep_linked(root: Path, name: str, recorded: str | None) -> int:
     return 0
 
 
-def _make_linked(root: Path, name: str) -> int:
+def _make_linked(root: Path, name: str, found: ResolvedItem) -> int:
     """A vendored copy becomes linked: drop the copy and its recorded hash once
     the source can still resolve the name, so the switch never strands the project."""
-    found = resolve_upstream_kit(name)
     local = vendored_path(root, name)
     recorded = load_project_config(project_config_path(root)).vendored_hash(name)
     if has_local_edits(local, recorded, found.path):

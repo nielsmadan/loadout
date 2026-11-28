@@ -91,6 +91,21 @@ get the same bytes, the skill is written there once for all of them; otherwise t
 
 For the bundled configuration skill, see [global setup](global.md#configure-through-your-agent).
 
+### Share a block of Markdown
+
+Put a block that several skills use in `partials/review-grading.md` in the source. In a
+project, put the file at `loadout/partials/review-grading.md`. Add this line wherever each
+skill needs the block.
+
+```markdown
+--8<-- "review-grading.md"
+```
+
+Use the same line in a subagent body to share the block with it. Put any skill-specific
+paragraphs above or below the include. Run `loadout check` to preview which generated files
+will change, then `loadout sync`. See the [partials reference](../reference/configuration.md#partials)
+for lookup paths and syntax.
+
 ## Agents
 
 A subagent is one Markdown file: `agents/<name>.md` in a global source, or

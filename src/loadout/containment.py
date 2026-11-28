@@ -163,7 +163,12 @@ def _leaf_link(
     )
 
 
-def refuse_external_links(root: Path, excluded: frozenset[str] = frozenset()) -> None:
+def refuse_external_links(
+    root: Path,
+    excluded: frozenset[str] = frozenset(),
+    *,
+    describe_link: Callable[[Path, Path], str] | None = None,
+) -> None:
     """Project inputs come from `loadout/` alone: a link out of it would read a file the
     repository keeps elsewhere, a gitignored `.env` or the git dir's credentials, into
     output. Links that stay inside it are followed; a folder in `excluded` inside a
@@ -178,6 +183,10 @@ def refuse_external_links(root: Path, excluded: frozenset[str] = frozenset()) ->
             "its outputs into whatever the link names"
         )
     inputs = boundary / PROJECT_DIR
+
+    def describe(path: Path) -> str:
+        return str(path) if describe_link is None else describe_link(path, source)
+
     # Each folder still to list, with where it lands. Only a link can land outside
     # `loadout/`, so only a link is resolved and checked (review 3, batch 3.5); anything
     # else lands beside its folder's own landing place.
@@ -194,7 +203,7 @@ def refuse_external_links(root: Path, excluded: frozenset[str] = frozenset()) ->
             if entry.name in excluded and _in_a_skill(path.relative_to(source).parts):
                 continue
             if entry.is_symlink():
-                target, is_dir = _resolved(path)
+                target, is_dir = _resolved(path, describe)
                 if not target.is_relative_to(inputs):
                     escaping.append((path, target))
                 elif is_dir:
@@ -202,16 +211,21 @@ def refuse_external_links(root: Path, excluded: frozenset[str] = frozenset()) ->
             elif entry.is_dir(follow_symlinks=False):
                 pending.append((path, resolved / entry.name))
     if escaping:
+        described = [(link, describe(link), target) for link, target in escaping]
         listed = "; ".join(
-            f"{link} -> {target}{_landing(target, boundary)}" for link, target in escaping
+            f"{label} -> {target}{_landing(target, boundary)}" for _, label, target in described
+        )
+        fix = (
+            f"Copy the file into {PROJECT_DIR}/ as a regular file"
+            if any(label != str(link) for link, label, _ in described)
+            else f"Copy the file into {PROJECT_DIR}/, or point the link inside it"
         )
         raise LoadoutError(
-            f"refusing to read through a link out of {PROJECT_DIR}/: {listed}. Copy the file "
-            f"into {PROJECT_DIR}/, or point the link inside it"
+            f"refusing to read through a link out of {PROJECT_DIR}/: {listed}. {fix}"
         )
 
 
-def _resolved(link: Path) -> tuple[Path, bool]:
+def _resolved(link: Path, describe: Callable[[Path], str]) -> tuple[Path, bool]:
     """Where `link` lands, and whether that is a folder: one the file system cannot
     resolve, as a loop growing the path each hop leaves it, is refused by name."""
     try:
@@ -219,9 +233,14 @@ def _resolved(link: Path) -> tuple[Path, bool]:
         return target, _is_folder(target)
     except (OSError, RuntimeError) as error:
         reason = error.strerror if isinstance(error, OSError) and error.strerror else str(error)
+        label = describe(link)
+        fix = (
+            f"Copy the file into {PROJECT_DIR}/ as a regular file, or remove the link"
+            if label != str(link)
+            else f"Point it at a file or folder inside {PROJECT_DIR}/, or remove it"
+        )
         raise LoadoutError(
-            f"refusing to read through the link {link}: it cannot be resolved ({reason}). "
-            f"Point it at a file or folder inside {PROJECT_DIR}/, or remove it"
+            f"refusing to read through the link {label}: it cannot be resolved ({reason}). {fix}"
         ) from error
 
 
