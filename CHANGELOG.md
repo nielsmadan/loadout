@@ -4,6 +4,13 @@ All notable user-facing changes to loadout. From 1.0 it follows
 [Semantic Versioning](https://semver.org): breaking changes land only in a major release and
 are called out under **Breaking Changes**.
 
+## [0.13.0] - 2026-11-29
+
+### Features
+
+- Limit skills, servers, subagents and kits to some harnesses
+- Support shared markdown partials
+
 ## [0.12.0] - 2026-11-21
 
 ### Features
@@ -359,6 +366,7 @@ are called out under **Breaking Changes**.
 - Point release checks at the renamed docs recipe
 - Drop the GitHub CLI from the release flow
 
+[0.13.0]: https://github.com/nielsmadan/loadout/compare/v0.12.0..v0.13.0
 [0.12.0]: https://github.com/nielsmadan/loadout/compare/v0.11.0..v0.12.0
 [0.11.0]: https://github.com/nielsmadan/loadout/compare/v0.10.0..v0.11.0
 [0.10.0]: https://github.com/nielsmadan/loadout/compare/v0.9.3..v0.10.0
