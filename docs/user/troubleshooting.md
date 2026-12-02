@@ -72,9 +72,52 @@ drift like any other edit: `check` reports it and `sync` refuses to overwrite it
 
 Which keys count depends on the file. Claude Code's and Droid's `settings.json`, OpenCode's
 `opencode.json` and Pi's `settings.json` are written whole, so any key the harness adds or changes
-there is `hand-edited`, whether the source sets it or not. Codex's `config.toml`, Cursor's `cli-config.json` and Devin's `config.json`
-are shared: loadout compares only the keys the source sets, reports a change to one as `owned-key`, and leaves every
-other key to Codex.
+there is `hand-edited`, whether the source sets it or not. Codex's `config.toml`, Cursor's
+`cli-config.json` and Devin's `config.json` are shared: loadout compares only the keys the source
+sets, reports a change to one as `owned-key`, and leaves every other key to the harness.
+
+### A model or effort picked in a session
+
+The model and effort keys are the exception. `[sync] model_changes` in the global source's
+`loadout.toml` decides what sync does when a harness saves one of them:
+
+| Harness | Keys |
+| --- | --- |
+| Claude Code | `model`, `modelSettings` |
+| Codex | `model`, `model_reasoning_effort` |
+| Cursor CLI | `selectedModel`, `model`, `modelParameters`, `hasChangedDefaultModel` |
+| Devin CLI | `agent.model` |
+| Droid | `model`, `reasoningEffort`, `specModeModel` and `specModeReasoningEffort` under `sessionDefaultSettings`; not the autonomy level |
+| Pi | `defaultProvider`, `defaultModel`, `defaultThinkingLevel` |
+
+- **`restore`**, the default: sync writes the source's value back without `--force` and says so,
+  `restored model in ~/.claude/settings.json (was claude-sonnet-5-5)`. A key the source does not
+  set is removed: `removed model from … (was …)`.
+- **`adopt`**: sync first writes the harness's value into the source fragment that sets the key,
+  or the last fragment the harness block names when none does, prints
+  `adopted model into settings/claude.json (was opus)`, then syncs from the changed source. The
+  change shows in the source repository's `git status`; loadout commits nothing. Every other
+  machine gets the value on its next sync. Sync stops and writes nothing when it cannot adopt a
+  key, for example when no fragment is declared, the fragment belongs to another `[[source]]`,
+  the value looks like a secret, or the source changed the key too since the last sync; the
+  [configuration reference](reference/configuration.md#model-changes) lists every case.
+- **`refuse`**: a model change is drift like any other edit, and the answers below apply.
+
+```toml
+[sync]
+model_changes = "adopt"
+```
+
+The setting applies only when the model keys are the whole difference. If anything else in the
+file changed too, sync refuses as usual and a note names the model keys it would have restored
+or adopted. Under `restore` and `adopt`, `check` reports a model change as a note, not drift, and
+`check --json` lists it under `model_changes`; a change `adopt` would refuse is drift. A model key
+the source changed since the last sync, rather than the harness, is a source change like any
+other. A key named in `preserve` is the harness's and the
+setting never touches it. The setting covers the global harness files only: a harness saves the
+model in its home folder, never in a project. `sync --force` adopts nothing.
+
+### Any other key
 
 There are two answers:
 
@@ -89,7 +132,7 @@ There are two answers:
    ```toml
    [claude]
    settings = "claude"
-   preserve = ["model", "modelSettings"]
+   preserve = ["theme"]
    ```
 
    `preserve` takes top-level keys only, so preserving `modelSettings` hands Claude Code the whole
@@ -107,25 +150,28 @@ What each harness writes, by the version checked:
 
 | Harness | Action | Key | File | `check` reports |
 | --- | --- | --- | --- | --- |
-| Claude Code 2.1.312 | `/model` | `model` | `~/.claude/settings.json` | `hand-edited` |
-| | `/effort`, or the effort in `/model` | `modelSettings` (`<model>.effortLevel`) | same | `hand-edited` |
+| Claude Code 2.1.312 | `/model` | `model` | `~/.claude/settings.json` | a model change; `hand-edited` under `refuse` |
+| | `/effort`, or the effort in `/model` | `modelSettings` (`<model>.effortLevel`) | same | a model change; `hand-edited` under `refuse` |
 | | `/plugin` install, enable or disable at user scope | `enabledPlugins` | same | `hand-edited` |
 | | `/plugin marketplace add` | `extraKnownMarketplaces` | same | `hand-edited` |
 | | `/theme`, `/config` | `theme` and the other keys the panel sets | same | `hand-edited` |
 | | Making auto mode the default | `permissions` (`defaultMode`) | same | `hand-edited`; `permissions` cannot be preserved, so set `defaultMode` under `permissions` in the settings fragment |
-| | Starting after an upgrade that retires a model name | `model` | same | `hand-edited` |
+| | Starting after an upgrade that retires a model name | `model` | same | a model change; `hand-edited` under `refuse` |
 | | `claude mcp add --scope user` | `mcpServers` | `~/.claude.json` | `owned-key` |
-| Codex 0.165.0 | `/model` | `model`, `model_reasoning_effort` | `~/.codex/config.toml` | `owned-key` when `defaults` sets them, as it does after `init` adopts them, `owned-key-removed` when Codex deletes one; nothing otherwise |
+| Codex 0.165.0 | `/model` | `model`, `model_reasoning_effort` | `~/.codex/config.toml` | a model change when `defaults` sets them, as it does after `init` adopts them; under `refuse`, `owned-key`, or `owned-key-removed` when Codex deletes one; nothing when `defaults` does not set them |
 | | Approving an MCP tool for good | `mcp_servers.<server>.tools.<tool>.approval_mode` | same | `owned-key` for a server the source defines |
 | | Installing, enabling or disabling a plugin | `plugins."<name>@<marketplace>"` | same | `owned-key` when `[codex]` declares `plugins` |
 | | Service tier, theme, status line | `service_tier`, `tui` | same | `owned-key` when `defaults` sets them, as it does after `init` adopts them; nothing otherwise |
 | | Trusting a project | `projects` | same | nothing; `init` leaves it to Codex |
-| Cursor CLI 2026.11.05 | Any start of the CLI, `/model`, `/sandbox` and other settings | `version`, `editor`, `model`, `approvalMode` and every other key but `permissions` | `cli-config.json` | nothing; loadout owns only `permissions` (the start was observed in a container) |
+| Cursor CLI 2026.11.05 | `/model`, `--model` | `selectedModel`, `model`, `modelParameters`, `hasChangedDefaultModel` | `cli-config.json` | a model change for a key the settings fragment sets; `owned-key` under `refuse`; nothing otherwise |
+| | Any start of the CLI, `/sandbox` and other settings | `version`, `editor`, `approvalMode` and the other keys | same | `owned-key` for a key the settings fragment sets; nothing otherwise (the start was observed in a container) |
 | | "Add to allowlist" at an approval prompt | `permissions` | same | a change to the key loadout owns (read from the bundle, not observed) |
-| Devin CLI 3000.14.30821 | The first command that loads config, and the first signed-in run | `version`, `devin`, `shell`, `theme_mode` | `config.json` | nothing; loadout leaves these keys to Devin |
+| Devin CLI 3000.14.30821 | `/model` | `agent.model` | `config.json` | a model change when a settings fragment sets it; `owned-key` under `refuse`; nothing otherwise |
+| | The first command that loads config, and the first signed-in run | `version`, `devin`, `shell`, `theme_mode` | `config.json` | nothing; loadout leaves these keys to Devin |
 | | Turning subagents off in a session | `subagents_enabled` | same | `owned-key` when a settings fragment sets it; nothing otherwise |
 | | "Allow globally" at an approval prompt | `permissions` | same | a change to the key loadout owns (from Devin's docs, not observed) |
-| Droid 0.251.0 | `/model`, and the reasoning-effort and autonomy pickers | `sessionDefaultSettings` | `~/.factory/settings.json` | `hand-edited` |
+| Droid 0.251.0 | `/model`, and the reasoning-effort picker | `sessionDefaultSettings` (`model`, `reasoningEffort`, `specModeModel`, `specModeReasoningEffort`) | `~/.factory/settings.json` | a model change; `hand-edited` under `refuse` |
+| | The autonomy picker | `sessionDefaultSettings`, its autonomy level | same | `hand-edited` |
 | | `/settings` | `theme` and the other keys it sets | same | `hand-edited` |
 | | Installing or enabling a plugin, adding a marketplace | `enabledPlugins`, `extraKnownMarketplaces` | same | `hand-edited` |
 | | Trusting a folder | `trustedFolders` | same | nothing; loadout preserves it |
@@ -133,8 +179,8 @@ What each harness writes, by the version checked:
 | | TUI settings | | `~/.config/opencode/cli.json` | nothing; loadout does not write it |
 | | The desktop app's shell setting | `shell` | `~/.config/opencode/opencode.json` | `hand-edited` |
 | | `opencode plugin add`, `opencode mcp add --global` | `plugins`, `mcp` | same | `hand-edited` |
-| Pi 1.4.0 | `/model`, then Ctrl+S | `defaultProvider`, `defaultModel` | `~/.pi/agent/settings.json` | `hand-edited` |
-| | `/thinking`, then Ctrl+S | `defaultThinkingLevel` | same | `hand-edited` |
+| Pi 1.4.0 | `/model`, then Ctrl+S | `defaultProvider`, `defaultModel` | `~/.pi/agent/settings.json` | a model change; `hand-edited` under `refuse` |
+| | `/thinking`, then Ctrl+S | `defaultThinkingLevel` | same | a model change; `hand-edited` under `refuse` |
 | | `/settings`, `/scoped-models` | `theme`, `modelThinkingLevels`, `enabledModels` and others | same | `hand-edited` |
 | | `pi install`, `pi config` | `packages` | same | `hand-edited`; `packages` belongs to the `plugins` slice and cannot be preserved |
 | | Starting after an upgrade | `lastChangelogVersion` | same | nothing; loadout preserves it |

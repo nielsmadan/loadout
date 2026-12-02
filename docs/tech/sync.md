@@ -95,6 +95,60 @@ other's write.
 `check` asks the same question and says which answer applies, rather than sending you to `sync`
 where `sync` is about to refuse.
 
+### A model a harness saved itself
+
+A model or effort picked in a session is the one edit sync answers without being asked
+([0060](../decisions/0060-sync-answers-a-model-a-harness-saved-itself.md)). Each global harness
+file holding one has its model keys in `MODEL_KEYS` (`harnesses.py`), by renderer, and
+`[sync] model_changes` in the global manifest picks the answer: `restore` (the default), `adopt` or
+`refuse`. Under `refuse` the guard runs exactly as above.
+
+Otherwise, a file the guard would refuse is judged once more, with the model keys set aside:
+
+- **A file loadout writes whole** (Claude's, Droid's and Pi's `settings.json`): the document on
+  disk, with every model key removed (and a table that held nothing else), is compared with this
+  render and every variant the guard accepts, with the same keys removed. A match makes the model
+  keys that differ candidates. The record keeps a hash of each of the file's own model keys,
+  judged one key at a time (`model_sha256`), and a key still holding that value was changed by the
+  source, not the harness: it is a source change, which sync writes and `check` reports as
+  `source-changed`, and never adopted. A key the harness and the source both moved is contested:
+  `restore` writes the source's value, and `adopt` refuses it. A record from before these hashes
+  falls back on its whole-file hash: the set of keys that, put back to this render's values, gives
+  the file sync recorded is the harness's; when no set does, every key is contested. A source
+  edited twice before committing, beside a `/model`, is still refused as `hand-edited`. A file with
+  no baseline at all (`unknown`) is never a model change.
+- **A file loadout shares** (Codex's `config.toml`, Cursor's `cli-config.json`, Devin's
+  `config.json`): the owned keys the guard could not explain are a model change when every one is a
+  model key, or below one; one whose rendered value also moved from the record is contested. A model key the source does not set is not owned, so the harness's value
+  is never compared at all.
+
+A model change is not a refusal. Under `restore` sync writes the rendered file as usual, which puts
+the source's values back, and prints one line per key. Under `adopt` sync writes each changed key's
+value on disk into a fragment first: the one fragment of the harness block's `settings` (Codex's
+`defaults`, or an explicit target's `base`) that sets the key, else the last one named; then it
+renders, guards and writes again from the changed source. A key it just adopted that still differs
+then means something besides the fragments decides it, such as a profile overlay, and sync stops
+with exit 1 before writing the files; any other change left is the source's, which sync writes. A
+key the harness deleted is deleted from the fragment. The plan is made, and checked whole, before
+anything is written: it refuses, with nothing written, a key with no fragment, one two fragments
+set, a fragment another `[[source]]` holds (by the source it resolved from, or a folder inside the
+global source that another source names), a value that looks like a secret or has no JSON form, a
+contested key, two files adopting different values for one key, a fragment with a scalar on the
+key's path, and a key the composed fragments would still not render as the harness has it. One
+refusal stops the whole adoption. Writing is all or nothing: each fragment is checked to be unchanged
+since it was read, written without following a link out of the global source, and put back byte
+for byte when a later one fails. A key in `preserve` is copied from disk by the render, so it never
+differs and never counts.
+
+A refused file whose model keys also changed gets a note naming the keys it would have restored
+or adopted. `check` leaves a model change out of `drift`, unless setting the harness's keys aside
+still leaves a difference from this render (a source change beside it), and lists it under
+`model_changes` with a note. Under `adopt` it plans the adoption without writing, and when the plan
+refuses any key, every model change is drift of the kind the guard gives it, since the sync stops. Only the destinations in the home folder take
+part, never a generated `output` inside the source, and `check` asks the registration question
+before it reads the manifest (0031). Project scope has no model keys: these harnesses save the
+model only in their home folder.
+
 ## Outputs the source no longer produces
 
 Remove a skill, a harness or the last MCP server from the source, and `sync` retires what it wrote

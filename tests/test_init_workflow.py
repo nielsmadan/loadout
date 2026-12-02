@@ -794,7 +794,8 @@ def test_the_registration_prompt_offers_keep_only_for_an_initialized_source(
     loadout.main(init)
 
     choices = "replace/keep" if initialized else "replace"
-    assert prompts == [f"Machine registration {machine} differs. Replace it? [{choices}] "]
+    asked = [prompt for prompt in prompts if prompt.startswith("Machine registration")]
+    assert asked == [f"Machine registration {machine} differs. Replace it? [{choices}] "]
 
 
 def test_an_initialized_project_sync_would_not_read_names_its_source_folder(tmp_path, capsys):
@@ -809,3 +810,94 @@ def test_an_initialized_project_sync_would_not_read_names_its_source_folder(tmp_
 
     issue = json.loads(capsys.readouterr().out)["issues"][0]
     assert (issue["code"], issue["paths"]) == ("initialized-source", [str(project / "loadout")])
+
+
+def _sync_table(root: Path) -> dict[str, object]:
+    manifest = root / "loadout" / "loadout.toml"
+    table: dict[str, object] = tomllib.loads(manifest.read_text())["sync"]
+    return table
+
+
+def test_global_init_at_a_terminal_asks_what_sync_does_with_model_changes(
+    tmp_path, monkeypatch, capsys
+):
+    _repo(tmp_path)
+    monkeypatch.setattr(sys.stdin, "isatty", lambda: True)
+    prompts: list[str] = []
+    replies = iter(("keep", "adopt"))
+    monkeypatch.setattr(workflow, "_answer", lambda prompt: prompts.append(prompt) or next(replies))
+
+    init = ["init", "global", str(tmp_path), "--harness", "claude", "--yes"]
+    assert loadout.main(init) == 0
+
+    assert prompts[0] == "What should sync do: restore, adopt or refuse? [restore] "
+    assert prompts[1] == prompts[0]
+    assert "Answer restore, adopt or refuse." in capsys.readouterr().out
+    assert _sync_table(tmp_path) == {"model_changes": "adopt"}
+
+
+def test_an_empty_answer_takes_restore(tmp_path, monkeypatch):
+    _repo(tmp_path)
+    monkeypatch.setattr(sys.stdin, "isatty", lambda: True)
+    monkeypatch.setattr(workflow, "_answer", lambda prompt: "")
+
+    init = ["init", "global", str(tmp_path), "--harness", "codex", "--yes"]
+    assert loadout.main(init) == 0
+
+    assert _sync_table(tmp_path) == {"model_changes": "restore"}
+
+
+@pytest.mark.parametrize(
+    ("extra", "terminal"), [(["--json"], True), ([], False)], ids=["json", "no-tty"]
+)
+def test_without_a_question_init_writes_restore(tmp_path, monkeypatch, extra, terminal):
+    _repo(tmp_path)
+    monkeypatch.setattr(sys.stdin, "isatty", lambda: terminal)
+
+    def asked(prompt):
+        raise AssertionError(f"asked {prompt!r}")
+
+    monkeypatch.setattr(workflow, "_answer", asked)
+
+    init = ["init", "global", str(tmp_path), "--harness", "claude", "--yes"]
+    assert loadout.main([*init, *extra]) == 0
+
+    assert _sync_table(tmp_path) == {"model_changes": "restore"}
+
+
+def test_init_over_an_initialized_source_does_not_ask_again(tmp_path, monkeypatch):
+    _repo(tmp_path)
+    init = ["init", "global", str(tmp_path), "--harness", "claude", "--yes"]
+    assert loadout.main(init) == 0
+    manifest = tmp_path / "loadout" / "loadout.toml"
+    manifest.write_text(
+        manifest.read_text().replace('model_changes = "restore"', 'model_changes = "adopt"')
+    )
+    monkeypatch.setattr(sys.stdin, "isatty", lambda: True)
+    prompts: list[str] = []
+
+    def answer(prompt: str) -> str:
+        prompts.append(prompt)
+        return "restore" if "What should sync do" in prompt else "y"
+
+    monkeypatch.setattr(workflow, "_answer", answer)
+
+    assert loadout.main(init) == 0
+
+    assert not any("What should sync do" in prompt for prompt in prompts)
+    assert _sync_table(tmp_path) == {"model_changes": "adopt"}
+
+
+def test_a_harness_that_saves_no_model_is_not_asked_about_it(tmp_path, monkeypatch):
+    _repo(tmp_path)
+    monkeypatch.setattr(sys.stdin, "isatty", lambda: True)
+
+    def asked(prompt):
+        raise AssertionError(f"asked {prompt!r}")
+
+    monkeypatch.setattr(workflow, "_answer", asked)
+
+    init = ["init", "global", str(tmp_path), "--harness", "opencode", "--yes"]
+    assert loadout.main(init) == 0
+
+    assert _sync_table(tmp_path) == {"model_changes": "restore"}

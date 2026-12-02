@@ -30,7 +30,7 @@ loadout check --staged
 | `--stealth NAME` | `sync`, `check` | Render only the registered stealth source `NAME`, for every target it matches. `kit add` and `kit list` take it too, to work on that stealth source's kits; see [kits](#kits) |
 | `--profile NAME` | `sync`, `check` | Select a global manifest profile; without it, the registered global source uses the machine's profile and any other root uses `default` |
 | `--force` | `sync` | Overwrite generated files protected as modified outside Loadout; for stealth sources, see [`--force`](#stealth-sources) |
-| `--json` | `check` | Emit `status`, `exit_code`, each out-of-sync `path` and any notes as JSON; not with `--staged` |
+| `--json` | `check` | Emit `status`, `exit_code`, each out-of-sync `path`, each model change and any notes as JSON; not with `--staged` |
 | `--staged` | `check` | Validate what the Git index would commit, rendered in a temporary tree; this is what the pre-commit hook runs. Stealth sources are never part of it |
 
 `--root`, `--global` and `--stealth` are mutually exclusive. `--global` without a machine config exits 3 with
@@ -78,8 +78,27 @@ array or a TOML scalar where a table goes: fix or delete it and sync, or `sync -
 outright, except a personal document a stealth source writes, which only fixing or deleting it
 clears; plain `sync` refuses with exit 3 and names the file. One the source no longer renders
 has nothing to replace it, so `sync` refuses it with or without `--force` until it is fixed or
-deleted). Settings a harness saves itself, such as Claude Code's `/model`, are drift too; see
+deleted). Settings a harness saves itself, such as Claude Code's theme, are drift too; see
 [settings a harness saves itself](../troubleshooting.md#settings-a-harness-saves-itself).
+
+A model or effort a harness saves itself, such as Claude Code's `/model`, is not drift unless the
+global source sets `model_changes = "refuse"` under [`[sync]`](configuration.md#model-changes).
+Under `restore`, the default, `sync` writes the source's value back and prints
+`restored <key> in <file> (was <value>)`, or `removed <key> from <file> (was <value>)` for a key
+the source does not set. Under `adopt` it first writes the harness's value into the source
+fragment, prints `adopted <key> into <fragment> (was <value>)`, or `adopted the removal of <key>
+from <fragment> (was <value>)` for a key the harness deleted, and then syncs from the changed
+source. A key it cannot adopt prints `WARNING: cannot adopt <key> from <file>: <reason>` and stops
+the sync with exit 1, writing nothing; the reasons are in
+[configuration](configuration.md#model-changes). `check` prints
+`note: <file>: <keys> was changed outside loadout; the next `loadout sync` restores it` (or
+`adopts it into the source`) and does not exit 1 for it. Under `adopt`, one key sync cannot adopt
+stops the whole adoption, so `check` then reports every model change as drift of the kind the
+guard gives it (`hand-edited`, `owned-key` or `owned-key-removed`), with
+`note: the next `loadout sync` cannot adopt …`. When the file
+changed in another way as well, it is drift of its usual kind, and a refused `sync` adds, on
+stderr after the diff, `note: the change to <keys> in <file> would have been restored if nothing
+else in the file had changed`. `sync --force` writes the source's value and adopts nothing.
 
 On a terminal, a diff that any command shows is colored: removed lines red, added lines green,
 hunk headers cyan and the two file lines bold. `check` also shows each `DRIFT` line in
@@ -90,7 +109,9 @@ separately. `NO_COLOR` set to any non-empty value turns color off and wins over 
 `TERM=dumb` turns it off when `FORCE_COLOR` does not force it.
 
 `check --json` prints one object with `status`, `exit_code`, `drift`, a list of `{"path", "kind"}`
-with the same kind per path, and `notes`, and exits with the same code as `check`:
+with the same kind per path, `model_changes`, a list of `{"path", "keys", "next_sync"}` where
+`next_sync` is `restore` or `adopt`, and `notes`, and exits with the same code as `check`. A model
+change alone leaves `status` `clean`:
 
 | `status` | `exit_code` | When |
 | --- | --- | --- |
@@ -398,6 +419,14 @@ the command that makes the first one.
 Choose a dedicated directory; a new source repository at HOME or the filesystem root is refused.
 An existing Loadout manifest is recognized as the source and left intact; repeat init reports no
 migration while refreshing the saved harness default.
+
+**Model changes.** A new global source's `loadout.toml` gets a `[sync]` table with
+[`model_changes`](configuration.md#model-changes). When init runs at a terminal and declares
+Claude Code, Codex, Cursor, Devin, Droid or Pi, it explains the three values and asks
+`What should sync do: restore, adopt or refuse? [restore]`; an empty answer takes `restore`, and
+any other answer is asked again. Without a terminal, under `--json` or
+`--dry-run`, or for a source that declares none of those harnesses, it writes `restore` without
+asking. An existing source keeps what it has.
 
 Global init discovers existing configuration in live harness roots and the selected directory.
 Under a harness root it reads only the paths loadout manages and leaves everything else alone

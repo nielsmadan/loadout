@@ -11,6 +11,7 @@ Symbols are stable across checkouts; line numbers are not, so find each by name.
 | `src/loadout/harnesses.py` | `GLOBAL_PRESET` | one table: a `SliceOutput` per slice the harness supports, with a `destination` template carrying its config-directory variable (`${VAR:-~/.dir}`). `KNOWN_HARNESSES` and the CLI's `--harness` choices derive from it |
 | `src/loadout/harnesses.py` | `SHARED_SKILL_READERS` | the id, only if it reads `.agents/skills` at both scopes |
 | `src/loadout/harnesses.py` | `DIRECTORY_SLICES`, `DROID_AGENTS_DIRECTORY` | a constant of its own if its agents folder is not `agents/` |
+| `src/loadout/harnesses.py` | `MODEL_KEYS` | the keys the harness saves when a session's model or effort changes, under the global renderer of the file it saves them into (ADR 0060). `MODEL_HARNESSES`, and so whether `init global` asks about `[sync] model_changes`, derives from it. Leave it out only for a harness that keeps its model in a file loadout does not write, and say so in the reference doc |
 | `src/loadout/project.py` | `PROJECT_PRESET` | the project table, `output=` paths relative to the repo root. `preserve_foreign=True` for a file the harness also keeps its own keys in. A missing slice gets a one-line comment saying why (see `codex` and `mcp`) |
 | `src/loadout/manifest.py` | `AUTOMATIC_SLICES`, `_agent_slices` | usually nothing. Branches on `codex` for `settings`/`preserve`; check whether the new harness needs the same refusal |
 

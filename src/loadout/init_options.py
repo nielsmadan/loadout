@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
+from .manifest import ModelChangePolicy
 from .output import Scope
 
 
@@ -17,3 +18,5 @@ class InitOptions:
     json: bool = False
     yes: bool = False
     stealth_written: tuple[tuple[Path, str], ...] = ()
+    # None until init asks at a terminal; a source written without asking gets `restore`.
+    model_change_policy: ModelChangePolicy | None = None

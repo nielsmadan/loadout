@@ -336,3 +336,31 @@ def test_permission_target_profile_must_be_a_string(tmp_path: Path) -> None:
     )
     with pytest.raises(LoadoutError, match="profile must be a string"):
         load_manifest(manifest)
+
+
+SYNC_MANIFEST = '[[source]]\nname = "s"\npath = "."\n\n[claude]\n'
+
+
+@pytest.mark.parametrize(
+    ("table", "message"),
+    [
+        ('[sync]\nmodel_changes = "keep"\n', "model_changes must be one of restore, adopt, refuse"),
+        ('[sync]\nmodels = "restore"\n', "[sync] has unknown key(s) models"),
+        ('[[sync]]\nmodel_changes = "restore"\n', "[sync] must be a table"),
+    ],
+)
+def test_a_bad_sync_table_is_refused(tmp_path: Path, table: str, message: str) -> None:
+    path = write_manifest(tmp_path, SYNC_MANIFEST + "\n" + table)
+
+    with pytest.raises(LoadoutError) as excinfo:
+        load_manifest(path)
+
+    assert message in str(excinfo.value)
+
+
+def test_the_sync_table_sets_the_model_change_policy(tmp_path: Path) -> None:
+    adopting = write_manifest(tmp_path / "a", SYNC_MANIFEST + '\n[sync]\nmodel_changes = "adopt"\n')
+    absent = write_manifest(tmp_path / "b", SYNC_MANIFEST)
+
+    assert load_manifest(adopting).model_change_policy == "adopt"
+    assert load_manifest(absent).model_change_policy == "restore"

@@ -32,6 +32,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 from .atomic import replace_atomically
+from .credentials import findings, names_a_secret
 from .errors import LoadoutError
 from .exclude import write_personal_block
 from .machine import config_dir
@@ -100,6 +101,9 @@ class WrittenEntry:
     norm_sha256: str | None = None
     owned: tuple[str, ...] = ()
     owned_sha256: tuple[tuple[str, str], ...] = ()
+    # A whole JSON file's model keys, one hash each, so a model the harness saved can be
+    # told from one the source changed since (ADR 0060).
+    model_sha256: tuple[tuple[str, str], ...] = ()
 
     @property
     def guarded(self) -> frozenset[str]:
@@ -171,6 +175,7 @@ def _entry(raw: object) -> WrittenEntry | None:
         norm_sha256=hashes[1],
         owned=tuple(key for key in owned if key != "mcp_servers" or key not in hashed),
         owned_sha256=owned_hashes,
+        model_sha256=_pairs(raw.get("model_sha256")),
     )
 
 
@@ -325,6 +330,7 @@ def record_written(  # noqa: PLR0913
                     "norm_sha256": entry.norm_sha256,
                     "owned": list(entry.owned) or None,
                     "owned_sha256": dict(entry.owned_sha256) or None,
+                    "model_sha256": dict(entry.model_sha256) or None,
                 }.items()
                 if v is not None
             }
@@ -441,12 +447,22 @@ def accepts_digest(entry: WrittenEntry | None, digest: str) -> bool:
     return entry is not None and entry.sha256 == digest
 
 
-def text_entry(path: Path, content: str) -> WrittenEntry:
+def text_entry(path: Path, content: str, model_keys: Iterable[str] = ()) -> WrittenEntry:
     return WrittenEntry(
         kind="text",
         sha256=sha256(content.encode()),
         norm_sha256=sha256(normalise(path, content).encode()),
+        model_sha256=tuple(sorted(key_hashes(content, model_keys, "json").items())),
     )
+
+
+def key_hashes(text: str, keys: Iterable[str], format_name: str) -> dict[str, str]:
+    """Each key's hash, `ABSENT` for one the document lacks, judged one key at a time so a
+    scalar on one key's path costs only that key."""
+    found: dict[str, str] = {}
+    for key in keys:
+        found.update(owned_hashes(text, [key], format_name) or {})
+    return found
 
 
 def frozen_entry(content: bytes) -> WrittenEntry:
@@ -507,6 +523,36 @@ def canonical(value: object) -> str:
     """One spelling per value, so `true` and `1`, or `1` and `1.0`, never compare equal
     the way they do in Python."""
     return json.dumps(value, sort_keys=True, ensure_ascii=False, default=str)
+
+
+BRIEF_LIMIT = 60
+HIDDEN_VALUE = "another value"
+
+
+def looks_secret(key: str, value: object) -> bool:
+    """Whether the credential check flags a value by its key, a key inside it, or its
+    shape (review 3, 1.7)."""
+    names = [key.rsplit(".", 1)[-1]]
+    pending = [value]
+    while pending:
+        current = pending.pop()
+        if isinstance(current, Mapping):
+            names += [str(name) for name in current]
+            pending += list(current.values())
+        elif isinstance(current, list):
+            pending += current
+    text = canonical(value).encode()
+    return any(map(names_a_secret, names)) or bool(findings(text, "json") or findings(text))
+
+
+def hidden_value(key: str, value: object) -> bool:
+    """Too long or nested to show, or one the credential check flags."""
+    text = canonical(value)
+    return isinstance(value, dict | list) or len(text) > BRIEF_LIMIT or looks_secret(key, value)
+
+
+def brief(key: str, value: object) -> str:
+    return HIDDEN_VALUE if hidden_value(key, value) else canonical(value)
 
 
 def owned_hashes(text: str, owned: Iterable[str], format_name: str) -> dict[str, str] | None:

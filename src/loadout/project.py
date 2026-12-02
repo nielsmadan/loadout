@@ -11,6 +11,7 @@ from .errors import LoadoutError
 from .gitignore import escape
 from .harnesses import DROID_AGENTS_DIRECTORY, KNOWN_HARNESSES, SliceOutput
 from .item_harnesses import parse_harnesses, refuse_unoffered
+from .manifest import misplaced_sync_table
 from .server_policy import ServerPolicy, parse_server_policies
 from .skill_policy import SkillPolicy, parse_skill_policies
 
@@ -146,6 +147,8 @@ def load_project_config(path: Path) -> ProjectConfig:
     if (removed := removed_personal_files(path)) is not None:
         raise removed
 
+    if (misplaced := misplaced_sync_table(data, path)) is not None:
+        raise misplaced
     unknown = sorted(
         set(data)
         - {

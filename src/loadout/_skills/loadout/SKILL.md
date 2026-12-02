@@ -59,6 +59,9 @@ Edit the declared source for each configured consumer. Generated harness files a
   diff short, read the complete one in the `sync-abort.diff` file it names. A file holding a
   secret is never diffed: loadout names it and counts the lines that differ. Read the file on disk
   and the source directly to see the change, or move the secret to an environment variable.
+- A note that a model or effort `was changed outside loadout` is not drift: sync restores or
+  adopts it by `[sync] model_changes`. Do not port it; follow “Settings a harness saves itself”
+  in [configuration routing](references/configuration.md).
 - A `project.instructions` or `<harness>.instructions` note that the document repeats a heading,
   or a `kit add` line naming a project skill the kit already supplies, marks guidance
   held twice. Resolve it by “Guidance held twice” in

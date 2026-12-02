@@ -63,3 +63,19 @@ can render into") was false: `${CLAUDE_CONFIG_DIR:-~}/.claude.json` carries a to
 
 Scope, stated once so it is not re-derived: **0004 constrains what loadout writes into its own
 sources. It says nothing about what loadout may invoke, or which destinations it may own.**
+
+## Amendment (2026-12-02): `sync` may adopt a model into the source
+
+[0060](0060-sync-answers-a-model-a-harness-saved-itself.md) lets `sync`, under
+`[sync] model_changes = "adopt"`, write a model or effort a harness saved into the global source's
+settings or `defaults` fragment before it renders. That is `sync` editing a source, which this ADR
+said it never does.
+
+The safety argument holds, because it was about **rules**: adoption touches the model and effort
+keys only (`MODEL_KEYS`), never a permission, a rule or any other key, so no agent widens what it
+may do through it. It writes only fragments inside the registered global source, never another
+`[[source]]`, refuses a value that looks like a secret, and writes nothing when one key cannot be
+adopted, so the failure mode left is a modified fragment in the source's working tree, which
+`git status` shows and git can undo. Amended to read: **loadout never mutates rules; scaffolding
+commands may write configuration, and `sync` may adopt a model or effort a harness saved, when the
+source says so.**

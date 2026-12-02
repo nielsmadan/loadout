@@ -535,7 +535,7 @@ def _status(code: int, drift: Sequence[object]) -> str:
 
 def _check_json(selection: Selection) -> int:
     errors: list[dict[str, str | None]] = []
-    base: dict[str, Any] = {"exit_code": 0, "drift": [], "notes": []}
+    base: dict[str, Any] = {"exit_code": 0, "drift": [], "model_changes": [], "notes": []}
     errors.extend(_error_entry(None, None, problem) for problem in _problems(selection))
     if selection.root is not None and selection.profile is not None:
         try:
@@ -582,6 +582,7 @@ def _check_json(selection: Selection) -> int:
         "status": _status(code, drift),
         "exit_code": code,
         "drift": drift,
+        "model_changes": base["model_changes"],
         "notes": notes,
         "errors": errors,
     }

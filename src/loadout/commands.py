@@ -18,6 +18,7 @@ from .emit import (
     ProjectKits,
     RenderContext,
     kit_skills,
+    model_policy,
     refuse_unregistered_global,
     render_all_detailed,
 )
@@ -47,6 +48,19 @@ from .kits import (
     write_project_config,
 )
 from .machine import Registration, fixed, registration, state_dir
+from .manifest import ModelChangePolicy
+from .model_changes import (
+    ModelChange,
+    ModelChangeScope,
+    Refusal,
+    adopted_line,
+    adoptions,
+    pending_note,
+    read_fragments,
+    restored_line,
+    withheld_note,
+    write_adoptions,
+)
 from .notices import collect_notices
 from .output import FrozenFile, Merged, Output, digests, output_record_paths
 from .personal_plan import PersonalView, left_as_is, planned_view, sync_tier
@@ -88,8 +102,8 @@ from .stealth_lock import project_lock
 from .sync import (
     Unaccepted,
     classified_drift,
+    judged_outputs,
     refuse_unparsable_orphans,
-    unaccepted_outputs,
 )
 from .unmanaged import unmanaged_entries
 from .written import PersonalRecord, prune_vanished, read_personal
@@ -269,14 +283,17 @@ def cmd_sync(
     return team if from_hook else max(team, personal)
 
 
-def _sync_locked(
+def _sync_locked(  # noqa: PLR0913
     root: Path,
     profile: str,
     force: bool,
     registered: Callable[[], Registration],
     removal: Removal,
+    *,
+    adopted: frozenset[tuple[Path, str]] = frozenset(),
 ) -> tuple[int, int]:
     context = RenderContext(registration=registered, personal=sync_tier(root, removal.retiring))
+    models = model_policy(root, profile, context)
     prune_vanished()
     read = pi_settings_as_read()
     # Rendered once and reused for the guard, the write and the record, so what is
@@ -298,15 +315,29 @@ def _sync_locked(
     sources = digests()
     guarded = _Guarded(view)
     if not force:
-        found = _guard(_GuardRun(state, view, record, sources, context), removal)
+        found = _guard(_GuardRun(state, view, record, sources, context, models), removal)
         if found is None:
             return 1, 0
         guarded = found
+        rerender = _answer_model_changes(root, guarded.model_changes, models, adopted)
+        if rerender is None:
+            return 1, 0
+        if rerender:
+            # The source now holds the harness's values: render from it again.
+            return _sync_locked(root, profile, force, registered, removal, adopted=rerender)
     view = guarded.view
     common: Path | None = None
     if view.active:
         view, common = record_ahead(root, view, (rendered, project), before, record)
-    run = PersonalRun(root, context, view, replace(before, written=view.written), record, common)
+    run = PersonalRun(
+        root,
+        context,
+        view,
+        replace(before, written=view.written),
+        record,
+        common,
+        models.record_keys,
+    )
     deployed = write_outputs(
         run,
         {path: output for path, output in documents.items() if path in view.personal},
@@ -315,6 +346,9 @@ def _sync_locked(
         read,
     )
     _report_deployed(root, deployed)
+    for change in guarded.model_changes:
+        for item in change.changes:
+            print(restored_line(_display(change.path, root), item))
     done = finish_writes(run, deployed)
     # Only the abort it described made the full diff worth keeping.
     with contextlib.suppress(OSError):
@@ -347,6 +381,7 @@ class _GuardRun:
     record: PersonalRecord
     sources: Callable[[Path], str]
     context: RenderContext
+    models: ModelChangeScope
 
 
 @dataclass(frozen=True)
@@ -354,22 +389,95 @@ class _Guarded:
     view: PersonalView
     kept: frozenset[Path] = frozenset()
     left: frozenset[Path] = frozenset()
+    model_changes: tuple[ModelChange, ...] = ()
 
 
 def _guard(run: _GuardRun, removal: Removal) -> _Guarded | None:
-    root, view = run.state.root, run.view
+    root, view, models = run.state.root, run.view, run.models
     refuse_unparsable(view.outputs)
-    modified = unaccepted_outputs(run.state, view.outputs, run.sources, run.context)
+    judged = judged_outputs(run.state, view.outputs, run.sources, run.context, models.judged)
+    modified = judged.unaccepted
     edits = removal_edits(run.record, modified, removal)
     blocking = [item for item in modified if item.path not in {*edits.released, *edits.left}]
     if blocking:
-        _report_abort(root, blocking, sentences=not removal.retiring)
+        _report_abort(root, blocking, sentences=not removal.retiring, models=models)
         if removal.retiring:
             personal = recorded_edits(run.record, modified)
             _report_removal_way_out(root, min(removal.retiring), blocking, personal)
         return None
     return _Guarded(
-        left_as_is(released(view, edits.released), edits.left), edits.released, edits.left
+        left_as_is(released(view, edits.released), edits.left),
+        edits.released,
+        edits.left,
+        tuple(judged.model_changes),
+    )
+
+
+def _adopt(root: Path, changes: Sequence[ModelChange], models: ModelChangeScope) -> bool:
+    """Write the harness's values into the source before rendering from it (ADR 0060)."""
+    contents = read_fragments(changes, models.files)
+    found, refusals = adoptions(changes, models.files, contents)
+    if refusals:
+        for refusal in refusals:
+            print(f"WARNING: {_refusal_line(root, refusal)}", file=sys.stderr)
+        print(
+            "\nSync aborted — nothing was written. Fix what the warnings name, or run "
+            "`loadout sync --force` to put the source's values back.",
+            file=sys.stderr,
+        )
+        return False
+    write_adoptions(found, contents, models.root)
+    for adoption in found:
+        for item in adoption.changes:
+            print(adopted_line(_display(adoption.fragment, root), item))
+    return True
+
+
+def _refusal_line(root: Path, refusal: Refusal) -> str:
+    named = " and ".join(_display(fragment, root) for fragment in refusal.fragments)
+    reason = f"{named} {refusal.reason}" if named else refusal.reason
+    return f"cannot adopt {refusal.key} from {_display(refusal.path, root)}: {reason}"
+
+
+def _answer_model_changes(
+    root: Path,
+    changes: Sequence[ModelChange],
+    models: ModelChangeScope,
+    adopted: frozenset[tuple[Path, str]],
+) -> frozenset[tuple[Path, str]] | None:
+    """The keys just adopted, to render again from; empty to go on writing; None to stop.
+    After adopting, a key still differing means something else decides it."""
+    if adopted:
+        unadopted = [change for change in changes if _holds(change, adopted)]
+        if unadopted:
+            _report_unadopted(root, unadopted)
+            return None
+        return frozenset()
+    if not changes or models.policy != "adopt":
+        return frozenset()
+    if not _adopt(root, changes, models):
+        return None
+    return frozenset((change.path, item.key) for change in changes for item in change.changes)
+
+
+def _holds(change: ModelChange, adopted: frozenset[tuple[Path, str]]) -> bool:
+    return any((change.path, item.key) in adopted for item in change.changes)
+
+
+def _report_unadopted(root: Path, changes: Sequence[ModelChange]) -> None:
+    for change in changes:
+        keys = ", ".join(item.key for item in change.changes)
+        verb = "differ" if len(change.changes) > 1 else "differs"
+        print(
+            f"WARNING: {_display(change.path, root)}: {keys} still {verb} after adopting, so "
+            "something besides the source fragments decides it",
+            file=sys.stderr,
+        )
+    print(
+        "\nSync aborted — the source fragments hold the adopted values, but the files were not "
+        "written. Find what overrides them, or run `loadout sync --force` to write the source's "
+        "values.",
+        file=sys.stderr,
     )
 
 
@@ -474,7 +582,13 @@ def retire_personal(root: Path) -> int:
     return 0
 
 
-def _report_abort(root: Path, modified: Sequence[Unaccepted], *, sentences: bool = True) -> None:
+def _report_abort(
+    root: Path,
+    modified: Sequence[Unaccepted],
+    *,
+    sentences: bool = True,
+    models: ModelChangeScope,
+) -> None:
     full: list[str] = []
     truncated = False
     shown: set[str] = set()
@@ -492,6 +606,10 @@ def _report_abort(root: Path, modified: Sequence[Unaccepted], *, sentences: bool
         full.extend(lines)
         truncated = report_diff(lines) or truncated
         (unshown if withheld(lines) else shown).add(item.kind)
+        if item.model_keys and models.policy != "refuse":
+            adopting = models.policy == "adopt"
+            note = withheld_note(rel, item.model_keys, adopting=adopting)
+            print(f"note: {note}", file=sys.stderr)
     for sentence in (
         [*_abort_sentences(shown), *_abort_sentences(unshown, shown=False)] if sentences else []
     ):
@@ -584,15 +702,55 @@ DRIFT_ADVICE: dict[DriftKind, str] = {
 }
 
 
-def check_result(root: Path, profile: str) -> dict[str, Any]:
+@dataclass(frozen=True)
+class _CheckFindings:
+    drift: list[Drift]
+    model_changes: list[ModelChange]
+    notes: list[str]
+    policy: ModelChangePolicy
+
+
+def _check_findings(root: Path, profile: str) -> _CheckFindings:
+    """What `check` reports, text and JSON alike; a change adopt would refuse is drift."""
     context = RenderContext(registration=fixed(registration()), personal=sync_tier(root))
-    drift = classified_drift(root, profile, context)
-    notes = _check_notes(root, profile, context)
+    models = model_policy(root, profile, context)
+    found = classified_drift(root, profile, context, models.judged)
+    adopting = models.policy == "adopt"
+    refusals: list[Refusal] = []
+    if adopting and found.model_changes:
+        contents = read_fragments(found.model_changes, models.files)
+        _, refusals = adoptions(found.model_changes, models.files, contents)
+    # One refusal stops the whole adoption, so every change waits on it.
+    held = {path: found.held[path] for path in (found.held if refusals else {})}
+    changes = [change for change in found.model_changes if change.path not in held]
+    drift = [held.pop(item.path, item) for item in found.drift]
+    notes = [
+        *_check_notes(root, profile, context),
+        *(
+            pending_note(_display(change.path, root), change, adopting=adopting)
+            for change in changes
+        ),
+        *(f"the next `loadout sync` {_refusal_line(root, refusal)}" for refusal in refusals),
+    ]
+    return _CheckFindings([*drift, *held.values()], changes, notes, models.policy)
+
+
+def check_result(root: Path, profile: str) -> dict[str, Any]:
+    found = _check_findings(root, profile)
+    drift = found.drift
     return {
         "status": "drift" if drift else "clean",
         "exit_code": 1 if drift else 0,
         "drift": [{"path": str(d.path), "kind": d.kind} for d in drift],
-        "notes": notes,
+        "model_changes": [
+            {
+                "path": str(change.path),
+                "keys": [item.key for item in change.changes],
+                "next_sync": found.policy,
+            }
+            for change in found.model_changes
+        ],
+        "notes": found.notes,
     }
 
 
@@ -608,9 +766,9 @@ def cmd_check(root: Path, profile: str, *, as_json: bool = False) -> int:
     # `check` used to end every drift with "run `loadout sync`" even where sync was
     # about to refuse, sending the reader in a circle and teaching them --force. Ask
     # the guard the same question sync will, and say which answer applies.
-    context = RenderContext(registration=fixed(registration()), personal=sync_tier(root))
-    drift = classified_drift(root, profile, context)
-    for note in _check_notes(root, profile, context):
+    found = _check_findings(root, profile)
+    drift = found.drift
+    for note in found.notes:
         print(f"note: {note}")
     if not drift:
         print_styled("generated files are up to date", GREEN, sys.stdout)

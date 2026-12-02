@@ -4,7 +4,7 @@ import json
 import re
 import tomllib
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from .claude_json import escape_surrogates
@@ -201,6 +201,8 @@ class PersonalRun:
     state: SyncState
     record: PersonalRecord
     common: Path | None
+    # The model keys to record per home harness file (ADR 0060).
+    model_keys: Mapping[Path, tuple[str, ...]] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -291,7 +293,9 @@ def write_outputs(
     # Read before writing: once deployed, the value a key held is gone.
     managed = newly_managed(state, view.outputs)
     rest = {path: output for path, output in view.outputs.items() if path not in documents}
-    written, ignored = deploy(state, rest, sources, read, ignored=view.team)
+    written, ignored = deploy(
+        state, rest, sources, read, ignored=view.team, model_keys=run.model_keys
+    )
     wrote = write_documents(root, documents, as_read)
     if documents:
         record_written(

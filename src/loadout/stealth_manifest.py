@@ -24,6 +24,7 @@ from .manifest import (
     MANIFEST_NAME,
     Manifest,
     PermissionTarget,
+    misplaced_sync_table,
     renamed_overlay_table,
 )
 from .permissions.rules import Rules
@@ -261,6 +262,8 @@ def _refuse_top_level(data: dict[str, object], path: Path) -> None:
             f"{path}: [agents.*] is refused: a stealth source renders no subagents, so there "
             "is nothing for it to limit"
         )
+    if (misplaced := misplaced_sync_table(data, path)) is not None:
+        raise misplaced
     if "extends" in data or "remove" in data:
         raise LoadoutError(
             f"{path}: extends and remove are refused: a stealth source has one profile, its loadout.toml"

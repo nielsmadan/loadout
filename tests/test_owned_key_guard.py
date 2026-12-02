@@ -300,9 +300,9 @@ def test_the_sync_abort_shows_the_document_diff_check_shows(
 ) -> None:
     """Review 3, batch 2.11: the abort showed a sorted JSON projection, even of a TOML file."""
     register(tmp_path)
-    target = _codex(tmp_path, fake_home, {"model": "gpt-5"}, "")
+    target = _codex(tmp_path, fake_home, {"sandbox_mode": "read-only"}, "")
     assert loadout.main(["sync", "--root", str(tmp_path)]) == 0
-    target.write_text(target.read_text().replace('"gpt-5"', '"gpt-4"'))
+    target.write_text(target.read_text().replace('"read-only"', '"workspace-write"'))
     capsys.readouterr()
     assert loadout.main(["check", "--root", str(tmp_path)]) == 1
     checked = _diff(capsys.readouterr().err)
@@ -311,7 +311,11 @@ def test_the_sync_abort_shows_the_document_diff_check_shows(
 
     err = capsys.readouterr().err
     assert f"WARNING: {target} was modified outside loadout (owned-key)" in err
-    assert _diff(err) == checked == ['-model = "gpt-4"', '+model = "gpt-5"']
+    assert (
+        _diff(err)
+        == checked
+        == ['-sandbox_mode = "workspace-write"', '+sandbox_mode = "read-only"']
+    )
     assert "Sync aborted — the '-' lines would be lost." in err
 
 
@@ -319,16 +323,16 @@ def test_the_sync_abort_for_a_removed_key_says_it_would_be_written_back(
     tmp_path: Path, fake_home: Path, capsys
 ) -> None:
     register(tmp_path)
-    target = _codex(tmp_path, fake_home, {"model": "gpt-5"}, "")
+    target = _codex(tmp_path, fake_home, {"sandbox_mode": "read-only"}, "")
     assert loadout.main(["sync", "--root", str(tmp_path)]) == 0
-    target.write_text(target.read_text().replace('model = "gpt-5"\n', ""))
+    target.write_text(target.read_text().replace('sandbox_mode = "read-only"\n', ""))
     capsys.readouterr()
 
     assert loadout.main(["sync", "--root", str(tmp_path)]) == 1
 
     err = capsys.readouterr().err
     assert f"WARNING: {target} was modified outside loadout (owned-key-removed)" in err
-    assert _diff(err) == ['+model = "gpt-5"']
+    assert _diff(err) == ['+sandbox_mode = "read-only"']
     assert (
         "Sync aborted — the '+' lines were removed outside loadout and would be written back. "
         "Remove them from the source with /loadout, or run `loadout sync --force` to write "

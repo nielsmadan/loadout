@@ -42,6 +42,12 @@ a live Droid-written `~/.factory/settings.json` (checked 2026-09-14) carries `co
 binary reads every one of those through `general?.`. Do not "correct" these keys into a `general`
 block on the strength of the bundle.
 
+The model pickers save into `sessionDefaultSettings`. In the 1.21.1 binary, read in a container for
+brief B-32, `/model` writes `sessionDefaultSettings.model` and `reasoningEffort` through its
+`buildPatch`, and the spec-mode picker writes `specModeModel` and `specModeReasoningEffort` beside
+them; the autonomy level lives in the same table. These four are Droid's `MODEL_KEYS`, which
+`[sync] model_changes` answers (ADR 0060); the autonomy level is not one of them.
+
 The mapping follows Droid's own descriptions of the three lists and is not interchangeable:
 `commandDenylist` entries "always require confirmation" and a denied command "can still be run
 if you explicitly approve it", which is `ask`; `commandBlocklist` entries "can **never** run",

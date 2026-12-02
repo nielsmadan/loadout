@@ -355,6 +355,36 @@ GLOBAL_PRESET: dict[str, dict[str, SliceOutput]] = {
     },
 }
 
+# The keys a harness saves when its model or effort is changed in a session, by the
+# global renderer of the file it saves them into. `[sync] model_changes` decides what
+# sync does with a change to them (ADR 0060). Droid's autonomy level beside them is
+# permission-shaped, so it is not one of them.
+_CLAUDE_MODEL_KEYS = ("model", "modelSettings")
+_DROID_MODEL_KEYS = (
+    "sessionDefaultSettings.model",
+    "sessionDefaultSettings.reasoningEffort",
+    "sessionDefaultSettings.specModeModel",
+    "sessionDefaultSettings.specModeReasoningEffort",
+)
+# Every slice that writes the file with its settings fragment, so the keys are covered with
+# `permissions = false` too.
+MODEL_KEYS: dict[str, tuple[str, ...]] = {
+    "claude": _CLAUDE_MODEL_KEYS,
+    "claude-hooks": _CLAUDE_MODEL_KEYS,
+    "claude-plugins": _CLAUDE_MODEL_KEYS,
+    "codex-settings": ("model", "model_reasoning_effort"),
+    "cursor": ("selectedModel", "model", "modelParameters", "hasChangedDefaultModel"),
+    "devin": ("agent.model",),
+    "droid": _DROID_MODEL_KEYS,
+    "droid-plugins": _DROID_MODEL_KEYS,
+    "pi-plugins": ("defaultProvider", "defaultModel", "defaultThinkingLevel"),
+}
+MODEL_HARNESSES = frozenset(
+    harness
+    for harness, slices in GLOBAL_PRESET.items()
+    if any(spec.renderer in MODEL_KEYS for spec in slices.values())
+)
+
 
 # Cursor has no plugins slice: plugins are installed by the app, with no enablement
 # key in a file. Devin has none either: a user's plugins are kept in their Devin

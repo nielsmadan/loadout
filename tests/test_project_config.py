@@ -178,3 +178,12 @@ def test_a_kit_name_must_be_a_non_empty_string(tmp_path: Path) -> None:
     path = write(tmp_path, 'harnesses = ["claude"]\nkits = [""]\n')
     with pytest.raises(LoadoutError, match="non-empty"):
         load_project_config(path)
+
+
+def test_a_sync_table_is_refused_and_named_for_the_global_source(tmp_path: Path) -> None:
+    config = write(tmp_path, 'harnesses = ["claude"]\n\n[sync]\nmodel_changes = "adopt"\n')
+
+    with pytest.raises(
+        LoadoutError, match=r"\[sync\] is refused: model_changes is set in the global"
+    ):
+        load_project_config(config)

@@ -310,6 +310,7 @@ def test_check_json_prints_one_object_holding_every_part(
         "status": "drift",
         "exit_code": 1,
         "drift": [{"path": str(root / "AGENTS.md"), "kind": "missing"}],
+        "model_changes": [],
         "notes": ["project note"],
     }
     monkeypatch.setattr(stealth_commands, "check_result", lambda found, profile: project)
@@ -328,6 +329,7 @@ def test_check_json_prints_one_object_holding_every_part(
             {"path": str(root / "AGENTS.md"), "kind": "missing"},
             {"path": str(target / "CLAUDE.local.md"), "kind": "hand-edited"},
         ],
+        "model_changes": [],
         "notes": ["project note", "stealth app: app note", "stealth web: web note"],
         "errors": [
             {
@@ -362,6 +364,7 @@ def test_check_json_reports_a_failing_root_part_inside_the_object(
         "status": "error",
         "exit_code": 3,
         "drift": [],
+        "model_changes": [],
         "notes": ["stealth app: app note"],
         "errors": [
             {"stealth": None, "target": None, "error": "no machine config"},

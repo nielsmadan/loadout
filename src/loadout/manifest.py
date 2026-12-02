@@ -5,6 +5,7 @@ import tomllib
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
+from typing import Literal, cast
 
 from .agent_policy import AgentPolicy, parse_agent_policies
 from .errors import LoadoutError
@@ -145,6 +146,44 @@ class Manifest:
     agents: tuple[AgentsTarget, ...] = ()
     server_policies: tuple[ServerPolicy, ...] = ()
     agent_policies: tuple[AgentPolicy, ...] = ()
+    model_change_policy: ModelChangePolicy = "restore"
+
+
+ModelChangePolicy = Literal["restore", "adopt", "refuse"]
+MODEL_CHANGE_POLICIES: tuple[ModelChangePolicy, ...] = ("restore", "adopt", "refuse")
+DEFAULT_MODEL_CHANGE_POLICY: ModelChangePolicy = "restore"
+SYNC_TABLE = "sync"
+MODEL_CHANGES_KEY = "model_changes"
+
+
+def _parse_sync(raw: object, path: Path) -> ModelChangePolicy:
+    if raw is None:
+        return DEFAULT_MODEL_CHANGE_POLICY
+    if not isinstance(raw, dict):
+        raise LoadoutError(f"{path}: [{SYNC_TABLE}] must be a table")
+    unknown = sorted(key for key in raw if key != MODEL_CHANGES_KEY)
+    if unknown:
+        raise LoadoutError(
+            f"{path}: [{SYNC_TABLE}] has unknown key(s) {', '.join(unknown)}; "
+            f"{MODEL_CHANGES_KEY} is the one key it takes"
+        )
+    value = raw.get(MODEL_CHANGES_KEY, DEFAULT_MODEL_CHANGE_POLICY)
+    if value not in MODEL_CHANGE_POLICIES:
+        raise LoadoutError(
+            f"{path}: [{SYNC_TABLE}] {MODEL_CHANGES_KEY} must be one of "
+            f"{', '.join(MODEL_CHANGE_POLICIES)}, got {value!r}"
+        )
+    return cast(ModelChangePolicy, value)
+
+
+def misplaced_sync_table(data: Mapping[str, object], path: Path) -> LoadoutError | None:
+    """A project config or stealth source naming `[sync]`, which only the global source sets."""
+    if SYNC_TABLE not in data:
+        return None
+    return LoadoutError(
+        f"{path}: [{SYNC_TABLE}] is refused: {MODEL_CHANGES_KEY} is set in the global "
+        "source's loadout.toml, for the harness files in your home folder"
+    )
 
 
 def _require(block: dict[str, object], key: str, label: str) -> object:
@@ -450,6 +489,7 @@ RESERVED_KEYS = frozenset(
         "agents",
         "extends",
         "remove",
+        SYNC_TABLE,
         COMMON_BLOCK,
     }
 )
@@ -709,6 +749,7 @@ def _build_manifest(
     parsed_sources = sources(list(raw_sources), path.parent)
 
     claimed: set[PurePosixPath] = set()
+    model_change_policy = _parse_sync(data.get(SYNC_TABLE), path)
     targets = _parse_instructions(data.get("instructions", {}), path, claimed)
     permissions = _parse_permissions(data.get("permissions", {}), path, claimed)
     (
@@ -775,6 +816,7 @@ def _build_manifest(
         agents=agent_definitions,
         server_policies=server_policies,
         agent_policies=agent_policies,
+        model_change_policy=model_change_policy,
     )
 
 

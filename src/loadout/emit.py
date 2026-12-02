@@ -12,12 +12,13 @@ from .containment import is_read_through, refuse_escaping, refuse_external_links
 from .destinations import resolve_destination
 from .documents import merge_documents
 from .errors import LoadoutError
-from .harnesses import DIRECTORY_SLICES, SHARED_SKILL_READERS, SliceOutput
+from .harnesses import DIRECTORY_SLICES, MODEL_KEYS, SHARED_SKILL_READERS, SliceOutput
 from .item_harnesses import reaches
 from .kit_catalog import Catalog, contribution_paths, load_catalogs
 from .kits import resolve_kit, resolve_upstream_kit
 from .machine import Registration, is_registered, registration, unregistered
 from .manifest import (
+    DEFAULT_MODEL_CHANGE_POLICY,
     MANIFEST_NAME,
     InstructionTarget,
     Manifest,
@@ -31,6 +32,7 @@ from .manifest import (
     manifest_path,
     target_harness,
 )
+from .model_changes import ModelChangeScope, ModelFile
 from .module_config import MODULE_CONFIG_SUBDIR, discover_module_config
 from .output import Copied, FrozenFile, Merged, Output, SharedText, output_record_paths
 from .partials import SOURCE_PARTIAL_FOLDERS, ReadPartial, cached_partial_reader, load_partial
@@ -895,6 +897,60 @@ def _rule_less(renderer: str, rules: Rules) -> bool:
     if renderer == "cursor-project":
         return cursor_permissions(rules) == {"allow": [], "deny": []}
     return False
+
+
+def model_policy(root: Path, profile: str, context: RenderContext) -> ModelChangeScope:
+    """`[sync] model_changes` and the home harness files holding model keys (ADR 0060)."""
+    home = root.resolve()
+    if not manifest_path(root).is_file():
+        return ModelChangeScope(DEFAULT_MODEL_CHANGE_POLICY, {}, home)
+    refuse_unregistered_global(root, context)
+    manifest = load_profile(root, profile, sources=context.sources)
+    own = {source.name for source in manifest.sources if source.path.resolve() == home}
+    others = [source.path.resolve() for source in manifest.sources if source.name not in own]
+    found: dict[Path, ModelFile] = {}
+    for target in manifest.permissions:
+        keys = MODEL_KEYS.get(target.renderer)
+        if keys is None or not selected_target(target, profile):
+            continue
+        fragments = _model_fragments(target, manifest, root)
+        foreign = frozenset(
+            path
+            for path, source in fragments
+            if (source is not None and source not in own)
+            or not path.is_relative_to(home)
+            or any(path.is_relative_to(other) and other != home for other in others)
+        )
+        model = ModelFile(keys, tuple(path for path, _ in fragments), _declaration(target), foreign)
+        label = _target_label(target)
+        # Destinations only: an `output` inside the source is not a file a harness saves.
+        for destination in target.destinations:
+            found.setdefault(context.destination(str(destination), label), model)
+    return ModelChangeScope(manifest.model_change_policy, found, home)
+
+
+def _model_fragments(
+    target: PermissionTarget, manifest: Manifest, root: Path
+) -> tuple[tuple[Path, str | None], ...]:
+    """Each fragment with the source it came from; a `base` file is the root's own."""
+    if target.settings:
+        items = (resolve_item(manifest.sources, n, SETTINGS) for n in target.settings)
+        return tuple((item.path.resolve(), item.source) for item in items)
+    if target.base is not None:
+        return (((root / str(target.base)).resolve(), None),)
+    # Codex's model keys are its defaults; any other slice's content holds other keys.
+    if target.renderer == "codex-settings" and target.content_slice is not None:
+        kind = json_slice(target.content_slice)
+        items = (resolve_item(manifest.sources, n, kind) for n in target.content)
+        return tuple((item.path.resolve(), item.source) for item in items)
+    return ()
+
+
+def _declaration(target: PermissionTarget) -> str:
+    if target.harness is None:
+        return f'base = "<file>" under [permissions.{target.name}]'
+    key = "defaults" if target.renderer == "codex-settings" else "settings"
+    return f'{key} = "<name>" under [{target.harness}], with {key}/<name>.json in the source'
 
 
 def render_global(

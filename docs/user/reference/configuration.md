@@ -372,6 +372,58 @@ the home folder when `CURSOR_CONFIG_DIR` moves the rest of Cursor's config. Any 
 destination ending in `.mdc`, including one in an `[instructions.<name>]` target, starts with the
 `alwaysApply: true` frontmatter Cursor needs before the generated header.
 
+### Model changes
+
+```toml
+[sync]
+model_changes = "restore"
+```
+
+`model_changes` says what `sync` does when a harness saves its own model or effort into a file
+loadout writes, such as Claude Code's `/model` writing `model` into `~/.claude/settings.json`:
+
+| Value | What sync does |
+| --- | --- |
+| `restore` | The default, also when `[sync]` is absent. Writes the source's value back and prints `restored <key> in <file> (was <value>)`, or `removed <key> from <file> (was <value>)` for a key the source does not set |
+| `adopt` | Writes the harness's value into the source fragment that sets the key, or the last fragment the harness block names, prints `adopted <key> into <fragment> (was <value>)`, or `adopted the removal of <key> from <fragment> (was <value>)` for a key the harness deleted, then syncs from the changed source. Runs no git command |
+| `refuse` | Treats it as an edit: `hand-edited` or `owned-key`, until the source is changed or `sync --force` runs |
+
+The keys are the model and effort ones only: Claude Code's `model` and `modelSettings`; Codex's
+`model` and `model_reasoning_effort`; Cursor's `selectedModel`, `model`, `modelParameters` and
+`hasChangedDefaultModel`; Devin's `agent.model`; Droid's `model`, `reasoningEffort`,
+`specModeModel` and `specModeReasoningEffort` under `sessionDefaultSettings`; and Pi's
+`defaultProvider`, `defaultModel` and `defaultThinkingLevel`. In Codex's, Cursor's and Devin's
+shared files a key counts only when the source sets it, since loadout leaves the others to the
+harness.
+
+`restore` and `adopt` apply only when these keys are the whole difference; anything else changed
+beside them is refused as usual, with a note naming the model keys. A model key the source changed
+since the last sync is a source change, never adopted. A key in `preserve` is never touched.
+
+`adopt` writes into the harness block's `settings` fragments, Codex's `defaults`, or the `base`
+file of an explicit `[permissions.<name>]` target, and never into another slice's fragment. It
+plans every key before it writes, and stops with exit 1, writing nothing, when it cannot adopt one:
+
+- no such fragment is declared;
+- two fragments set the key;
+- the fragment belongs to another `[[source]]`, whether its folder is beside the global source or
+  inside it;
+- the value looks like a secret or has no JSON form;
+- two files adopt different values for one key;
+- the source changed the key too since the last sync;
+- a later fragment, such as one setting the parent table to `null`, would still decide the key;
+- a fragment holds something other than a table on the key's path.
+
+It stops with exit 3 when a fragment changed while sync ran or cannot be written, putting back any
+fragment it already wrote. An adopted fragment is rewritten as JSON with two-space indentation.
+
+`[sync]` takes no other key, and any other value is refused with the three listed. It belongs to
+the global source alone: a project `config.toml` and a stealth source refuse it. A profile file
+that extends `loadout.toml` inherits it. A source without `[sync]`, such as one made before the
+setting existed, gets `restore`. `init global` asks which value to write when it runs in a terminal
+and declares one of these harnesses, and writes `restore` otherwise. The setting covers the
+harness files in the home folder only, not a generated file an `output` puts inside the source.
+
 ### Skill policy
 
 A skill reaches every configured harness that consumes its source. `[skills.<name>]` narrows or
@@ -684,8 +736,9 @@ harnesses = ["claude"]
 | `[kit.NAME].vendored` | Content hash maintained by `kit add --vendored` and `kit sync` |
 | `[kit.NAME].harnesses` | The harnesses a listed kit contributes to; see [harness limits](#harness-limits) |
 
-Any other key is refused by name. The project file has no source-path list or profile
-inheritance. Shared sources reach projects through kits.
+Any other key is refused by name, `[sync]` among them: [model changes](#model-changes) are set
+in the global source. The project file has no source-path list or profile inheritance. Shared
+sources reach projects through kits.
 
 ### Project source layout
 
@@ -772,6 +825,7 @@ each declared harness that allows it, and is refused only when none does.
 | Claude `mcp-permissions` | Refused: Claude's MCP approvals are in `permissions` |
 | `preserve` | Refused: a stealth source owns only the keys it writes |
 | `profile`, `extends`, `remove` | Refused: a stealth source has one profile, its `loadout.toml` |
+| `[sync]` | Refused: [model changes](#model-changes) are set in the global source's `loadout.toml`, for the harness files in the home folder |
 | `[instructions.*]`, `[permissions.*]` | Refused: a stealth source writes only to its fixed destinations; declare harness tables instead |
 | any other key | Refused: a stealth source does not render it |
 

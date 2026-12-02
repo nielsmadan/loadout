@@ -75,13 +75,18 @@ def test_a_machine_without_codex_config_gets_the_adopted_settings(
     assert rendered["mcp_servers"] == {"docs": {"command": "docs-server"}}
 
 
-def test_a_model_change_in_codex_is_drift(adopted: tuple[Path, Path], capsys) -> None:
+def test_after_init_a_model_change_in_codex_is_one_the_next_sync_restores(
+    adopted: tuple[Path, Path], capsys
+) -> None:
     _, config = adopted
     capsys.readouterr()
     config.write_text(config.read_text().replace('"gpt-5.5"', '"gpt-5.5-codex"', 1))
-    assert loadout.main(["check", "--global", "--json"]) == 1
+    assert loadout.main(["check", "--global", "--json"]) == 0
     report = json.loads(capsys.readouterr().out)
-    assert [(d["path"], d["kind"]) for d in report["drift"]] == [(str(config), "owned-key")]
+    assert report["drift"] == []
+    assert report["model_changes"] == [
+        {"path": str(config), "keys": ["model"], "next_sync": "restore"}
+    ]
 
 
 def test_a_codex_settings_fragment_is_refused_toward_defaults(tmp_path: Path) -> None:

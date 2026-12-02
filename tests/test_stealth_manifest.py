@@ -246,3 +246,10 @@ def test_top_level_skill_and_server_aliases_parse(tmp_path: Path) -> None:
         ("review", None, "review-mine")
     ]
     assert [(p.name, p.alias) for p in manifest.server_policies] == [("figma", "figma-haufe")]
+
+
+def test_a_sync_table_is_refused_and_named_for_the_global_source(tmp_path: Path) -> None:
+    with pytest.raises(
+        LoadoutError, match=r"\[sync\] is refused: model_changes is set in the global"
+    ):
+        load_stealth_manifest(stealth(tmp_path, '\n[sync]\nmodel_changes = "adopt"\n\n[claude]\n'))

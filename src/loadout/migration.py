@@ -33,7 +33,15 @@ from .extract import (
     states_catch_all,
 )
 from .harnesses import DIRECTORY_SLICES, GLOBAL_PRESET, KNOWN_HARNESSES, SHARED_SKILL_READERS
-from .manifest import MANIFEST_NAME, load_manifest, target_harness
+from .manifest import (
+    DEFAULT_MODEL_CHANGE_POLICY,
+    MANIFEST_NAME,
+    MODEL_CHANGES_KEY,
+    SYNC_TABLE,
+    ModelChangePolicy,
+    load_manifest,
+    target_harness,
+)
 from .migration_models import (
     Candidate,
     CategoryReadiness,
@@ -1292,7 +1300,22 @@ def _seeded_catch_alls(
     ]
 
 
-def plan_migration(inventory: Inventory) -> MigrationPlan:
+def _trailing_tables(
+    builder: _PlanBuilder, is_global: bool, policy: ModelChangePolicy
+) -> dict[str, Any]:
+    tables: dict[str, Any] = {}
+    if builder.skill_policies:
+        tables["skills"] = builder.skill_policies
+    if builder.agent_policies:
+        tables["agents"] = builder.agent_policies
+    if is_global:
+        tables[SYNC_TABLE] = {MODEL_CHANGES_KEY: policy}
+    return tables
+
+
+def plan_migration(
+    inventory: Inventory, model_change_policy: ModelChangePolicy = DEFAULT_MODEL_CHANGE_POLICY
+) -> MigrationPlan:
     if inventory.initialized is not None:
         return _initialized(inventory)
     candidates, conflicts = _choose(inventory)
@@ -1338,10 +1361,10 @@ def plan_migration(inventory: Inventory) -> MigrationPlan:
     )
     preset_routes = _preset_routes(inventory, config) if inventory.scope == "global" else ()
     builder.notes.extend(_seeded_catch_alls(inventory, config, builder))
-    if builder.skill_policies:
-        config["skills"] = builder.skill_policies
-    if builder.agent_policies:
-        config["agents"] = builder.agent_policies
+    config = {
+        **config,
+        **_trailing_tables(builder, inventory.scope == "global", model_change_policy),
+    }
     builder.write(
         Path(PROJECT_CONFIG_NAME if inventory.scope == "project" else MANIFEST_NAME),
         tomlkit.dumps(config).encode(),

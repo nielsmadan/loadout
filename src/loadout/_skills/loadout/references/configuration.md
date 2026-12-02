@@ -369,6 +369,7 @@ message (or says `overlays.toml` cannot be read). Then use `loadout stealth`, `-
    `settings/<name>.json` and sync. `preserve` is refused in a stealth source, so the key cannot be
    handed to the harness: removing it from the fragment makes the next sync delete it from the
    file, the harness's value with it. Do that only when the user asks, and say so first.
+   `[sync] model_changes` covers only the global source's files, never a stealth source's.
 6. In a repository that has adopted loadout (it has `loadout/config.toml`), a stealth source writes
    only its Claude MCP servers into `~/.claude.json`; the project's `loadout sync` renders the rest, as a
    personal tier merged into the same pass, for the harnesses both declare (a `note:` names the
@@ -489,7 +490,25 @@ flags these changes; it does not merge them.
 
 ### Settings a harness saves itself
 
-Harness commands save some settings into files loadout writes. That is drift: the source owns
+A model or effort picked in a session is not ported. `[sync] model_changes` in the global
+`loadout.toml` answers it: `restore` (the default) puts the source's value back, `adopt` writes
+the harness's value into the fragment first, and only `refuse` makes it drift. The keys are
+Claude's `model` and `modelSettings`, Codex's `model` and `model_reasoning_effort`, Cursor's
+`selectedModel`, `model`, `modelParameters` and `hasChangedDefaultModel`, Devin's `agent.model`,
+Droid's `model`, `reasoningEffort`, `specModeModel` and `specModeReasoningEffort` under
+`sessionDefaultSettings`, and Pi's `defaultProvider`, `defaultModel` and `defaultThinkingLevel`.
+A `check` note that one `was changed outside loadout` is not drift: tell the user what the next
+sync does and change nothing. When a refused sync adds `note: the change to <keys> in <file>
+would have been restored` (or `adopted`), only the other edits in that file need porting; the model
+keys follow the setting once they are ported. A `WARNING: cannot adopt <key> from <file>: <reason>`,
+or a `check` note that the next sync cannot adopt one, needs what the reason names: declare the
+settings fragment, keep the key in one fragment, or port the value by hand when it lives in another
+source or looks like a secret. When the source changed the key too since the last sync, ask the user
+which value to keep: edit the fragment to that value, or run `loadout sync --force` to keep the
+source's. To keep a session's model for good under `restore`, edit the
+fragment's value, or set `model_changes = "adopt"` when the user wants that every time.
+
+Every other setting harness commands save into files loadout writes is drift: the source owns
 those keys. Claude's and Droid's `settings.json`, OpenCode's `opencode.json`, Pi's `settings.json`
 and pi-permission-system's `config.json` are written whole, so any key the harness adds or
 changes there is `hand-edited`, set in the source or not. Codex's `config.toml` and Devin's
@@ -497,18 +516,14 @@ changes there is `hand-edited`, set in the source or not. Codex's `config.toml` 
 
 | harness | action | key | file |
 |---|---|---|---|
-| Claude | `/model`; a model name retired by an upgrade | `model` | `~/.claude/settings.json` |
-| Claude | `/effort`, or the effort in `/model` | `modelSettings` | `~/.claude/settings.json` |
 | Claude | `/plugin` at user scope | `enabledPlugins`, `extraKnownMarketplaces` | `~/.claude/settings.json` |
 | Claude | `/theme`, `/config` | `theme` and other keys | `~/.claude/settings.json` |
 | Claude | making auto mode the default | `permissions.defaultMode` | `~/.claude/settings.json` |
-| Codex | `/model` | `model`, `model_reasoning_effort` | `~/.codex/config.toml` |
 | Codex | approving an MCP tool for good | `mcp_servers.<server>.tools.<tool>.approval_mode` | `~/.codex/config.toml` |
 | Codex | the plugin browser | `plugins."<name>@<marketplace>"` | `~/.codex/config.toml` |
-| Droid | `/model`, effort and autonomy pickers | `sessionDefaultSettings` | `~/.factory/settings.json` |
+| Droid | the autonomy picker (`/model` and effort are model changes) | `sessionDefaultSettings` | `~/.factory/settings.json` |
 | Droid | `/settings`; plugin and marketplace installs | `theme` and other keys; `enabledPlugins`, `extraKnownMarketplaces` | `~/.factory/settings.json` |
 | OpenCode | desktop app shell setting; `opencode plugin add`; `opencode mcp add --global` | `shell`, `plugins`, `mcp` | `~/.config/opencode/opencode.json` |
-| Pi | `/model` or `/thinking`, then Ctrl+S | `defaultProvider`, `defaultModel`, `defaultThinkingLevel` | `~/.pi/agent/settings.json` |
 | Pi | `/settings`, `/scoped-models`; `pi install`, `pi config` | `theme`, `modelThinkingLevels`, `enabledModels`; `packages` | `~/.pi/agent/settings.json` |
 | Pi | `/permission-system` | `yoloMode`, `debugLog`, `permissionReviewLog` | `~/.pi/agent/extensions/pi-permission-system/config.json` |
 | Pi | `/mcp`: enable, disable, exposure; "Disable in this project" | `enabled`, `exposure`, `toolExposure` in a server's entry; an override entry | `~/.pi/agent/mcp.json`, `.pi/mcp.json` |
@@ -516,7 +531,8 @@ changes there is `hand-edited`, set in the source or not. Codex's `config.toml` 
 Not drift: OpenCode's TUI model pick (`~/.local/state/opencode/model.json`) and TUI settings
 (`~/.config/opencode/cli.json`), which loadout does not write; Droid's `trustedFolders` and Pi's
 `lastChangelogVersion`, which the presets preserve; every key of Cursor's `cli-config.json`
-except `permissions`, which the CLI rewrites with its own defaults and loadout does not own; the keys
+except `permissions` and the keys a settings fragment sets, which the CLI rewrites with its own
+defaults and loadout does not own; the keys
 Devin writes into its `config.json` itself (`version`, `devin`, `shell`, `theme_mode`); Pi's `settings.json` when `[pi]` does not
 declare `plugins`; Codex keys the source does not set; Claude's project
 `.claude/settings.local.json`, which a project source does not write.
@@ -527,7 +543,7 @@ Ask the user which answer they want:
    `plugins` fragment, or `[mcp]` policy in `permissions.toml` for a Codex tool approval. Every
    machine gets it.
 2. Hand the key to the harness (not for a stealth source, which refuses `preserve`; see Stealth sources):
-   remove it from the fragment, if it is there, and add it to that harness block's `preserve`, such as `preserve = ["model", "modelSettings"]` under `[claude]`, then
+   remove it from the fragment, if it is there, and add it to that harness block's `preserve`, such as `preserve = ["theme"]` under `[claude]`, then
    sync. Sync copies a preserved key from the file on disk, so a fresh machine starts without it.
    `preserve` takes top-level keys only (preserving `modelSettings` hands over every model's entry)
    and refuses a key the source or a slice writes: `permissions`, Claude's `hooks` and

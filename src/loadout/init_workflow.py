@@ -22,7 +22,7 @@ from .discovery import discover, initialized_project_path
 from .emit import RenderContext, refuse_unregistered_global, render_all, render_project
 from .errors import Interrupted, LoadoutError, UsageError
 from .git_privacy import in_repository
-from .harnesses import KNOWN_HARNESSES
+from .harnesses import KNOWN_HARNESSES, MODEL_HARNESSES
 from .init_options import InitOptions
 from .machine import (
     is_registered,
@@ -32,7 +32,12 @@ from .machine import (
     registration,
     resolve_profile,
 )
-from .manifest import manifest_path
+from .manifest import (
+    DEFAULT_MODEL_CHANGE_POLICY,
+    MODEL_CHANGE_POLICIES,
+    ModelChangePolicy,
+    manifest_path,
+)
 from .migration import plan_migration
 from .migration_backup import Backup, create_backup, discard, interrupted_backup, restore
 from .migration_models import Issue, MigrationPlan, SourceWrite, secrets_document
@@ -73,7 +78,8 @@ def _plan(options: InitOptions) -> MigrationPlan:
             scope=options.scope,
             harnesses=options.harnesses,
             stealth_written=dict(options.stealth_written),
-        )
+        ),
+        options.model_change_policy or DEFAULT_MODEL_CHANGE_POLICY,
     )
 
 
@@ -102,7 +108,38 @@ def _resolve(options: InitOptions) -> tuple[InitOptions, MigrationPlan]:
             return options, plan
         options = replace(options, harnesses=tuple(a.strip() for a in answer.split(",")))
         plan = _plan(options)
+    if options.model_change_policy is None and _saves_its_model(plan):
+        options = replace(options, model_change_policy=_model_change_answer())
+        plan = _plan(options)
     return options, plan
+
+
+def _saves_its_model(plan: MigrationPlan) -> bool:
+    inventory = plan.inventory
+    return (
+        inventory.scope == "global"
+        and inventory.initialized is None
+        and not plan.issues
+        and any(harness in MODEL_HARNESSES for harness in inventory.harnesses)
+    )
+
+
+_MODEL_CHANGE_EXPLANATION = (
+    "When a harness saves a model or effort you picked in a session, `restore` puts the "
+    "source's value back, `adopt` takes the harness's into the source, and `refuse` stops "
+    "sync as it does for any edit."
+)
+
+
+def _model_change_answer() -> ModelChangePolicy:
+    print(_MODEL_CHANGE_EXPLANATION)
+    choices = ", ".join(MODEL_CHANGE_POLICIES[:-1]) + f" or {MODEL_CHANGE_POLICIES[-1]}"
+    prompt = f"What should sync do: {choices}? [{DEFAULT_MODEL_CHANGE_POLICY}] "
+    while True:
+        answer = _answer(prompt).lower() or DEFAULT_MODEL_CHANGE_POLICY
+        if answer in MODEL_CHANGE_POLICIES:
+            return answer
+        print(f"Answer {choices}.")
 
 
 def _updated_registration(path: Path, text: str, agents: tuple[str, ...]) -> SourceWrite | None:
