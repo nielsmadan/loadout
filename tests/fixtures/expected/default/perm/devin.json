@@ -7,19 +7,22 @@
       "ExecExact(mu status)",
       "mcp__svc__*",
       "mcp__web.two__read",
+      "Fetch(domain:docs.example.com)",
       "Exec(*)"
     ],
     "ask": [
       "Exec(theta check)",
       "Exec(kappa run)",
-      "mcp__svc__write"
+      "mcp__svc__write",
+      "Write(/etc/**)"
     ],
     "deny": [
       "Exec(zeta)",
       "Exec(iota push)",
       "ExecExact(nu wipe)",
       "mcp__blocked__*",
-      "mcp__svc__purge"
+      "mcp__svc__purge",
+      "Read(~/.ssh/**)"
     ]
   }
 }
