@@ -146,10 +146,12 @@ def test_extraction_reads_exec_star_and_a_bare_exec_as_the_catch_all() -> None:
     assert extract("devin", document).rules == Rules(allow=("ls",), deny=("rm",), default="ask")
 
 
-def test_extraction_refuses_to_drop_a_deny_it_cannot_carry() -> None:
+def test_extraction_keeps_a_rule_with_no_portable_form_in_devin_extra() -> None:
     document = {"permissions": {"deny": ["Read(secret.txt)"], "allow": ["Fetch(domain:x.io)"]}}
-    kinds = sorted(note.kind for note in extract("devin", document).notes)
-    assert kinds == ["cannot", "lost"]
+    extraction = extract("devin", document)
+    assert extraction.rules.devin_extra_deny == ("Read(secret.txt)",)
+    assert extraction.rules.devin_extra_allow == ("Fetch(domain:x.io)",)
+    assert extraction.notes == ()
 
 
 # --- the user-level allows that override a project rule ----------------------

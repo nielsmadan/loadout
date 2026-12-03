@@ -195,6 +195,9 @@ def _rules_source(rules: Rules) -> bytes:
                     "deny": list(rules.claude_extra_deny),
                 }
             },
+            "devin": {
+                "extra": {key: list(rules.devin_extra(key)) for key in ("allow", "ask", "deny")}
+            },
             "opencode": {"extra": dict(rules.opencode_extra)},
         }
     ).encode()

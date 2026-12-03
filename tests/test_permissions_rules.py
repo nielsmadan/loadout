@@ -215,7 +215,7 @@ def test_parse_rules_refuses_an_unknown_table_naming_the_allowed_ones(
 
     assert str(raised.value) == (
         f"{path}: unknown key(s) or table(s) {stray} "
-        "(allowed: [shell], [mcp], [claude.extra] and [opencode.extra])"
+        "(allowed: [shell], [mcp], [claude.extra], [devin.extra] and [opencode.extra])"
     )
 
 
@@ -251,7 +251,7 @@ def test_parse_rules_refuses_a_section_that_is_not_a_table(tmp_path: Path) -> No
         parse_rules(path)
 
     assert str(raised.value) == (
-        f"{path}: shell must be a table ([shell], [mcp], [claude.extra] and [opencode.extra] are "
+        f"{path}: shell must be a table ([shell], [mcp], [claude.extra], [devin.extra] and [opencode.extra] are "
         "the tables it may hold)"
     )
 

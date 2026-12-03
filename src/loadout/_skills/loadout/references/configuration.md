@@ -161,11 +161,13 @@ as plain JSON, so a comment in it makes sync refuse.
 
 ## Source rules
 
-Permissions are TOML rules in four tables, and no others:
+Permissions are TOML rules in five tables, and no others:
 
 - `[shell]`: shell command rules for every harness;
 - `[mcp]`: MCP tool rules, which supply the `mcp-permissions` artifact;
-- `[claude.extra]`: Claude-only permission strings;
+- `[claude.extra]`: Claude-only permission strings, `allow` and `deny`;
+- `[devin.extra]`: Devin-only rule strings, `allow`, `ask` and `deny`, such as
+  `Fetch(domain:example.com)`, `Read(…)` or `Write(…)`, which have no portable form;
 - `[opencode.extra]`: OpenCode-only permission keys.
 
 Any other table or key is refused by name; fix the name it reports rather than moving the rules.
@@ -384,7 +386,7 @@ message (or says `overlays.toml` cannot be read). Then use `loadout stealth`, `-
      `[servers.<x>] name = "<new>"` to the stealth manifest, or name a skill's folder `<x>.local` to
      replace the team's. An alias matches `[A-Za-z0-9][A-Za-z0-9_.-]*` and does not end in `.local`.
      A renamed server's rules from the same kit or source follow it; rules in the manifest's own
-     folder and native `[claude.extra]` / `[opencode.extra]` entries do not, so write those with the
+     folder and native `[claude.extra]` / `[devin.extra]` / `[opencode.extra]` entries do not, so write those with the
      new name.
    - Several stealth sources compose in alphabetical order of their names; the first wins a name.
    - A source that cannot be read (a broken manifest, an unresolved kit) is held with a `refused:`
@@ -472,7 +474,9 @@ flags these changes; it does not merge them.
      profile;
    - a structured entry (a permission, an MCP server, a hook, a setting) is written in its slice
      source's own form, not the harness's spelling: a Codex `prefix_rule` approval becomes a
-     `[shell]` entry in `permissions.toml`;
+     `[shell]` entry in `permissions.toml`. A Devin rule with no portable form, such as the
+     `Fetch(domain:*)` a web-fetch approval saves into `config.json`, goes to `[devin.extra]` in
+     the same list, as written;
    - for prose (instructions, a skill), decide whether the change applies to every harness or only
      to the one it was made in, and keep a harness-only change in a `::: <harness>` section.
 4. Tell the user which harnesses the ported change now reaches. An approval clicked in one harness

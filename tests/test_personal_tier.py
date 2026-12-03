@@ -1156,3 +1156,31 @@ def test_the_personal_fixture_denies_what_the_project_fixture_allows_through_the
     assert "kappa only-here" not in team
     assert merged["zeta"] == "deny"
     assert merged["kappa only-here"] == "allow"
+
+
+def test_a_personal_devin_extra_deny_beats_the_teams_allow_of_the_same_rule(
+    fake_home: Path,
+) -> None:
+    root = _project(
+        fake_home / "work/app",
+        '"devin"',
+        {
+            "permissions.toml": (
+                '[devin.extra]\nallow = ["Fetch(domain:*)", "Fetch(domain:a.example)"]\n'
+            )
+        },
+    )
+    folder = _stealth(
+        fake_home,
+        "mine",
+        root,
+        "[devin]\n",
+        {"permissions.toml": '[devin.extra]\ndeny = ["Fetch(domain:*)"]\n'},
+    )
+    _register(RegisteredStealth("mine", folder))
+
+    outputs = render_project(root, _personal(root))
+
+    permissions = _json(outputs, root / ".devin/config.json")["permissions"]
+    assert permissions["allow"] == ["Fetch(domain:a.example)"]
+    assert permissions["deny"] == ["Fetch(domain:*)"]

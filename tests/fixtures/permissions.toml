@@ -57,6 +57,12 @@ deny = [
 allow = ["Read(//tmp/**)"]
 deny = ["Write(//etc/**)"]
 
+[devin.extra]
+
+allow = ["Fetch(domain:docs.example.com)"]
+ask = ["Write(/etc/**)"]
+deny = ["Read(~/.ssh/**)"]
+
 [opencode.extra]
 
 webfetch = "allow"

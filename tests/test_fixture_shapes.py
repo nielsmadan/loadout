@@ -113,9 +113,12 @@ def test_an_mcp_server_name_needs_toml_quoting() -> None:
     assert [name for name in servers if not name.replace("-", "").replace("_", "").isalnum()]
 
 
-def test_both_extras_channels_are_populated() -> None:
+def test_every_extras_channel_is_populated() -> None:
     assert RULES.claude_extra_allow
     assert RULES.claude_extra_deny
+    assert RULES.devin_extra_allow
+    assert RULES.devin_extra_ask
+    assert RULES.devin_extra_deny
     assert RULES.opencode_extra
 
 

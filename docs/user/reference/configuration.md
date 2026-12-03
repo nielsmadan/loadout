@@ -527,8 +527,8 @@ it applies in every repository the source targets.
 A permission rule that names a renamed server follows it (`figma/*` becomes `figma-work/*`) when the
 rule comes from the same kit or source that defines the server. A rule in the declaring scope's own
 permissions, meaning the `[[source]]` whose path is the manifest's own folder in a global or stealth
-manifest, is not rewritten: write it with the new name. Native `[claude.extra]` and `[opencode.extra]`
-entries do not follow a rename either, because loadout passes them through without parsing them; edit
+manifest, is not rewritten: write it with the new name. Native `[claude.extra]`, `[devin.extra]` and
+`[opencode.extra]` entries do not follow a rename either, because loadout passes them through without parsing them; edit
 those by hand. For the same reason, neither a native extra nor an own rule left under a server's old
 name is withheld by that server's [harness limit](#harness-limits).
 
@@ -1249,9 +1249,22 @@ Native additions can be carried alongside portable rules:
 [claude.extra]
 allow = ["Read(//tmp/**)"]
 
+[devin.extra]
+allow = ["Fetch(domain:docs.example.com)"]
+ask = ["Write(/etc/**)"]
+deny = ["Read(~/.ssh/**)"]
+
 [opencode.extra]
 webfetch = "allow"
 ```
+
+`[claude.extra]` takes `allow` and `deny`, and `[devin.extra]` takes `allow`, `ask` and `deny`:
+lists of rule strings in that harness's own syntax, written after the portable rules in the same
+list. They are passed through as written, so loadout checks only that each is a string, and for
+Devin a non-empty one, which makes them the home for a rule the portable tables cannot say, such as Devin's
+`Fetch(domain:*)` or `Read(…)`. Across tiers they combine like the portable rules: every tier's
+entries are kept, and where one string is in two of Devin's lists the strictest wins, deny over ask
+over allow. Init adopts any Devin rule with no portable form into `[devin.extra]`.
 
 These entries are specific to their harness. Keep portable rules in the shared shell/MCP
 sections whenever those sections express the behavior you need.

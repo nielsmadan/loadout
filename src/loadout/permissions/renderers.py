@@ -907,7 +907,7 @@ def devin_permissions(rules: Rules) -> dict[str, list[str]]:
         ]
         excluded = mcp_dropped if category == "allow" else ()
         mcp = [mcp_native(entry) for entry in rules.mcp(category) if entry not in excluded]
-        lists[category] = dedupe(shell + mcp)
+        lists[category] = dedupe(shell + mcp + list(rules.devin_extra(category)))
     if rules.default is not None:
         # Devin has no verdict for "every command no rule names" but ask and allow, and
         # a deny of everything would also block what the source allows; ask is the

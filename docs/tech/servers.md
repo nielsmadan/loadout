@@ -187,7 +187,7 @@ motivating one.
 `[servers.<name>] name = "<new>"` renames a definition before any renderer sees it, so each harness
 gets the new key and the rules for it are rewritten once, on the neutral side
 (`server_policy.py`; the rules are the `[mcp]` entries of a `permissions.toml` that comes from the
-same kit or source as the server). Native `[claude.extra]` and `[opencode.extra]` entries are not
+same kit or source as the server). Native `[claude.extra]`, `[devin.extra]` and `[opencode.extra]` entries are not
 rewritten: they are strings in each harness's own syntax. See [kits](kits.md#aliases-renaming-what-a-kit-supplies).
 
 ### A limited server takes its allow rules with it

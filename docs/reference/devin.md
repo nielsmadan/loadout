@@ -365,7 +365,9 @@ glob, so an allow glob is dropped and a glob in ask or deny is widened to the wo
 each with a notice; one with its `*` inside the first word is refused in ask and deny. Because an
 allow at least as specific as an ask overrides it in Devin, an allow inside an ask's range is
 dropped, with a notice, and the commands it covered keep prompting. MCP rules are
-`mcp__server__tool`.
+`mcp__server__tool`. `[devin.extra]` `allow`, `ask` and `deny` strings are appended as written after
+the shell and MCP rules, before `Exec(*)`, and are how a source says a rule with no portable form,
+such as `Fetch(domain:*)`, `Read(…)` or `Write(…)`. Init adopts any such rule there.
 
 **Project rules a user allow overrides.** Project sync reads the user's live `config.json`, for a
 notice only, and reports each project deny or ask that one of its allows reaches, or every one of

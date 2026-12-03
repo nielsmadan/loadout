@@ -20,7 +20,12 @@ CONFIG = {
     "permission_mode": "accept-edits",
     "agent": {"model": "swe"},
     "permissions": {
-        "allow": ["Exec(git status)", "ExecExact(npm test)", "mcp__docs__*"],
+        "allow": [
+            "Exec(git status)",
+            "ExecExact(npm test)",
+            "mcp__docs__*",
+            "Fetch(domain:example.com)",
+        ],
         "ask": ["Exec(git push)"],
         "deny": ["Exec(rm)"],
     },
@@ -66,6 +71,11 @@ def test_config_json_splits_into_its_slices_and_the_clis_keys_stay_behind(
         "deny": ["rm"],
     }
     assert permissions["mcp"] == {"allow": ["docs/*"], "ask": [], "deny": []}
+    assert permissions["devin"]["extra"] == {
+        "allow": ["Fetch(domain:example.com)"],
+        "ask": [],
+        "deny": [],
+    }
 
 
 def test_a_sync_after_adoption_leaves_every_devin_file_as_it_was(

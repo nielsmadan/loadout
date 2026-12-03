@@ -103,6 +103,9 @@ MCP_POOL = ("svc/*", "svc/read", "web.two/write", "other/*")
 CLAUDE_EXTRA_ALLOW = ("Read(//tmp/**)",)
 CLAUDE_EXTRA_DENY = ("Write(//etc/**)",)
 OPENCODE_EXTRA = {"webfetch": "allow"}
+DEVIN_EXTRA_ALLOW = ("Fetch(domain:*)",)
+DEVIN_EXTRA_ASK = ("Exec(git *)",)
+DEVIN_EXTRA_DENY = ("Read(~/.ssh/**)",)
 
 
 def _bucket(pool: tuple[str, ...], assignment: tuple[str, ...]) -> dict[str, tuple[str, ...]]:
@@ -142,6 +145,9 @@ def _clean_space() -> list[Rules]:
         Rules(
             claude_extra_allow=CLAUDE_EXTRA_ALLOW,
             claude_extra_deny=CLAUDE_EXTRA_DENY,
+            devin_extra_allow=DEVIN_EXTRA_ALLOW,
+            devin_extra_ask=DEVIN_EXTRA_ASK,
+            devin_extra_deny=DEVIN_EXTRA_DENY,
             opencode_extra=dict(OPENCODE_EXTRA),
         ),
         Rules(
@@ -149,6 +155,9 @@ def _clean_space() -> list[Rules]:
             mcp_allow=MCP_POOL,
             claude_extra_allow=CLAUDE_EXTRA_ALLOW,
             claude_extra_deny=CLAUDE_EXTRA_DENY,
+            devin_extra_allow=DEVIN_EXTRA_ALLOW,
+            devin_extra_ask=DEVIN_EXTRA_ASK,
+            devin_extra_deny=DEVIN_EXTRA_DENY,
             opencode_extra=dict(OPENCODE_EXTRA),
         ),
         # Reversed, so a projection that happens to sort is not mistaken for one
@@ -490,6 +499,9 @@ def _devin_carried(rules: Rules) -> Rules:
         ),
         mcp_ask=rules.mcp_ask,
         mcp_deny=rules.mcp_deny,
+        devin_extra_allow=rules.devin_extra_allow,
+        devin_extra_ask=rules.devin_extra_ask,
+        devin_extra_deny=rules.devin_extra_deny,
         default="ask" if rules.default == "deny" else rules.default,
     )
 

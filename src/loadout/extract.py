@@ -1921,7 +1921,8 @@ def extract_cursor_hooks(document: Any) -> ValueExtraction:
 # --------------------------------------------------------------------------
 # devin — the five renderers run backwards. A permission list holds typed rules, of
 # which `Exec`, `ExecExact` and `mcp__server__tool` are the source's and `Exec(*)` is
-# the catch-all; a dropped deny is lost, since Devin would then allow what it blocked.
+# the catch-all; any other rule is `[devin.extra]`'s, verbatim. A dropped deny is lost,
+# since Devin would then allow what it blocked.
 # --------------------------------------------------------------------------
 
 DEVIN_TOKEN = re.compile(r"^(?P<kind>Exec|ExecExact)\((?P<inner>[^()]*)\)$")
@@ -1929,7 +1930,8 @@ DEVIN_MCP = re.compile(r"^mcp__(?P<server>.+?)__(?P<tool>.+)$")
 
 
 def _devin_token(token: Any, category: str) -> tuple[str, str] | Note:
-    """One rule as ("shell" | "mcp" | "default", entry), or what it costs to leave it out."""
+    """One rule as ("shell" | "mcp" | "extra" | "default", entry), or what it costs to leave
+    it out."""
     if token == DEVIN_CATCH_ALL or (token == "exec" and category != "deny"):
         return "default", category
     match = DEVIN_TOKEN.match(token) if isinstance(token, str) else None
@@ -1939,6 +1941,8 @@ def _devin_token(token: Any, category: str) -> tuple[str, str] | Note:
     server = DEVIN_MCP.match(token) if isinstance(token, str) else None
     if server is not None and "/" not in server["server"]:
         return "mcp", f"{server['server']}/{server['tool']}"
+    if isinstance(token, str) and token:
+        return "extra", token
     if category == "deny":
         return Note("lost", f"devin: deny {token!r}", "Devin would allow what it blocks")
     return Note("cannot", f"devin: {category} {token!r} has no source form, so it is not adopted")
@@ -1950,7 +1954,7 @@ def _devin_rules(document: Any, label: str) -> tuple[Rules, tuple[Note, ...]]:
     permissions = document.get("permissions", {})
     if not isinstance(permissions, Mapping):
         return Rules(), (Note("unrecognised", f"{label}: permissions is not a map"),)
-    found: dict[str, dict[str, list[str]]] = {"shell": {}, "mcp": {}}
+    found: dict[str, dict[str, list[str]]] = {"shell": {}, "mcp": {}, "extra": {}}
     defaults: list[Decision] = []
     notes: list[Note] = []
     for category in DECISIONS:
@@ -1971,7 +1975,7 @@ def _devin_rules(document: Any, label: str) -> tuple[Rules, tuple[Note, ...]]:
         notes.append(Note("unrecognised", f"{label}: permissions holds {', '.join(stray)}"))
     if len(defaults) > 1:
         notes.append(Note("unrecognised", f"{label}: {DEVIN_CATCH_ALL} is in more than one list"))
-    shell, mcp = found["shell"], found["mcp"]
+    shell, mcp, extra = found["shell"], found["mcp"], found["extra"]
     return Rules(
         allow=tuple(shell.get("allow", ())),
         ask=tuple(shell.get("ask", ())),
@@ -1979,6 +1983,9 @@ def _devin_rules(document: Any, label: str) -> tuple[Rules, tuple[Note, ...]]:
         mcp_allow=tuple(mcp.get("allow", ())),
         mcp_ask=tuple(mcp.get("ask", ())),
         mcp_deny=tuple(mcp.get("deny", ())),
+        devin_extra_allow=tuple(extra.get("allow", ())),
+        devin_extra_ask=tuple(extra.get("ask", ())),
+        devin_extra_deny=tuple(extra.get("deny", ())),
         default=strictest(defaults) if defaults else None,
     ), tuple(notes)
 

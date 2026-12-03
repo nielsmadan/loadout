@@ -47,7 +47,8 @@ def merge_rules(*tiers: Rules) -> Rules:
             "ask": tuple(asked),
         }
 
-    s, m = resolve(shell), resolve(mcp)
+    devin = {c: _union(tiers, f"devin_extra_{c}") for c in ("allow", "deny", "ask")}
+    s, m, d = resolve(shell), resolve(mcp), resolve(devin)
 
     # Later tiers win a clashing key, so the merge is built in tier order.
     opencode_extra = {key: value for tier in tiers for key, value in tier.opencode_extra.items()}
@@ -61,6 +62,9 @@ def merge_rules(*tiers: Rules) -> Rules:
         mcp_ask=m["ask"],
         claude_extra_allow=tuple(_union(tiers, "claude_extra_allow")),
         claude_extra_deny=tuple(_union(tiers, "claude_extra_deny")),
+        devin_extra_allow=d["allow"],
+        devin_extra_ask=d["ask"],
+        devin_extra_deny=d["deny"],
         opencode_extra=opencode_extra,
         default=_merge_default(tiers),
     )

@@ -528,5 +528,5 @@ def test_a_typo_in_the_permissions_table_stops_check_after_init(
 
     assert (
         f"{folder.resolve()}/permissions.toml: unknown key(s) or table(s) shel (allowed: [shell], "
-        "[mcp], [claude.extra] and [opencode.extra])"
+        "[mcp], [claude.extra], [devin.extra] and [opencode.extra])"
     ) in capsys.readouterr().err

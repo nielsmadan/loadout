@@ -267,7 +267,7 @@ rename together, so the rule still applies to the server it was written for.
   rewritten, since that is where the user writes by hand and already uses the new name: in a global
   or stealth manifest that is the `[[source]]` whose path is the manifest's own folder, and in a
   project it is `loadout/permissions.toml`.
-- **Native extras do not follow.** `[claude.extra]` and `[opencode.extra]` entries that name the old
+- **Native extras do not follow.** `[claude.extra]`, `[devin.extra]` and `[opencode.extra]` entries that name the old
   server keep their text, because loadout passes harness-native strings through without parsing
   them. A kit that uses native extras for a server you rename needs those entries rewritten by hand.
 - **The grammar.** A name matches `[A-Za-z0-9][A-Za-z0-9_.-]*` and may not end in `.local`, which

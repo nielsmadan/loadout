@@ -83,6 +83,9 @@ class Rules:
     mcp_ask: tuple[str, ...] = ()
     claude_extra_allow: tuple[str, ...] = ()
     claude_extra_deny: tuple[str, ...] = ()
+    devin_extra_allow: tuple[str, ...] = ()
+    devin_extra_ask: tuple[str, ...] = ()
+    devin_extra_deny: tuple[str, ...] = ()
     opencode_extra: Mapping[str, str] = field(default_factory=dict)
     # The verdict for everything no rule matches. None means unstated, which is
     # not the same as "ask"; not every renderer can carry one — see
@@ -97,6 +100,13 @@ class Rules:
 
     def shell(self, category: str) -> tuple[str, ...]:
         return {"allow": self.allow, "deny": self.deny, "ask": self.ask}[category]
+
+    def devin_extra(self, category: str) -> tuple[str, ...]:
+        return {
+            "allow": self.devin_extra_allow,
+            "deny": self.devin_extra_deny,
+            "ask": self.devin_extra_ask,
+        }[category]
 
     def mcp(self, category: str) -> tuple[str, ...]:
         return {
@@ -113,6 +123,13 @@ def _entries(block: Mapping[str, Any], key: str) -> tuple[str, ...]:
     value = block.get(key, [])
     if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
         raise LoadoutError(f"permissions: {key} must be a list of strings")
+    return tuple(dedupe(value))
+
+
+def _native_entries(block: Mapping[str, Any], key: str, path: Path) -> tuple[str, ...]:
+    value = block.get(key, [])
+    if not isinstance(value, list) or not all(isinstance(v, str) and v for v in value):
+        raise LoadoutError(f"{path}: [devin.extra] {key} must be a list of non-empty strings")
     return tuple(dedupe(value))
 
 
@@ -162,10 +179,12 @@ _SECTIONS: dict[str, tuple[str, ...]] = {
     "mcp": ("allow", "ask", "deny"),
     "claude": ("extra",),
     "claude.extra": ("allow", "deny"),
+    "devin": ("extra",),
+    "devin.extra": ("allow", "ask", "deny"),
     "opencode": ("extra",),
 }
 
-_TABLES = "[shell], [mcp], [claude.extra] and [opencode.extra]"
+_TABLES = "[shell], [mcp], [claude.extra], [devin.extra] and [opencode.extra]"
 
 
 def _section(data: Mapping[str, Any], name: str, path: Path) -> Mapping[str, Any]:
@@ -206,6 +225,7 @@ def parse_rules(path: Path) -> Rules:
     shell = data.get("shell", {})
     mcp = data.get("mcp", {})
     claude_extra = data.get("claude", {}).get("extra", {})
+    devin_extra = data.get("devin", {}).get("extra", {})
     opencode_extra = data.get("opencode", {}).get("extra", {})
     if not isinstance(opencode_extra, dict) or not all(
         isinstance(v, str) for v in opencode_extra.values()
@@ -224,6 +244,9 @@ def parse_rules(path: Path) -> Rules:
         mcp_ask=_mcp_entries(mcp, "ask", path),
         claude_extra_allow=_entries(claude_extra, "allow"),
         claude_extra_deny=_entries(claude_extra, "deny"),
+        devin_extra_allow=_native_entries(devin_extra, "allow", path),
+        devin_extra_ask=_native_entries(devin_extra, "ask", path),
+        devin_extra_deny=_native_entries(devin_extra, "deny", path),
         opencode_extra=dict(opencode_extra),
         default=_parse_default(shell, path),
     )

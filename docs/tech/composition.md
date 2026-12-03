@@ -9,7 +9,7 @@ rules describe different operations.
 | profile `extends`, harness fields, legacy targets and `[all]` defaults | inherit | replace the complete field; `[]` is empty | profile `remove` deletes inherited TOML key paths before child fields apply |
 | instruction fragment order | select no unnamed content | concatenate selected prose in order | `substitute` replaces a fragment by name |
 | settings/hooks/plugins/defaults fragments | keep previous value | maps merge recursively; arrays append, including duplicates | JSON `null` deletes; later scalar/type wins |
-| portable permission sources | no vote | union in tier order | identical rules use deny > ask > allow; catch-all uses strictest stated value |
+| portable permission sources | no vote | union in tier order | identical rules use deny > ask > allow, and so do identical `[devin.extra]` strings; catch-all uses strictest stated value |
 | global named fragments | search participating sources | source qualification selects exactly one item | duplicate unqualified names fail |
 | global skills/module files | collect offered items | whole item replacement through `source.overrides` | undeclared duplicate names/paths fail |
 | skill catalog variants | public skill targets configured consumers | `<name>.local/` replaces the whole skill (global and stealth catalogs; a project refuses it); `agents` narrows consumers | a loose file in `skills/` is not a skill and is reported |
@@ -17,8 +17,9 @@ rules describe different operations.
 | MCP server definitions | keep other servers | later source replaces the whole same-named server | source order determines the winner |
 | project kit skills/MCP | keep other entries | later kit, then project, replaces the whole named entry | project declarations supply the highest tier |
 
-Permission strictness applies to identical portable rule entries. Pattern overlap still follows
-the harness matcher, and `opencode.extra` keeps last-tier precedence. Instruction ordering arranges
+Permission strictness applies to identical portable rule entries and identical `[devin.extra]`
+strings. Pattern overlap still follows the harness matcher, `claude.extra` is a plain union, which
+Claude resolves itself, and `opencode.extra` keeps last-tier precedence. Instruction ordering arranges
 prose; loadout does not interpret contradictory sentences.
 
 ## Inheritance boundaries
