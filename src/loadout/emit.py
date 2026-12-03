@@ -929,6 +929,21 @@ def model_policy(root: Path, profile: str, context: RenderContext) -> ModelChang
     return ModelChangeScope(manifest.model_change_policy, found, home)
 
 
+def preserved_keys(root: Path, profile: str, context: RenderContext) -> dict[Path, tuple[str, ...]]:
+    """Each file's `preserve` keys, preset and user alike: the keys its harness keeps for
+    itself, which the render copies from disk and the guard sets aside against the record."""
+    if not manifest_path(root).is_file():
+        return {}
+    manifest = load_profile(root, profile, sources=context.sources)
+    found: dict[Path, tuple[str, ...]] = {}
+    for target in manifest.permissions:
+        if not target.preserve or not selected_target(target, profile):
+            continue
+        for path in _target_paths(target, root, context):
+            found[path] = tuple(dict.fromkeys((*found.get(path, ()), *target.preserve)))
+    return found
+
+
 def _model_fragments(
     target: PermissionTarget, manifest: Manifest, root: Path
 ) -> tuple[tuple[Path, str | None], ...]:

@@ -203,6 +203,8 @@ class PersonalRun:
     common: Path | None
     # The model keys to record per home harness file (ADR 0060).
     model_keys: Mapping[Path, tuple[str, ...]] = field(default_factory=dict)
+    # The keys each file's record hash leaves out, which its harness keeps for itself.
+    preserved: Mapping[Path, tuple[str, ...]] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -294,7 +296,13 @@ def write_outputs(
     managed = newly_managed(state, view.outputs)
     rest = {path: output for path, output in view.outputs.items() if path not in documents}
     written, ignored = deploy(
-        state, rest, sources, read, ignored=view.team, model_keys=run.model_keys
+        state,
+        rest,
+        sources,
+        read,
+        ignored=view.team,
+        model_keys=run.model_keys,
+        preserved=run.preserved,
     )
     wrote = write_documents(root, documents, as_read)
     if documents:

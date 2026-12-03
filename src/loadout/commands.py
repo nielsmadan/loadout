@@ -19,6 +19,7 @@ from .emit import (
     RenderContext,
     kit_skills,
     model_policy,
+    preserved_keys,
     refuse_unregistered_global,
     render_all_detailed,
 )
@@ -294,6 +295,7 @@ def _sync_locked(  # noqa: PLR0913
 ) -> tuple[int, int]:
     context = RenderContext(registration=registered, personal=sync_tier(root, removal.retiring))
     models = model_policy(root, profile, context)
+    preserved = preserved_keys(root, profile, context)
     prune_vanished()
     read = pi_settings_as_read()
     # Rendered once and reused for the guard, the write and the record, so what is
@@ -315,7 +317,7 @@ def _sync_locked(  # noqa: PLR0913
     sources = digests()
     guarded = _Guarded(view)
     if not force:
-        found = _guard(_GuardRun(state, view, record, sources, context, models), removal)
+        found = _guard(_GuardRun(state, view, record, sources, context, models, preserved), removal)
         if found is None:
             return 1, 0
         guarded = found
@@ -337,6 +339,7 @@ def _sync_locked(  # noqa: PLR0913
         record,
         common,
         models.record_keys,
+        preserved,
     )
     deployed = write_outputs(
         run,
@@ -382,6 +385,7 @@ class _GuardRun:
     sources: Callable[[Path], str]
     context: RenderContext
     models: ModelChangeScope
+    preserved: Mapping[Path, tuple[str, ...]]
 
 
 @dataclass(frozen=True)
@@ -395,7 +399,14 @@ class _Guarded:
 def _guard(run: _GuardRun, removal: Removal) -> _Guarded | None:
     root, view, models = run.state.root, run.view, run.models
     refuse_unparsable(view.outputs)
-    judged = judged_outputs(run.state, view.outputs, run.sources, run.context, models.judged)
+    judged = judged_outputs(
+        run.state,
+        view.outputs,
+        run.sources,
+        run.context,
+        model_files=models.judged,
+        preserved=run.preserved,
+    )
     modified = judged.unaccepted
     edits = removal_edits(run.record, modified, removal)
     blocking = [item for item in modified if item.path not in {*edits.released, *edits.left}]
@@ -714,7 +725,9 @@ def _check_findings(root: Path, profile: str) -> _CheckFindings:
     """What `check` reports, text and JSON alike; a change adopt would refuse is drift."""
     context = RenderContext(registration=fixed(registration()), personal=sync_tier(root))
     models = model_policy(root, profile, context)
-    found = classified_drift(root, profile, context, models.judged)
+    found = classified_drift(
+        root, profile, context, models.judged, preserved_keys(root, profile, context)
+    )
     adopting = models.policy == "adopt"
     refusals: list[Refusal] = []
     if adopting and found.model_changes:

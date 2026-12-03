@@ -26,8 +26,9 @@ import json
 import os
 import re
 import tomllib
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass, replace
+from itertools import chain, combinations
 from pathlib import Path
 from typing import Any, Literal
 
@@ -104,6 +105,10 @@ class WrittenEntry:
     # A whole JSON file's model keys, one hash each, so a model the harness saved can be
     # told from one the source changed since (ADR 0060).
     model_sha256: tuple[tuple[str, str], ...] = ()
+    # A whole JSON file's hash with its `preserve` keys set aside, which its harness keeps
+    # for itself and loadout copies from disk: what the live guard compares. `norm_sha256`
+    # still hashes them, so retiring the file refuses a change to one.
+    unpreserved_sha256: str | None = None
 
     @property
     def guarded(self) -> frozenset[str]:
@@ -160,7 +165,7 @@ def _entry(raw: object) -> WrittenEntry | None:
     accepts, so dropping an entry is the safe reading."""
     if not isinstance(raw, dict) or raw.get("kind") not in ENTRY_KINDS:
         return None
-    hashes = (raw.get("sha256"), raw.get("norm_sha256"))
+    hashes = (raw.get("sha256"), raw.get("norm_sha256"), raw.get("unpreserved_sha256"))
     owned = raw.get("owned", [])
     if not all(value is None or isinstance(value, str) for value in hashes) or not (
         isinstance(owned, list) and all(isinstance(key, str) for key in owned)
@@ -176,6 +181,7 @@ def _entry(raw: object) -> WrittenEntry | None:
         owned=tuple(key for key in owned if key != "mcp_servers" or key not in hashed),
         owned_sha256=owned_hashes,
         model_sha256=_pairs(raw.get("model_sha256")),
+        unpreserved_sha256=hashes[2],
     )
 
 
@@ -331,6 +337,7 @@ def record_written(  # noqa: PLR0913
                     "owned": list(entry.owned) or None,
                     "owned_sha256": dict(entry.owned_sha256) or None,
                     "model_sha256": dict(entry.model_sha256) or None,
+                    "unpreserved_sha256": entry.unpreserved_sha256,
                 }.items()
                 if v is not None
             }
@@ -436,7 +443,63 @@ def _write_record(path: Path, document: Mapping[str, Any]) -> None:
 
 
 def accepts_text(entry: WrittenEntry | None, path: Path, actual: str) -> bool:
+    """Whether this file is exactly what sync recorded writing, preserved keys and all."""
     return entry is not None and entry.norm_sha256 == sha256(normalise(path, actual).encode())
+
+
+def accepts_output(
+    entry: WrittenEntry | None, path: Path, actual: str, preserved: Iterable[str] = ()
+) -> bool:
+    """Whether the record says sync wrote this file, setting aside `preserved`, the keys
+    its harness keeps for itself."""
+    document = _json_object(path, actual)
+    if document is None:
+        return accepts_text(entry, path, actual)
+    return accepts_document(entry, document, preserved)
+
+
+def accepts_document(
+    entry: WrittenEntry | None, document: Mapping[str, Any], preserved: Iterable[str] = ()
+) -> bool:
+    """`norm_sha256` hashes whatever preserved keys the file held when written, and a record
+    from 0.13.0 or earlier has no other hash, so each set of them is tried: none to all."""
+    if entry is None:
+        return False
+    recorded = {entry.norm_sha256, entry.unpreserved_sha256} - {None}
+    present = sorted(set(preserved) & document.keys())
+    return any(
+        _document_hash(_without(document, chosen)) in recorded for chosen in _set_aside(present)
+    )
+
+
+# The sets double with each key, so past this many only none and all of them are tried.
+_SUBSET_LIMIT = 8
+
+
+def _set_aside(present: list[str]) -> Iterator[tuple[str, ...]]:
+    if len(present) > _SUBSET_LIMIT:
+        return iter(((*present,), ()))
+    sizes = range(len(present), -1, -1)
+    return chain.from_iterable(combinations(present, size) for size in sizes)
+
+
+def _without(document: Mapping[str, Any], keys: Iterable[str]) -> dict[str, Any]:
+    dropped = frozenset(keys)
+    return {key: value for key, value in document.items() if key not in dropped}
+
+
+def _document_hash(document: Mapping[str, Any]) -> str:
+    return sha256(json.dumps(document, sort_keys=True).encode())
+
+
+def _json_object(path: Path, text: str) -> dict[str, Any] | None:
+    if path.suffix != ".json":
+        return None
+    try:
+        document = json.loads(text)
+    except json.JSONDecodeError:
+        return None
+    return document if isinstance(document, dict) else None
 
 
 def accepts_bytes(entry: WrittenEntry | None, actual: bytes) -> bool:
@@ -447,12 +510,19 @@ def accepts_digest(entry: WrittenEntry | None, digest: str) -> bool:
     return entry is not None and entry.sha256 == digest
 
 
-def text_entry(path: Path, content: str, model_keys: Iterable[str] = ()) -> WrittenEntry:
+def text_entry(
+    path: Path, content: str, model_keys: Iterable[str] = (), preserved: Iterable[str] = ()
+) -> WrittenEntry:
+    document = _json_object(path, content)
+    kept = set(preserved)
     return WrittenEntry(
         kind="text",
         sha256=sha256(content.encode()),
         norm_sha256=sha256(normalise(path, content).encode()),
         model_sha256=tuple(sorted(key_hashes(content, model_keys, "json").items())),
+        unpreserved_sha256=(
+            _document_hash(_without(document, kept)) if document is not None and kept else None
+        ),
     )
 
 

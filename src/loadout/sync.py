@@ -4,7 +4,6 @@ and retiring what is no longer rendered."""
 from __future__ import annotations
 
 import functools
-import json
 import tempfile
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, replace
@@ -70,6 +69,8 @@ from .written import (
     WrittenEntry,
     accepts_bytes,
     accepts_digest,
+    accepts_document,
+    accepts_output,
     accepts_text,
     brief,
     canonical,
@@ -163,8 +164,14 @@ class Unaccepted:
     model_keys: tuple[str, ...] = ()
 
 
-def _text_accepted(path: Path, actual: str, forms: set[str], entry: WrittenEntry | None) -> bool:
-    return normalise(path, actual) in forms or accepts_text(entry, path, actual)
+def _text_accepted(
+    path: Path,
+    actual: str,
+    forms: set[str],
+    entry: WrittenEntry | None,
+    preserved: tuple[str, ...] = (),
+) -> bool:
+    return normalise(path, actual) in forms or accepts_output(entry, path, actual, preserved)
 
 
 def _bytes_accepted(data: bytes, expected: bytes | None, entry: WrittenEntry | None) -> bool:
@@ -296,6 +303,7 @@ def _in_project(root: Path, paths: Iterable[Path]) -> list[Path]:
 
 NO_MODEL_FILES: Mapping[Path, ModelFile] = MappingProxyType({})
 NO_MODEL_KEYS: Mapping[Path, tuple[str, ...]] = MappingProxyType({})
+NO_PRESERVED: Mapping[Path, tuple[str, ...]] = MappingProxyType({})
 
 
 def unaccepted_outputs(
@@ -313,12 +321,14 @@ class Judged:
     model_changes: list[ModelChange]
 
 
-def judged_outputs(
+def judged_outputs(  # noqa: PLR0913
     state: SyncState,
     outputs: Mapping[Path, Output],
     sources: Callable[[Path], str] | None = None,
     context: RenderContext | None = None,
+    *,
     model_files: Mapping[Path, ModelFile] = NO_MODEL_FILES,
+    preserved: Mapping[Path, tuple[str, ...]] = NO_PRESERVED,
 ) -> Judged:
     """Files matching no output loadout itself could have written.
 
@@ -335,7 +345,9 @@ def judged_outputs(
     deletion as the change, so an edit made to it after sync wrote it is refused too.
 
     A file in `models` whose only difference is its model keys is a model change rather
-    than a refusal, which `[sync] model_changes` answers (ADR 0060).
+    than a refusal, which `[sync] model_changes` answers (ADR 0060). Against the record,
+    a file's `preserved` keys are set aside: its harness keeps them, and the render
+    copies them from disk.
     """
     # The third variant, and the only one that knows about a source state which was
     # never committed and has since moved on. See written.py and ADR 0019.
@@ -370,7 +382,7 @@ def judged_outputs(
 
     # One pass: a source copied to several harnesses is read once, and with `sources`
     # once a sync.
-    run = _Pass(acceptable, unaccepted, digests(), sources or digests(), model_files)
+    run = _Pass(acceptable, unaccepted, digests(), sources or digests(), model_files, preserved)
     verdicts = [
         found
         for path, expected in outputs.items()
@@ -400,7 +412,9 @@ def unaccepted_against_record(
         kind: GuardKind = "hand-edited" if written.get(path) is not None else "unknown"
         return Unaccepted(path=path, kind=kind, actual=actual, expected=expected)
 
-    run = _Pass(lambda: forms, unaccepted, digests(), sources or digests(), NO_MODEL_FILES)
+    run = _Pass(
+        lambda: forms, unaccepted, digests(), sources or digests(), NO_MODEL_FILES, NO_PRESERVED
+    )
     modified = [
         found
         for path, expected in outputs.items()
@@ -408,6 +422,15 @@ def unaccepted_against_record(
         and isinstance(found := _judged(path, expected, written.get(path), run), Unaccepted)
     ]
     return modified + _unaccepted_orphans(orphans, lambda: forms)
+
+
+@dataclass(frozen=True)
+class _Recorded:
+    """A file's record entry, and the keys its harness keeps for itself, which a record
+    hash leaves out."""
+
+    entry: WrittenEntry | None
+    preserved: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -421,6 +444,7 @@ class _Pass:
     # Copied sources alone: sync rewrites a destination after the guard has hashed it.
     sources: Callable[[Path], str]
     model_files: Mapping[Path, ModelFile]
+    preserved: Mapping[Path, tuple[str, ...]]
 
 
 def _judged(
@@ -450,12 +474,13 @@ def _judged(
             # sync would destroy; the harness's own keys pass through untouched.
             return _unaccepted_owned(path, expected, entry, acceptable, run.model_files.get(path))
         case str():
-            refused = _unaccepted_text(path, expected, entry, acceptable, unaccepted)
+            recorded = _Recorded(entry, run.preserved.get(path, ()))
+            refused = _unaccepted_text(path, expected, recorded, acceptable, unaccepted)
             model = run.model_files.get(path)
             if refused is None or model is None or refused.kind == "unknown":
                 return refused
             forms = acceptable().get(path, set())
-            return _model_text_change(refused, expected, forms, model, entry)
+            return _model_text_change(refused, expected, forms, model, recorded)
         case _:
             assert_never(expected)
 
@@ -463,7 +488,7 @@ def _judged(
 def _unaccepted_text(
     path: Path,
     expected: str,
-    entry: WrittenEntry | None,
+    recorded: _Recorded,
     acceptable: Callable[[], Mapping[Path, set[str]]],
     unaccepted: Callable[[Path, str, str], Unaccepted],
 ) -> Unaccepted | None:
@@ -471,17 +496,22 @@ def _unaccepted_text(
     if actual is None:
         # Not UTF-8, so nothing loadout writes matches it (review 4, batch 1.5).
         return unaccepted(path, shown_document(path), expected)
-    if _text_accepted(path, actual, {normalise(path, expected)}, entry):
+    entry, preserved = recorded.entry, recorded.preserved
+    if _text_accepted(path, actual, {normalise(path, expected)}, entry, preserved):
         return None
     # The other variants cost a render each, so they are read only now.
     forms = acceptable().get(path, set())
-    if forms and not _text_accepted(path, actual, forms, entry):
+    if forms and not _text_accepted(path, actual, forms, entry, preserved):
         return unaccepted(path, actual, expected)
     return None
 
 
 def _model_text_change(
-    found: Unaccepted, expected: str, forms: set[str], model: ModelFile, entry: WrittenEntry | None
+    found: Unaccepted,
+    expected: str,
+    forms: set[str],
+    model: ModelFile,
+    recorded: _Recorded,
 ) -> Unaccepted | ModelChange | None:
     """The model keys the harness changed in a whole file, or the refusal naming them."""
     format_name = document_format(found.path)
@@ -490,9 +520,9 @@ def _model_text_change(
         disk = parsed_document(found.actual, format_name)
         want = parsed_document(expected, format_name)
         differing = () if disk is None or want is None else key_changes(disk, want, model.keys)
-        harness = _harness_changes(found.actual, expected, differing, entry, format_name)
+        harness = _harness_changes(found.actual, expected, differing, recorded, format_name)
         return replace(found, model_keys=tuple(item.key for item in harness))
-    harness = _harness_changes(found.actual, expected, changes, entry, format_name)
+    harness = _harness_changes(found.actual, expected, changes, recorded, format_name)
     return ModelChange(found.path, harness) if harness else None
 
 
@@ -500,11 +530,12 @@ def _harness_changes(
     actual: str,
     expected: str,
     changes: tuple[KeyChange, ...],
-    entry: WrittenEntry | None,
+    recorded_as: _Recorded,
     format_name: DocumentFormat,
 ) -> tuple[KeyChange, ...]:
     """The changes the harness made, not the source: a key still holding what sync last
     wrote there is the source's, and one both moved is contested."""
+    entry = recorded_as.entry
     keys = [item.key for item in changes]
     recorded = dict(entry.model_sha256) if entry is not None else {}
     if recorded:
@@ -517,7 +548,7 @@ def _harness_changes(
         )
     # A record from before per-key hashes: the whole-file hash still says what was written,
     # and when it cannot, every change is contested so `adopt` takes none of them.
-    harness = _matching_whole_file_hash(actual, expected, changes, entry, format_name)
+    harness = _matching_whole_file_hash(actual, expected, changes, recorded_as, format_name)
     return tuple(replace(item, contested=True) for item in changes) if harness is None else harness
 
 
@@ -530,18 +561,19 @@ def _matching_whole_file_hash(
     actual: str,
     expected: str,
     changes: tuple[KeyChange, ...],
-    entry: WrittenEntry | None,
+    recorded_as: _Recorded,
     format_name: DocumentFormat,
 ) -> tuple[KeyChange, ...] | None:
     """The changes that, set back to this render's values, give the file sync recorded
     writing; None when no such set does."""
+    entry = recorded_as.entry
     disk, want = parsed_document(actual, format_name), parsed_document(expected, format_name)
     if entry is None or entry.norm_sha256 is None or disk is None or want is None:
         return None
     for size in range(1, len(changes) + 1):
         for chosen in combinations(changes, size):
             candidate = functools.reduce(_set_from(want), chosen, disk)
-            if sha256(json.dumps(candidate, sort_keys=True).encode()) == entry.norm_sha256:
+            if accepts_document(entry, candidate, recorded_as.preserved):
                 return chosen
     return None
 
@@ -573,7 +605,7 @@ def _unaccepted_orphans(
             actual = read_document(path, newline=None)
             if actual is None or (
                 not accepts_text(entry, path, actual)
-                and not _text_accepted(path, actual, acceptable().get(path, set()), entry)
+                and normalise(path, actual) not in acceptable().get(path, set())
             ):
                 shown = shown_document(path) if actual is None else actual
                 modified.append(
@@ -668,12 +700,14 @@ def deploy(  # noqa: PLR0913
     *,
     ignored: Mapping[Path, Output] | None = None,
     model_keys: Mapping[Path, tuple[str, ...]] = NO_MODEL_KEYS,
+    preserved: Mapping[Path, tuple[str, ...]] = NO_PRESERVED,
 ) -> tuple[list[Path], int]:
     """Write rendered outputs, record them, and ignore them: what sync does once the
     guard has passed, shared with init's first render. Returns the paths written and
     how many `.gitignore` entries were added; the record keeps the entries themselves.
     `ignored` is what `.gitignore` lists, when that is not `outputs`; `model_keys` are
-    the model keys to record per file (ADR 0060)."""
+    the model keys to record per file (ADR 0060), and `preserved` the keys each file's
+    record hash leaves out."""
     root = state.root
     if state.project:
         require_plain_gitignore(root)
@@ -686,7 +720,7 @@ def deploy(  # noqa: PLR0913
     # A shared document that would stay empty is never created, so it is no record of
     # loadout's to undo (review 3, batch 2.5), and an entry from when it was is dropped:
     # its hashes would judge the next one the harness makes (review 4, batch 2.2).
-    recorded = _entries_for(outputs, sources, model_keys)
+    recorded = _entries_for(outputs, sources, model_keys, preserved)
     record_written(
         root,
         {path: entry for path, entry in recorded.items() if path.is_file()},
@@ -771,6 +805,7 @@ def _entries_for(
     outputs: Mapping[Path, Output],
     sources: Callable[[Path], str] | None = None,
     model_keys: Mapping[Path, tuple[str, ...]] = NO_MODEL_KEYS,
+    preserved: Mapping[Path, tuple[str, ...]] = NO_PRESERVED,
 ) -> dict[Path, WrittenEntry]:
     entries: dict[Path, WrittenEntry] = {}
     digest = sources or digests()
@@ -783,7 +818,9 @@ def _entries_for(
             case Merged():
                 entries[path] = merged_entry(content)
             case str():
-                entries[path] = text_entry(path, content, model_keys.get(path, ()))
+                entries[path] = text_entry(
+                    path, content, model_keys.get(path, ()), preserved.get(path, ())
+                )
             case _:
                 assert_never(content)
     return entries
@@ -802,6 +839,7 @@ def classified_drift(
     profile: str,
     context: RenderContext | None = None,
     model_files: Mapping[Path, ModelFile] = NO_MODEL_FILES,
+    preserved: Mapping[Path, tuple[str, ...]] = NO_PRESERVED,
 ) -> ClassifiedDrift:
     """Every drifted path, retirements included, with its kind from the guard's verdict.
 
@@ -818,7 +856,9 @@ def classified_drift(
     orphans = orphaned(state.written, outputs)
     # First, since it refuses an unsafe orphan before any orphan is read, as the reads
     # below would.
-    judged = judged_outputs(state, outputs, context=context, model_files=model_files)
+    judged = judged_outputs(
+        state, outputs, context=context, model_files=model_files, preserved=preserved
+    )
     verdicts = {u.path: u.kind for u in judged.unaccepted}
     changed = {change.path: change for change in judged.model_changes}
     every = check_all(outputs)

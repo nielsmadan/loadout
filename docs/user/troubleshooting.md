@@ -127,7 +127,11 @@ There are two answers:
    again.
 2. **Hand the key to the harness.** Remove it from the source, if it is there, and name it in the
    harness block's `preserve`. Sync then copies the key from the file on disk into the file it
-   writes, and `check` no longer reports changes to it:
+   writes, and `check` no longer reports changes to it, even when the source changed the same
+   file since the last sync. One exception after upgrading from 0.13.0: until the first sync,
+   a preserved key the harness changed, such as Pi's `lastChangelogVersion` after a Pi upgrade,
+   is still `hand-edited` if the source changed that file too. Run `loadout sync --force` once:
+   it keeps the preserved key and writes the source's change.
 
    ```toml
    [claude]

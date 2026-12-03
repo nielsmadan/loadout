@@ -81,6 +81,20 @@ shares with a harness, deleting it makes the guard stricter, as described above.
 record of any root that no longer exists; a root it cannot examine, such as one a sandbox hides,
 keeps its record. `check` never changes machine state.
 
+Against the record, a whole file's `preserve` keys, the preset's and the user's alike, are set
+aside. The record keeps a second hash of the file without them (`unpreserved_sha256`) beside the
+whole-file one, and the guard compares the file without them, so a key the harness added, changed
+or removed there is never an edit, even when the source changed the same file since. Pi's
+`lastChangelogVersion` is the common case: Pi advances it on upgrade, whatever the source does
+meanwhile. Against the render nothing is set aside, since the render copies the key from disk.
+Retiring a file still compares it whole: nothing carries a preserved key over once the file is
+deleted, so a change the harness made to one since the last sync is refused as `hand-edited`. A
+key removed from `preserve` is judged whole again too. A record written by 0.13.0 or earlier has
+only the whole-file hash, taken with whatever preserved keys the file held then, so the guard also
+tries the file with each set of them left in. That accepts every file such a record accepted, and
+a preserved key the harness added since, but not one it changed since; the next sync records both
+hashes.
+
 The guard needs neither git nor git on PATH; `check --staged`, which reads the index, exits 3 and
 names git when it cannot run it. Outside a repository, or before the first commit, the working
 source and the record are the baseline: an unsynced source edit leaves the output matching what was

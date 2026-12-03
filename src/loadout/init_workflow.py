@@ -19,7 +19,13 @@ import tomlkit
 from .containment import first_link, refuse_escaping
 from .diffs import diff_lines, report_diff
 from .discovery import discover, initialized_project_path
-from .emit import RenderContext, refuse_unregistered_global, render_all, render_project
+from .emit import (
+    RenderContext,
+    preserved_keys,
+    refuse_unregistered_global,
+    render_all,
+    render_project,
+)
 from .errors import Interrupted, LoadoutError, UsageError
 from .git_privacy import in_repository
 from .harnesses import KNOWN_HARNESSES, MODEL_HARNESSES
@@ -490,7 +496,8 @@ def _first_sync(
     rendered = {change.path: change.expected for change in compare_with_disk(outputs)}
     if rendered != {change.path: change.expected for change in approved}:
         raise LoadoutError("the first render differs from the preview, so it was not written")
-    written, _ = deploy(sync_state(root), outputs)
+    preserved = preserved_keys(root, profile, RenderContext())
+    written, _ = deploy(sync_state(root), outputs, preserved=preserved)
     if not as_json:
         print(f"Rendered {len(written)} generated file(s).")
     return written
