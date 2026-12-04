@@ -39,11 +39,13 @@ just release 0.1.0
 ```
 
 The dry run inspects Git state and prints the proposal and the changelog entry without changing
-files. It skips the tool check and every policy command, including the checks. A normal release
-runs `just check`, the integration and migration tiers (`just test-integration`,
-`just test-migration`) and `just build-docs`, then shows the proposed version, files and publication
-steps. Enter `y` to proceed, another version or bump to revise the proposal, or Enter to cancel.
-`--yes` explicitly bypasses the prompt for automation.
+files. It skips the tool check and every policy command, including the checks. A normal release runs
+`just check`, the integration and migration tiers (`just test-integration`, `just test-migration`)
+and `just build-docs`, skipping any the pre-push hook already passed on the same tree in the last
+four hours (the hook runs all four through `curtains run`, so it needs `curtains` on `PATH`), then
+shows the proposed version, files and publication steps. Enter `y` to proceed, another version or
+bump to revise the proposal, or Enter to cancel. `--yes` explicitly bypasses the prompt for
+automation.
 
 The first release defaults to `0.1.0`. Later proposals follow the conventional commits since
 the last tag: `feat` produces a minor bump, `fix` or `perf` a patch, and a breaking change a major

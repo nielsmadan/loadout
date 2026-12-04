@@ -9,6 +9,17 @@ pre-commit:
       run: uv run ruff check {staged_files}
 
 pre-push:
+  piped: true
   commands:
     check:
-      run: just check
+      run: curtains run -- just check
+      priority: 1
+    test-integration:
+      run: curtains run -- just test-integration
+      priority: 2
+    test-migration:
+      run: curtains run -- just test-migration
+      priority: 3
+    build-docs:
+      run: curtains run -- just build-docs
+      priority: 4

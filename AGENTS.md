@@ -26,6 +26,10 @@ Codex, Cursor CLI, Devin CLI, Factory Droid, OpenCode and Pi. Antigravity (`agy`
     just build        # build the package
     just release ...  # cut a release; see docs/releasing.md
 
+The pre-push hook runs `just check`, `just test-integration`, `just test-migration` and
+`just build-docs` through `curtains run`, so pushing needs `curtains` on `PATH`, and `just release`
+skips the checks the push already passed.
+
 ## Constraints that silently corrupt output if violated
 
 These are not style preferences. Each one has already caused, or nearly caused, a real defect.
