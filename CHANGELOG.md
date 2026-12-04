@@ -4,6 +4,17 @@ All notable user-facing changes to loadout. From 1.0 it follows
 [Semantic Versioning](https://semver.org): breaking changes land only in a major release and
 are called out under **Breaking changes**.
 
+## 0.14.0 - 2026-12-04
+
+### Features
+
+- Let sync restore or adopt a model a harness saved itself
+- Add [devin.extra] for native Devin permission rules
+
+### Fixes
+
+- Stop a preserved key from blocking a source change in sync
+
 ## [0.13.0] - 2026-11-29
 
 ### Features
