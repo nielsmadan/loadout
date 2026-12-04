@@ -2,8 +2,6 @@
 default:
     @just --list
 
-git_cliff := "git-cliff@2.13.1"
-
 # Prepare this checkout for work: dependencies, hooks, then verify.
 setup:
     @uv sync
@@ -71,9 +69,6 @@ build-docs:
 
 build:
     @uv build
-
-changelog:
-    @uvx {{git_cliff}} -o CHANGELOG.md
 
 [positional-arguments]
 release *args:

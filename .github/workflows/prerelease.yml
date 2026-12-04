@@ -84,7 +84,3 @@ jobs:
           cp loadout.rb "$(brew --repository nielsmadan/loadout-prerelease-test)/Formula/loadout.rb"
           brew install --build-from-source nielsmadan/loadout-prerelease-test/loadout
           brew test nielsmadan/loadout-prerelease-test/loadout
-      - name: Generate release notes
-        run: |
-          uvx git-cliff@2.13.1 --unreleased --strip all --output "$RUNNER_TEMP/release-notes.md"
-          sed '/^## \[/d' "$RUNNER_TEMP/release-notes.md" > release-notes.md

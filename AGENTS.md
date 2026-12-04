@@ -24,7 +24,6 @@ Codex, Cursor CLI, Devin CLI, Factory Droid, OpenCode and Pi. Antigravity (`agy`
     just serve-docs   # serve the docs/user site locally
     just build-docs   # build the site, failing on warnings
     just build        # build the package
-    just changelog    # regenerate CHANGELOG.md with git-cliff
     just release ...  # cut a release; see docs/releasing.md
 
 ## Constraints that silently corrupt output if violated

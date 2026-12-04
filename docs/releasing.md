@@ -23,12 +23,12 @@ The tap repository itself must exist and allow the token to push to `main`.
 
 ## Preview and release
 
-Install curtains first with `brew install nielsmadan/tap/curtaincall` (see
+Install curtains 2.4 or later first with `brew install nielsmadan/tap/curtaincall` (see
 [curtaincall](https://github.com/nielsmadan/curtaincall)). Use a clean `main` checkout with
 complete Git history. Every `vMAJOR.MINOR.PATCH` tag, not just the latest, must exist both
 locally and on origin and point to the same commit. Curtains never fetches: the fetched
 `origin/main` must be an ancestor of `HEAD`, so fetch deliberately before releasing. Python
-3.13+, Git 2.45+, Just and uv/uvx are required. The release runs on Git alone and needs no
+3.13+, Git 2.45+, Just and uv are required. The release runs on Git alone and needs no
 GitHub CLI or API access. Run a release only when publication is intended.
 
 ```sh
@@ -38,38 +38,39 @@ just release patch
 just release 0.1.0
 ```
 
-The dry run inspects Git state and prints the proposal without changing files. It skips the
-tool check and every policy command, including the checks and the git-cliff version suggestion,
-so its proposal is curtains' built-in conventional-commit estimate. A normal release runs
-`just check`, the integration and migration tiers (`just test-integration`, `just test-migration`)
-and `just build-docs`, then shows the proposed version, files and publication
+The dry run inspects Git state and prints the proposal and the changelog entry without changing
+files. It skips the tool check and every policy command, including the checks. A normal release
+runs `just check`, the integration and migration tiers (`just test-integration`,
+`just test-migration`) and `just build-docs`, then shows the proposed version, files and publication
 steps. Enter `y` to proceed, another version or bump to revise the proposal, or Enter to cancel.
 `--yes` explicitly bypasses the prompt for automation.
 
-The first release defaults to `0.1.0`. Later proposals use git-cliff: `feat` produces a minor
-bump, `fix` a patch, and a breaking change a major bump. Before 1.0 a breaking change bumped the
-minor version instead, since `cliff.toml` sets `breaking_always_bump_major = false`.
+The first release defaults to `0.1.0`. Later proposals follow the conventional commits since
+the last tag: `feat` produces a minor bump, `fix` or `perf` a patch, and a breaking change a major
+bump. Before 1.0 a breaking change bumps the minor version instead. Commits with none of these,
+such as only `chore` commits, give no automatic bump.
 
-A proposal therefore never reaches 1.0 on its own: from `v0.9.3`, `git-cliff --bumped-version`
-proposes `v0.10.0`. Cut 1.0 by naming the version, `just release 1.0.0`; later releases bump from
-it as above.
+A proposal therefore never reaches 1.0 on its own: from `v0.9.3`, a breaking change proposes
+`v0.10.0`. Cut 1.0 by naming the version, `just release 1.0.0`; later releases bump from it as
+above.
 
 After confirmation, curtains runs `scripts/prepare_release.py` to update both version fields,
-refreshes `uv.lock`, generates `CHANGELOG.md`, commits those files, creates an annotated
-`vVERSION` tag and atomically pushes the branch and that tag. Existing local commits are
-included and counted in the preview. The command returns once the push succeeds and prints the
-workflow and release URLs; publication then runs asynchronously on GitHub. A successful command
-confirms the push, not the publication.
+refreshes `uv.lock`, adds the release's entry to the top of `CHANGELOG.md`, commits those files,
+creates an annotated `vVERSION` tag and atomically pushes the branch and that tag. Existing local
+commits are included and counted in the preview. The command returns once the push succeeds and
+prints the workflow and release URLs; publication then runs asynchronously on GitHub. A
+successful command confirms the push, not the publication.
 
-`CHANGELOG.md` is generated from commit history through `cliff.toml`; do not edit it by hand.
-Use `just changelog` to regenerate it. Update the lockfile before committing the version.
+The entry lists the breaking changes, `feat` commits and `fix`/`perf` commits since the previous
+release; `just release --dry-run` prints it. Earlier entries are never rewritten. Update the
+lockfile before committing the version.
 
 ## Packaging is checked before a tag exists
 
 `.github/workflows/prerelease.yml` runs the packaging steps against `main`, pull requests, and
 on demand. It builds the wheel, exercises it with the installation checker, renders the
-Homebrew formula, installs and tests it through a temporary tap, and generates release notes —
-the same work the tagged `package` job does.
+Homebrew formula, and installs and tests it through a temporary tap — the same work the tagged
+`package` job does before it writes the release notes.
 
 It differs in one way. The formula's `url` points at a tag archive that does not exist yet, so
 the workflow builds an equivalent archive from `HEAD` with `git archive --prefix=`, which is
@@ -79,7 +80,8 @@ Nothing else is substituted.
 This exists because the `package` job only runs on a tag push. Releases 0.9.0 through 0.9.2
 each failed inside it — a stale installation checker, a formula test colliding with Homebrew's
 `HOME`, and changelog generation calling the GitHub API — and every failure spent a public
-version number. Those three are the failures this workflow would have caught on `main`.
+version number. This workflow would now catch the first two on `main`; the third went away when
+the release notes moved to `curtains ci notes`.
 
 ## What GitHub verifies and publishes
 
@@ -94,9 +96,9 @@ Steps 1 and 2 run in parallel; publishing waits for both.
 3. Calculate the tagged source archive's SHA-256 and render a Homebrew formula. Install that
    formula through a temporary tap and run its functional initialization and sync test.
 4. Validate the tag again and publish the tested wheel and source archive with
-   `curtains ci publish`. The notes come from git-cliff plus a comparison link to the previous
-   tag from `curtains ci previous-tag`. The release is created as a draft, the assets are
-   uploaded, and it is published once all of them are present.
+   `curtains ci publish`. The notes are the version's `CHANGELOG.md` entry as tagged
+   (`curtains ci notes`) plus a comparison link to the previous tag. The release is created as
+   a draft, the assets are uploaded, and it is published once all of them are present.
 5. Copy the tested formula into the real tap, creating or updating it in a separate job.
 
 The formula installs Python 3.13 and includes runtime dependency resources from `uv.lock`.

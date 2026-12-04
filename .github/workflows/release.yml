@@ -28,7 +28,7 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0
-      - uses: nielsmadan/curtaincall@v2.1.0
+      - uses: nielsmadan/curtaincall@v2.4.0
       - name: Validate annotated tag and ancestry
         id: identity
         run: |
@@ -73,14 +73,7 @@ jobs:
           brew install --build-from-source nielsmadan/loadout-release-test/loadout
           brew test nielsmadan/loadout-release-test/loadout
       - name: Generate release notes
-        run: |
-          uvx git-cliff@2.13.1 --current --strip all --output "$RUNNER_TEMP/release-notes.md"
-          sed '/^## \[/d' "$RUNNER_TEMP/release-notes.md" > release-notes.md
-          PREV_TAG=$(curtains ci previous-tag "$RELEASE_TAG")
-          if [ -n "$PREV_TAG" ]; then
-            printf '\n**Full Changelog**: https://github.com/%s/compare/%s...%s\n' \
-              "$GITHUB_REPOSITORY" "$PREV_TAG" "$RELEASE_TAG" >> release-notes.md
-          fi
+        run: curtains ci notes --directory "$GITHUB_WORKSPACE" "$RELEASE_TAG" > release-notes.md
       - uses: actions/upload-artifact@v7.0.2
         with:
           name: release-package
@@ -105,7 +98,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: nielsmadan/curtaincall@v2.1.0
+      - uses: nielsmadan/curtaincall@v2.4.0
       - name: Revalidate release tag
         run: test "$(curtains ci validate-tag "$RELEASE_TAG" "$RELEASE_COMMIT")" = "$RELEASE_COMMIT"
       - uses: actions/download-artifact@v8.0.2

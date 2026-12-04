@@ -2,7 +2,7 @@
 
 All notable user-facing changes to loadout. From 1.0 it follows
 [Semantic Versioning](https://semver.org): breaking changes land only in a major release and
-are called out under **Breaking Changes**.
+are called out under **Breaking changes**.
 
 ## [0.13.0] - 2026-11-29
 
