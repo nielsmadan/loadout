@@ -9,6 +9,7 @@ dist/
 htmlcov/
 /site/
 /.cache/
+/.uv/
 /.superpowers/
 
 # Expected output mirrors harness paths, some of which a global gitignore
@@ -23,6 +24,6 @@ htmlcov/
 .claude/worktrees/
 .worktrees/
 
-# Rendered at the repository root by the release and prerelease packaging steps.
+# Copied from dist/formula/ to the repository root by the release package job.
 /loadout.rb
 /release-notes.md

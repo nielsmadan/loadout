@@ -24,6 +24,8 @@ Codex, Cursor CLI, Devin CLI, Factory Droid, OpenCode and Pi. Antigravity (`agy`
     just serve-docs   # serve the docs/user site locally
     just build-docs   # build the site, failing on warnings
     just build        # build the package
+    just check-dist   # build, then exercise the installed wheel in a throwaway tool directory
+    just render-formula [tag]  # render dist/formula/loadout.rb from HEAD or a tag; check-formula is CI only
     just release ...  # cut a release; see docs/releasing.md
 
 The pre-push hook runs `just check`, `just test-integration`, `just test-migration` and

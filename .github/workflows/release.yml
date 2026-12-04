@@ -38,6 +38,9 @@ jobs:
         with:
           version: "0.8.10"
           python-version: "3.13"
+      - uses: extractions/setup-just@v4.0.0
+        with:
+          just-version: "1.58.0"
       - name: Check tap configuration
         env:
           HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
@@ -46,32 +49,16 @@ jobs:
             echo "Set HOMEBREW_TAP_TOKEN in this repository's Actions secrets before releasing."
             exit 1
           fi
-      - name: Verify release version and lockfile
-        run: |
-          python3 scripts/prepare_release.py "${RELEASE_TAG#v}" --check
-          uv lock --check
-      - name: Build source archive and wheel
-        run: uv build
-      - name: Exercise the installed wheel
-        env:
-          UV_TOOL_DIR: ${{ runner.temp }}/loadout-tool/tools
-          UV_TOOL_BIN_DIR: ${{ runner.temp }}/loadout-tool/bin
-        run: |
-          uv tool install --python 3.13 dist/*.whl
-          "$UV_TOOL_DIR/loadout/bin/python" tests/manual/verify_installation.py \
-            "$RUNNER_TEMP/loadout-tool" "$RUNNER_TEMP/loadout-install-check"
-      - name: Prepare Homebrew formula
-        run: |
-          curl --fail --location --retry 3 --output "$RUNNER_TEMP/loadout-source.tar.gz" \
-            "https://github.com/${GITHUB_REPOSITORY}/archive/refs/tags/${RELEASE_TAG}.tar.gz"
-          source_sha=$(shasum -a 256 "$RUNNER_TEMP/loadout-source.tar.gz" | cut -d' ' -f1)
-          python3 scripts/homebrew.py render "${RELEASE_TAG#v}" "$source_sha" loadout.rb
+      - name: Verify release version
+        run: python3 scripts/prepare_release.py "${RELEASE_TAG#v}" --check
+      - name: Build and exercise the installed wheel
+        run: just check-dist
+      - name: Render Homebrew formula
+        run: just render-formula "$RELEASE_TAG"
       - name: Install and test through Homebrew
-        run: |
-          brew tap-new --no-git nielsmadan/loadout-release-test
-          cp loadout.rb "$(brew --repository nielsmadan/loadout-release-test)/Formula/loadout.rb"
-          brew install --build-from-source nielsmadan/loadout-release-test/loadout
-          brew test nielsmadan/loadout-release-test/loadout
+        run: just check-formula
+      - name: Stage the tested formula
+        run: cp dist/formula/loadout.rb loadout.rb
       - name: Generate release notes
         run: curtains ci notes --directory "$GITHUB_WORKSPACE" "$RELEASE_TAG" > release-notes.md
       - uses: actions/upload-artifact@v7.0.2

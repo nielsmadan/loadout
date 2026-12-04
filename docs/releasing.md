@@ -72,12 +72,16 @@ lockfile before committing the version.
 `.github/workflows/prerelease.yml` runs the packaging steps against `main`, pull requests, and
 on demand. It builds the wheel, exercises it with the installation checker, renders the
 Homebrew formula, and installs and tests it through a temporary tap — the same work the tagged
-`package` job does before it writes the release notes.
+`package` job does before it writes the release notes. Both jobs call the same recipes:
+`just check-dist` builds the package and exercises the installed wheel in a throwaway tool
+directory, `just render-formula` writes `dist/formula/loadout.rb` (from `HEAD` with no argument,
+from a tag's archive with one), and `just check-formula` installs and tests it through a temporary
+tap and refuses to run outside CI. `just check-dist` and `just render-formula` are safe locally.
 
-It differs in one way. The formula's `url` points at a tag archive that does not exist yet, so
-the workflow builds an equivalent archive from `HEAD` with `git archive --prefix=`, which is
-the shape GitHub serves for a tag, and rewrites the rendered formula's `url` to that file.
-Nothing else is substituted.
+It differs in one way. The formula's `url` points at a tag archive that does not exist yet, so `just
+render-formula` builds an equivalent archive from `HEAD` with `git archive --prefix=`, which is the
+shape GitHub serves for a tag, and rewrites the rendered formula's `url` to that file. Nothing else
+is substituted.
 
 This exists because the `package` job only runs on a tag push. Releases 0.9.0 through 0.9.2
 each failed inside it — a stale installation checker, a formula test colliding with Homebrew's
