@@ -69,5 +69,5 @@ reporting no loss.
 **This does not make loadout an enforcement boundary.** `default = "allow"` plus a deny list is
 subtractive policy, which ADR 0002 already rejects: every spelling that misses a deny pattern
 now falls through to silent execution rather than to a prompt. The wrapper-command bypass in
-`docs/reference/README.md` is the worked example, and it is unbounded under an `allow` default.
+`docs/reference/overview.md` is the worked example, and it is unbounded under an `allow` default.
 That is the operator's call to make, and the reference says so at the point of use.

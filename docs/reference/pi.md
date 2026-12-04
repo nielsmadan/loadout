@@ -17,10 +17,10 @@ literal in the renderer — bumping the extension means bumping it there.
 
 `PI_CODING_AGENT_DIR` replaces `~/.pi/agent`, and `extensions/` is joined onto it, so this
 file moves with it. Verified 2026-08-09 against pi 0.84.1. See
-[Relocating the config directory](README.md#relocating-the-config-directory).
+[Relocating the config directory](overview.md#relocating-the-config-directory).
 
 Modules keep their own configuration beside this file — Pi offers no config API, so each
-picks its own path. See [module-config.md](module-config.md).
+picks its own path. See [module-config.md](../tech/module-config.md).
 
 ## What loadout emits
 
@@ -49,7 +49,7 @@ lock: the directory `<agent dir>/settings.json.lock`, made with `mkdir` beside a
 never broken, its mtime refreshed every five seconds while held (`stealth_lock.harness_lock`). A
 held lock is waited on for 15 seconds, then sync exits 3 naming the directory and writes nothing to
 the file. Inside the lock sync reads the file again and, if Pi saved it since sync read it before
-rendering, writes nothing and exits 3 ([sync.md](sync.md#files-a-harness-locks)).
+rendering, writes nothing and exits 3 ([sync.md](../tech/sync.md#files-a-harness-locks)).
 
 ## Resolution
 
@@ -79,7 +79,7 @@ Order is `allow`, `ask`, `deny` — deny last.
 `bash` is seeded with a catch-all as its first entry, taking `[shell] default`, and `ask` when the
 source states none. MCP rules are top-level keys after it, seeded with `mcp__*`, which is always
 `ask`: `[shell] default` is a shell key, and MCP policy has its own three lists. See
-[The catch-all default](README.md#the-catch-all-default).
+[The catch-all default](overview.md#the-catch-all-default).
 
 There is no top-level `"*"`, the extension's universal fallback, so every tool no surface names,
 such as `read`, `write` and `edit`, resolves to the extension's default, `ask`
@@ -156,7 +156,7 @@ The extension's shipped `config/config.example.json` is refused at either scope:
 also `yoloMode`, `piInfrastructureReadPaths`, `authorizerChain` and `"*"`. The same run also
 refuses it as `uncarried-rule` for three rules it cannot read: the deny with a reason
 `"npm *": { "action": "deny", "reason": "Use pnpm instead" }`, and `mcp_status` and `mcp_list` in
-the `mcp` map, which name no server ([extraction.md](extraction.md)).
+the `mcp` map, which name no server ([extraction.md](../tech/extraction.md)).
 
 ## Pattern shape
 
@@ -258,4 +258,4 @@ note does not read Pi's `settings.json`).
 **`/mcp`.** "Disable in this project" adds an override entry to `.pi/mcp.json` (see
 [Server definitions](#server-definitions)). The stealth source owns that file whole, so the edit is
 `hand-edited` drift; `check` says to make the change in the stealth source
-([sync.md](sync.md#known-limitations)).
+([sync.md](../tech/sync.md#known-limitations)).

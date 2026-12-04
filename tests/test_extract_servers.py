@@ -6,7 +6,7 @@ written and pinned here too, but not registered — it is a `DocumentTextSpec`
 taking TOML text, the same blocker that keeps `codex-plugins` out (see the
 comment above `NOT_INVERTED` in test_extract_roundtrip.py).
 
-Two properties, per `docs/reference/extraction.md`:
+Two properties, per `docs/tech/extraction.md`:
 
 1. `extract(render(x)) == carried(x)`. Here `carried` is **identity**: a server
    definition is not translated the way a plugin reference is, so nothing about

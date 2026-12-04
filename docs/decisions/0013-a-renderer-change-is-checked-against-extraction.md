@@ -50,7 +50,7 @@ diff reviewed, never folded into other work.
 ## Consequences
 
 - The invertibility of each renderer is recorded in
-  [extraction.md](../reference/extraction.md), and its rows in
+  [extraction.md](../tech/extraction.md), and its rows in
   [coverage.md](../reference/coverage.md) carry the `x-` prefix.
 - 0006's "watched to fail" rule extends to extraction: the pattern-collapse property was
   confirmed by removing the collapse and observing the failure. That mutation is worth repeating
@@ -60,4 +60,4 @@ diff reviewed, never folded into other work.
 - Two known losses are accepted rather than fixed, because fixing them would change output:
   `render_codex` files glob entries under an uncategorised comment block, and
   `render_codex_project` runs entries through `shlex.split`. Both are reported by extraction; see
-  [extraction.md](../reference/extraction.md#what-each-renderer-loses).
+  [extraction.md](../tech/extraction.md#what-each-renderer-loses).

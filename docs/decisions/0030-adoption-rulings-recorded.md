@@ -42,5 +42,5 @@ ADRs also still describe the deployment receipt, which no longer exists.
 ## Consequences
 
 - Code and reference docs cite this ADR, or the ADR a ruling belongs to, instead of ledger IDs.
-- [migration.md](../reference/migration.md) holds the detail of each rule: what init keeps
+- [migration.md](../tech/migration.md) holds the detail of each rule: what init keeps
   private, what it leaves out, and backup and restore.

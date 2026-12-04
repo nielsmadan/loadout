@@ -22,7 +22,7 @@ The global location is `(XDG_CONFIG_HOME ?? ~/.config) / "opencode"`, so **`XDG_
 is the variable that moves the file loadout writes** — not `OPENCODE_CONFIG_DIR`, which adds
 a further `.opencode`-shaped directory that shadows the global config rather than replacing
 it. Verified 2026-08-09 against opencode 1.18.15's `globalConfigPath`. See
-[Relocating the config directory](README.md#relocating-the-config-directory).
+[Relocating the config directory](overview.md#relocating-the-config-directory).
 
 ## Resolution
 
@@ -30,7 +30,7 @@ it. Verified 2026-08-09 against opencode 1.18.15's `globalConfigPath`. See
 the allows they refine. The renderer emits `allow`, then `deny`, then `ask`, over a map
 seeded with the catch-all as its first entry: `{"*": <[shell] default>}`, and `ask` when the
 source states none. Being first is what lets every rule refine it — see
-[The catch-all default](README.md#the-catch-all-default).
+[The catch-all default](overview.md#the-catch-all-default).
 
 ## Pattern shape
 
@@ -91,7 +91,7 @@ From `GLOBAL_PRESET["opencode"]` in `harnesses.py` and `PROJECT_PRESET["opencode
 |---|---|---|
 | permissions | the `permission` key of `opencode.json` (`render_opencode`) | the `permission` key of `opencode.json` at the repository root |
 | MCP server definitions | the `mcp` key of `opencode.json` (`render_opencode_servers`) | the `mcp` key of the same `opencode.json` |
-| hooks | `plugins/loadout-hooks.js`, a generated plugin ([hooks-adapters.md](hooks-adapters.md)) | not in the project preset |
+| hooks | `plugins/loadout-hooks.js`, a generated plugin ([hooks-adapters.md](../tech/hooks-adapters.md)) | not in the project preset |
 | agents | `agents/`, each written with `mode: subagent` unless the source sets a `mode` | `.opencode/agents/` |
 | skills | `skills/` | `.opencode/skills/`, or the shared `.agents/skills/` when Codex is also declared and the copies are identical |
 | instructions | `AGENTS.md` | `AGENTS.md` at the repository root, shared with Codex, Droid and Pi |

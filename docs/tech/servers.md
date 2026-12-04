@@ -7,7 +7,7 @@ already produced two recorded wrong conclusions
 ([AGENTS.md](../../AGENTS.md), "This machine is not the world"). `servers.py` never touches
 `Rules`, and `mcp-permissions`'s renderers never read `mcp.toml`.
 
-[config.md](config.md#mcp) records where each harness keeps a definition upstream, and how each
+[config.md](../reference/config.md#mcp) records where each harness keeps a definition upstream, and how each
 was verified. This page records what loadout does with it.
 
 ## The input is `<source>/mcp.toml`
@@ -102,34 +102,23 @@ document `permissions` also writes), `pi-servers` (`DocumentJsonSpec`,
 Pi 1.4.0's built-in MCP reads project servers from `.pi/mcp.json` alone, once the project is
 trusted; `.mcp.json` is Claude's. `pi-mcp-adapter`, which read `.mcp.json`, is not supported in
 1.0: when installed it replaces the built-in and Pi reads neither file. See
-[pi.md](pi.md#server-definitions).
+[pi.md](../reference/pi.md#server-definitions).
 
 ### Codex project config applies in a trusted project
 
-A project `.codex/config.toml` is read by Codex only when the project is trusted, and it is a
-subset of the global schema: Codex warns **"Ignored unsupported project-local config keys in
-`<path>`. If you want these settings to apply, manually set them in your user-level config.toml."**
-for the keys on its project-local denylist. The probe on 2026-10-30 (Codex 0.165.0, `codex exec`
-and `codex mcp list` in a scratch `CODEX_HOME`, source read at `rust-v0.165.0`) answered what the
-earlier note left open:
+A project `.codex/config.toml` applies only in a trusted project; there `mcp_servers` and
+`developer_instructions` apply, and `mcp_servers` deep-merges per field. The probe and the
+project-local denylist are in
+[codex.md](../reference/codex.md#project-configtoml-applies-only-in-a-trusted-project). For
+loadout:
 
-- **`mcp_servers` and `developer_instructions` in an untracked `.codex/config.toml` apply**, in a
-  trusted project. Neither is on the denylist (`PROJECT_LOCAL_CONFIG_DENYLIST` in
-  `codex-rs/config/src/loader/mod.rs`: `openai_base_url`, `chatgpt_base_url`,
-  `apps_mcp_product_sku`, `responses_api_metadata`, `model_provider`, `model_providers`, `notify`,
-  `profile`, `profiles`, two `experimental_realtime_*` URLs and `otel`). In an untrusted project the
-  whole project layer is ignored, with no warning.
-- **`mcp_servers` deep-merges per field.** A project server with a new name is added; a project
-  server that reuses a user server's name overrides only the fields it sets and inherits the rest
-  (`command`, `args`, other `env` keys). Arrays are replaced whole. A project
-  `developer_instructions` replaces the user-level one, since it is a scalar.
 - **Project scope still writes none.** `PROJECT_PRESET["codex"]` has no `mcp` entry, and
   `test_project_scope_renders_no_codex_config` in `tests/test_servers_wiring.py` pins that. The
   probe settled that the file applies; adding it to the project preset is a separate decision.
 - **A stealth source writes one**, because it can refuse the collision: it reads `~/.codex/config.toml`
   and refuses a server name the user already defined, and `check` notes an untrusted project and a
   user-level `developer_instructions` it would displace. See
-  [codex.md](codex.md#stealth-destinations).
+  [codex.md](../reference/codex.md#stealth-destinations).
 
 Codex's *global* destination is unaffected by this question — loadout writes `[mcp_servers.*]`
 into `~/.codex/config.toml` itself, owning that one key and passing the rest of the file
@@ -225,7 +214,7 @@ define.
 A limit naming a server nothing in that scope defines is refused
 (`server_policy.refuse_unknown_servers`, checked against the names before any alias), since a
 misspelt table would otherwise leave the real server unlimited. Devin reads Claude's `.mcp.json` and `~/.claude.json` through its claude import
-([devin.md](devin.md#third-party-imports)), so a server limited to Claude still reaches a declared
+([devin.md](../reference/devin.md#third-party-imports)), so a server limited to Claude still reaches a declared
 Devin; sync notes it.
 
 ### Personal Claude servers in `~/.claude.json`

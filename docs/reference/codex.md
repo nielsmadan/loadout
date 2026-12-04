@@ -13,7 +13,7 @@ needs no base document.
 
 `CODEX_HOME` replaces `~/.codex`, taking `rules/` with it. Verified 2026-08-09 against
 codex-cli 0.147.0. See
-[Relocating the config directory](README.md#relocating-the-config-directory).
+[Relocating the config directory](overview.md#relocating-the-config-directory).
 
 ## Resolution
 
@@ -46,14 +46,14 @@ trailing commas, and lists the fields: *"`pattern`**(required)**"*, *"`decision`
 The 0.162.1 binary shows these names exist, not that they are the whole set: `pattern`, `match`,
 `not_match` and `justification` sit next to `prefix_rule` in the execpolicy parser's strings, but
 that blob is linker-deduplicated rather than a parameter list, and `decision` is absent from it
-(see [The catch-all default](README.md#the-catch-all-default)). The decision words `allow`,
+(see [The catch-all default](overview.md#the-catch-all-default)). The decision words `allow`,
 `prompt` and `forbidden` appear together in its strings. Measured with `codex execpolicy check` on
 0.162.1: the compact, single-quoted, multi-line and union forms load with the verdicts adoption
 reads, a rule with no `decision` is an allow, and a rule with an unknown `when` parameter fails to
 parse. When you approve a command in the TUI, Codex appends `prefix_rule(pattern=[...],
 decision="allow")`, with no spaces, to `~/.codex/rules/default.rules`.
 How adoption reads each form is in
-[extraction](extraction.md#a-hand-written-codex-rules-file).
+[extraction](../tech/extraction.md#a-hand-written-codex-rules-file).
 
 **No exact match either.** A `prefix_rule` matches its tokens as a prefix of argv, and the
 policy language has no other command rule — verified negative: the execpolicy builtins in the
@@ -78,7 +78,7 @@ config made all 42 deny rules bypassable. `env touch forbidden` created the file
 from `[shell] allow` the same day.
 
 `find` (bare, and `-exec`), `git rebase` (`-x`) and `docker exec cc-workbench` remain in
-the allowlist in the same class. See [README](README.md#the-wrapper-command-bypass).
+the allowlist in the same class. See [overview](overview.md#the-wrapper-command-bypass).
 
 ## What loadout emits
 
@@ -162,6 +162,24 @@ editing is refused: expand that parent into a regular TOML table before retrying
 a child inside an array-table element is likewise refused. Invalid TOML is rejected before
 writing anything.
 
+## Project config.toml applies only in a trusted project
+
+A project `.codex/config.toml` is read by Codex only when the project is trusted, and it is a
+subset of the global schema: Codex warns **"Ignored unsupported project-local config keys in
+`<path>`. If you want these settings to apply, manually set them in your user-level config.toml."**
+for the keys on its project-local denylist. Probed 2026-10-30 on Codex 0.165.0 (`codex exec`
+and `codex mcp list` in a scratch `CODEX_HOME`, source read at `rust-v0.165.0`):
+
+- **`mcp_servers` and `developer_instructions` in an untracked `.codex/config.toml` apply**, in a
+  trusted project. Neither is on the denylist (`PROJECT_LOCAL_CONFIG_DENYLIST` in
+  `codex-rs/config/src/loader/mod.rs`: `openai_base_url`, `chatgpt_base_url`,
+  `apps_mcp_product_sku`, `responses_api_metadata`, `model_provider`, `model_providers`, `notify`,
+  `profile`, `profiles`, two `experimental_realtime_*` URLs and `otel`). In an untrusted project the
+  whole project layer is ignored, with no warning.
+- **`mcp_servers` deep-merges per field.** A project server with a new name is added; a project
+  server that reuses a user server's name overrides only the fields it sets and inherits the rest
+  (`command`, `args`, other `env` keys). Arrays are replaced whole. A project
+  `developer_instructions` replaces the user-level one, since it is a scalar.
 ## Stealth destinations
 
 A [stealth source](../user/guides/stealth.md) writes `.codex/config.toml`, `.codex/rules/<name>.rules`
@@ -170,7 +188,7 @@ and `.agents/skills/<name>/` into a repository, none of them tracked.
 **`.codex/config.toml`.** Probed 2026-10-30 on Codex 0.165.0 (ran it, with source read at
 `rust-v0.165.0`): in a *trusted* project an untracked `.codex/config.toml` applies both
 `developer_instructions` and `mcp_servers`. Neither is on the project-local denylist
-(`PROJECT_LOCAL_CONFIG_DENYLIST`, listed in [servers.md](servers.md#codex-project-config-applies-in-a-trusted-project)).
+(`PROJECT_LOCAL_CONFIG_DENYLIST`, listed [above](#project-configtoml-applies-only-in-a-trusted-project)).
 A project `developer_instructions` **replaces** the user-level one, so the stealth source's displaces
 yours in that repository, and `check` says so when `~/.codex/config.toml` sets one. `mcp_servers`
 merges per server and per field, so a stealth source refuses a server name the user's

@@ -133,7 +133,7 @@ Not reported:
   frontmatter. Init leaves those in place too.
 
 The rule per harness is in
-[config.md](config.md#what-a-harness-loads-from-a-skills-or-agents-folder).
+[config.md](../reference/config.md#what-a-harness-loads-from-a-skills-or-agents-folder).
 
 ## Permission files with no rules
 
@@ -149,8 +149,8 @@ it empty.
 ## Files a harness locks
 
 Two files sync rewrites are ones a harness saves under a lock of its own, and both use
-proper-lockfile: Claude Code's `~/.claude.json` ([claude-code.md](claude-code.md)) and Pi's global
-`settings.json` ([pi.md](pi.md)). The lock is a directory, `<file>.lock`, made with `mkdir` at the
+proper-lockfile: Claude Code's `~/.claude.json` ([claude-code.md](../reference/claude-code.md)) and Pi's global
+`settings.json` ([pi.md](../reference/pi.md)). The lock is a directory, `<file>.lock`, made with `mkdir` at the
 path the harness derives, without resolving links, so a symlinked file is locked beside the link.
 
 The global sync takes that lock around writing such a file and around retiring it, after a
@@ -460,7 +460,7 @@ no personal tier, so it writes no block. It lists the units only the
   --force` writes the original back and carries the edited text; delete that line by hand. The
   fix would need ownership by position, which a list does not give.
 - **Pi's `/mcp` "Disable in this project" writes into the stealth source's `.pi/mcp.json`**
-  ([pi.md](pi.md#server-definitions)), which the stealth source owns whole, so it shows as `hand-edited`.
+  ([pi.md](../reference/pi.md#server-definitions)), which the stealth source owns whole, so it shows as `hand-edited`.
   `check` says so; make the change in the stealth source.
 - **The Droid user-level merge is not established.** The stealth source's `.factory/mcp.json` is written
   whole, and a server name that `~/.factory/mcp.json` already defines is refused. Not

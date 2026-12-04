@@ -1,6 +1,6 @@
 """The inverses of the three plugins renderers.
 
-Two properties, per `docs/reference/extraction.md`:
+Two properties, per `docs/tech/extraction.md`:
 
 1. `extract(render(x)) == carried(x)`. Here `carried` is a **real projection**,
    unlike hooks' identity: each harness can state only the half of a reference it

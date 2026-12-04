@@ -8,7 +8,7 @@ description: The machine configuration, the global manifest, project configurati
 Loadout uses TOML for source selection and permission rules, Markdown for instructions, skills and
 subagents, and JSON for native configuration fragments. This page is the schema. What `sync` does
 with the files it writes is described in [project setup](../guides/projects.md) and in the
-[sync reference](https://github.com/nielsmadan/loadout/blob/main/docs/reference/sync.md).
+[sync reference](https://github.com/nielsmadan/loadout/blob/main/docs/tech/sync.md).
 
 ## Machine configuration
 
@@ -134,7 +134,7 @@ module-config = ["pi/extensions/status/config.json"]
   source's `use`.
 
 See [composition](../guides/composition.md) and the
-[composition rules](https://github.com/nielsmadan/loadout/blob/main/docs/reference/composition.md).
+[composition rules](https://github.com/nielsmadan/loadout/blob/main/docs/tech/composition.md).
 
 ### Harness blocks
 
@@ -211,7 +211,7 @@ command.
 and `null` removes. A plugin reference takes `enabled = false` to switch it off, so a profile
 switches one off with a one-key fragment overlay instead of restating a list:
 `{"plugins": {"my-tools": {"enabled": false}}}`. Claude and Droid render it as `false`; Codex and
-Pi leave the plugin out. See [plugins](https://github.com/nielsmadan/loadout/blob/main/docs/reference/plugins.md)
+Pi leave the plugin out. See [plugins](https://github.com/nielsmadan/loadout/blob/main/docs/tech/plugins.md)
 for what a plugin reference holds and what each harness makes of it.
 
 Pi's plugin declaration shares `settings.json` with `lastChangelogVersion`, a cursor Pi updates
@@ -230,7 +230,7 @@ the `hooks` slice names by path, an OpenCode plugin's `.ts` file. Files under
 harness's config directory, keeping the module's formatting and any executable bit. The path is
 authored rather than derived because it has to be: `pi-subagents` reads
 `extensions/subagent/config.json`. Module configuration renders for Claude, Cursor, Devin, Droid,
-OpenCode and Pi. See [module config](https://github.com/nielsmadan/loadout/blob/main/docs/reference/module-config.md).
+OpenCode and Pi. See [module config](https://github.com/nielsmadan/loadout/blob/main/docs/tech/module-config.md).
 
 ### Codex defaults
 
@@ -616,7 +616,7 @@ order        = ["intro-claude"]
 ```
 
 This is how a destination follows a harness that keeps its config somewhere other than the
-default; the [harness reference](https://github.com/nielsmadan/loadout/blob/main/docs/reference/README.md#relocating-the-config-directory)
+default; the [harness reference](https://github.com/nielsmadan/loadout/blob/main/docs/reference/overview.md#relocating-the-config-directory)
 lists the variable each harness reads. A variable that is unset or empty takes the fallback, and an
 empty fallback counts as no fallback, so neither `${VAR}` nor `${VAR:-}` can resolve to nothing.
 
@@ -975,7 +975,7 @@ folder registered twice, a bad name or a relative path is an error naming the fi
 file that does not parse. Every `sync` and `check` reports that error with exit 3 and still runs
 the global source or the project. A file that cannot be read is a warning in a project instead. What a
 stealth source wrote is recorded in `$XDG_CONFIG_HOME/loadout/stealth-written/`, one file per stealth source
-folder; see [the sync reference](https://github.com/nielsmadan/loadout/blob/main/docs/reference/sync.md#stealth-sources).
+folder; see [the sync reference](https://github.com/nielsmadan/loadout/blob/main/docs/tech/sync.md#stealth-sources).
 
 ## Skills
 
@@ -1092,7 +1092,7 @@ variable; the value it holds never reaches a rendered file.
 This is distinct from `[mcp]` in `permissions.toml`, which controls which of a server's tools may
 be called, not which servers exist. Where each harness receives servers is in
 [harness support](harnesses.md); full detail is in
-[servers](https://github.com/nielsmadan/loadout/blob/main/docs/reference/servers.md).
+[servers](https://github.com/nielsmadan/loadout/blob/main/docs/tech/servers.md).
 
 ## Kits
 
@@ -1127,7 +1127,7 @@ Parts live under `kits/skills/`, `kits/instructions/`, `kits/mcp/` and
 `kits/permissions/`, separate from the source's active folders, and several manifests can
 reference the same part. Vendoring keeps one shared copy of a part; an update to a shared part
 lists every affected kit and asks first, and a locally modified copy blocks it. See [kits](../guides/kits.md) and the
-[kits reference](https://github.com/nielsmadan/loadout/blob/main/docs/reference/kits.md).
+[kits reference](https://github.com/nielsmadan/loadout/blob/main/docs/tech/kits.md).
 
 0.10.0 called a kit a template. Its spellings, `templates = [...]`, `[template.NAME]`,
 `loadout/templates/`, a source's `templates/` folder and `templates` in `use`, are refused with an
@@ -1160,7 +1160,7 @@ deny = ["docs/delete"]
   renders `deny` as ask. Claude and Codex use native settings;
   Droid uses session autonomy; Cursor uses `approvalMode`. `loadout sync` names the targets a stated default does not reach.
   `default = "allow"` with a deny list is weaker than it looks; see
-  [the catch-all default](https://github.com/nielsmadan/loadout/blob/main/docs/reference/README.md#the-catch-all-default).
+  [the catch-all default](https://github.com/nielsmadan/loadout/blob/main/docs/reference/overview.md#the-catch-all-default).
 - A bare `"*"` shell entry is invalid. Use the `default` key for a catch-all.
 - A plain shell entry is a prefix: `"git status"` also matches `git status --short`. An entry
   starting with `=` is exact: `"=git status"` matches that command and nothing longer. An exact

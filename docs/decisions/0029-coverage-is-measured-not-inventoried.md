@@ -22,5 +22,5 @@ references to `coverage.md` through this note:
 
 - A new behaviour needs a test that pins it; there is no row to add.
 - The state that distinguishes the OpenCode and Pi renderers, unreachable through the pipeline, is
-  recorded in [extraction.md](../reference/extraction.md), which also records each renderer's
+  recorded in [extraction.md](../tech/extraction.md), which also records each renderer's
   invertibility.

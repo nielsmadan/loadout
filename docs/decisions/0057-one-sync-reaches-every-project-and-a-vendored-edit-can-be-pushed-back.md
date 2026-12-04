@@ -14,7 +14,7 @@ the other projects. Neither worked. loadout kept no list of the projects using a
 nothing wrote from a project back into a kit source.
 
 [0014](0014-a-vendored-template-is-source-not-output.md) made a vendored copy source, and
-[docs/reference/kits.md](../reference/kits.md) left the refused case of `kit sync`
+[docs/tech/kits.md](../tech/kits.md) left the refused case of `kit sync`
 deliberately manual, naming three-way merge as the upgrade path.
 
 ## Decision

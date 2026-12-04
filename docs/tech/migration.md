@@ -13,7 +13,7 @@ known slice destination for it.
 - skills: each folder holding a `SKILL.md`. A loose file or a folder without one beside them, such
   as a `README.md` or a `shared/` folder, is no skill and stays in place; `check` reports it only
   where a harness reading the folder would load it
-  ([config.md](config.md#what-a-harness-loads-from-a-skills-or-agents-folder)). A dot entry at the
+  ([config.md](../reference/config.md#what-a-harness-loads-from-a-skills-or-agents-folder)). A dot entry at the
   top of a skills folder, such as the `.system` skills Codex installs for itself, is the harness's
   or the OS's: init neither adopts it nor stops for it, and it stays in place, as `sync` leaves it
   ([sync.md](sync.md#files-loadout-did-not-write-in-folders-it-manages))
@@ -39,18 +39,18 @@ a stealth source's `permissions.toml`.
 Droid's legacy `.factory/hooks/hooks.json` is kept in place and named the same way. Droid still
 loads it and moves it to `.factory/hooks.json` the next time it saves hooks; init run again after
 that adopts it. Hooks in a Droid `settings.json` move into the hooks slice when there is no
-`hooks.json`; see [droid.md](droid.md#hooks).
+`hooks.json`; see [droid.md](../reference/droid.md#hooks).
 
 Devin's global `config.json` is split three ways: `permissions` into the permissions source, `hooks`
 into the hooks slice, and its other keys into a `settings/devin.json` fragment. The keys Devin
 writes itself, `version`, `devin`, `shell` and `theme_mode`, are not adopted and stay in the file;
-see [devin.md](devin.md#what-devin-writes-into-configjson-itself).
+see [devin.md](../reference/devin.md#what-devin-writes-into-configjson-itself).
 
 pi-mcp-adapter's server files are kept in place and named the same way, when Pi is declared:
 `${XDG_CONFIG_HOME:-~/.config}/mcp/mcp.json`, `~/.agents/mcp.json` and `~/.agents/mcp/mcp.json`
 at global scope, and a project's `.mcp.json` when Claude is not also declared (with Claude it is
 Claude's, and adopted as that). The adapter is not supported in 1.0 and Pi's built-in MCP reads
-none of them; see [pi.md](pi.md#mcp-targets-are-tool-names).
+none of them; see [pi.md](../reference/pi.md#mcp-targets-are-tool-names).
 
 ## What discovery reads
 
@@ -124,8 +124,8 @@ The selected directory is never scanned. A dotfiles copy there (`claude/`, `.cla
 a `Makefile`) is not read; init always adopts the live deployment. Runtime state inside a listed
 tree, such as `node_modules/` or `.env`, is still excluded, and so is what a harness writes into
 its own skills or agents folder, each only in that folder: Claude Code's `skills/synced`
-([claude-code.md](claude-code.md#account-skills-skillssynced)) and Droid's two mission droids
-([droid.md](droid.md#mission-droids)).
+([claude-code.md](../reference/claude-code.md#account-skills-skillssynced)) and Droid's two mission droids
+([droid.md](../reference/droid.md#mission-droids)).
 
 ## What init refuses
 
@@ -146,7 +146,7 @@ stops at the first file it refuses.
 | `opencode-both-formats` | `opencode.json` and `opencode.jsonc` side by side: OpenCode reads both and merges them, the `.jsonc`'s keys winning; combine them into one file |
 | `invalid-native-document` | a document at a read path does not parse, or an instruction document (`CLAUDE.md`, `AGENTS.md`) is not UTF-8; the refusal names the file. Skills are copied byte for byte, so their encoding is not checked |
 | `uncarried-rule` | a permission rule the source has nowhere to hold, such as a Claude `ask` rule for a tool other than Bash or MCP, or a verdict the harness's extractor does not recognise; converting would lose it, so the conversion falls to the /loadout skill ([below](#convert-or-put-everything-back)) |
-| `uncarried-setting` | a server key, header, transport, document key or plugin policy the source has nowhere to hold, where dropping it would change what the harness does; the message lists each, followed once by what would change. See [extraction](extraction.md#values-init-cannot-carry). Also every key of a pi-permission-system config beyond its shell and MCP rules that changes what Pi allows, such as `permission.write`, a top-level `"*"` other than a global `ask`, or `yoloMode`, in one issue naming each; remove them from that file, or name only the other harnesses with `--harness`. See [pi.md](pi.md#what-init-reads-from-a-pi-config) |
+| `uncarried-setting` | a server key, header, transport, document key or plugin policy the source has nowhere to hold, where dropping it would change what the harness does; the message lists each, followed once by what would change. See [extraction](extraction.md#values-init-cannot-carry). Also every key of a pi-permission-system config beyond its shell and MCP rules that changes what Pi allows, such as `permission.write`, a top-level `"*"` other than a global `ask`, or `yoloMode`, in one issue naming each; remove them from that file, or name only the other harnesses with `--harness`. See [pi.md](../reference/pi.md#what-init-reads-from-a-pi-config) |
 | `dependency-activation` | an adopted declaration references a de-linked original instead of the copy loadout deploys |
 | `source-composition` | two originals would write different content to one source file outside the cases below; make them identical or remove one. Also a Codex rules file holding a statement adoption cannot carry, quoted with its line; see [extraction](extraction.md#a-hand-written-codex-rules-file). Also a folder in a skills folder that holds `SKILL.md` only below its top, such as `team/review/SKILL.md`, named by its path: the source holds each skill at the top of `skills/`, so move each one up and run init again |
 | `source-exists`, `initialized-source`, `initialized-conflict` | the source directory already holds conflicting loadout source |
@@ -408,7 +408,7 @@ render fills, using the global de-link's topology (`_topology` in `migration_tra
 and drops the link from the index. The folder the link led to stays as it was. An entry there
 that loadout does not render is left behind rather than linked back, since a link back would be
 committed; that is safe only for an entry the harness would not load, such as a folder with no
-`SKILL.md` ([config.md](config.md#what-a-harness-loads-from-a-skills-or-agents-folder)), so for
+`SKILL.md` ([config.md](../reference/config.md#what-a-harness-loads-from-a-skills-or-agents-folder)), so for
 any other init refuses before changing anything
 ([0034](../decisions/0034-init-de-links-a-project-skills-folder-linked-inside-the-repository.md)).
 After applying, init says that the folder is now a real one loadout renders, that nothing in it

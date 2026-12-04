@@ -121,7 +121,7 @@ into them (permissions, MCP servers, plugins) and keeps the rest; see
 
 What init does with a symlinked harness folder, copies that are identical across harnesses,
 `.claude/settings.local.json` and the `.agents/skills` folder is in the
-[migration reference](https://github.com/nielsmadan/loadout/blob/main/docs/reference/migration.md).
+[migration reference](https://github.com/nielsmadan/loadout/blob/main/docs/tech/migration.md).
 
 ## What sync generates
 
@@ -141,9 +141,9 @@ A missing `permissions.toml` means the same as an empty one. The harnesses you d
 loadout own their permission keys, not the file's existence, so without it `sync` writes each key
 empty and clears whatever rules were there. Deleting the file clears your rules on the next sync,
 just as emptying it does. Rules loadout did not write are refused first; see
-[what sync protects](https://github.com/nielsmadan/loadout/blob/main/docs/reference/sync.md#files-modified-outside-loadout).
+[what sync protects](https://github.com/nielsmadan/loadout/blob/main/docs/tech/sync.md#files-modified-outside-loadout).
 Which permission files are written with no rules in them is in the same
-[reference](https://github.com/nielsmadan/loadout/blob/main/docs/reference/sync.md#permission-files-with-no-rules).
+[reference](https://github.com/nielsmadan/loadout/blob/main/docs/tech/sync.md#permission-files-with-no-rules).
 
 ### Skills
 

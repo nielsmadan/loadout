@@ -15,7 +15,7 @@ Devin CLI was added 2026-11-20 and has a Summary column only; its per-kind detai
 [devin.md](devin.md), against 3000.14.30821.
 
 This page records *where things are*. Matcher semantics and rendering behaviour live in the
-per-harness pages; [README.md](README.md) indexes those.
+per-harness pages; [overview.md](overview.md) indexes those.
 
 A module's *own* configuration is not one of the eight and gets no row in the summary — it
 belongs to the module rather than the harness, and only Pi's is enumerated here. See
@@ -107,7 +107,7 @@ Both halves are now closed, in the direction the vocabulary always meant. The po
 to **`mcp-permissions`** — its outputs already said so (`mcp-permissions.json`,
 `mcp-permissions.toml`) — which freed `mcp` for what the table below, and every upstream document,
 already meant by it: server definitions. `mcp` now renders `<source>/mcp.toml` to nine of the ten
-harness/scope destinations, all but Codex's project scope; see [servers.md](servers.md) for the
+harness/scope destinations, all but Codex's project scope; see [servers.md](../tech/servers.md) for the
 slice — the format, why Pi's project destination is `.pi/mcp.json`, why Codex's project source
 has none (only a stealth source writes one), and how Claude's global entry co-owns `.claude.json`.
 
@@ -371,7 +371,7 @@ rewrite the system prompt, `render` transforms display — so this is not a subs
 
 loadout bridges both by **generating the code**: a plugin for OpenCode, an extension for Pi. The
 event mapping, what each can and cannot express, and the payload fields neither can supply are in
-[hooks-adapters.md](hooks-adapters.md).
+[hooks-adapters.md](../tech/hooks-adapters.md).
 
 ## mcp
 
@@ -398,14 +398,14 @@ support for sessions. Pi then does not read `mcp.json` or connect its servers in
 a top-level `mcpServers` map — where `claude mcp add-json --scope user` writes — so loadout owns
 that one key and leaves the rest of the file to the harness, exactly as it does for Codex's
 `config.toml`. It staged an input file for `claude mcp add-json` until 2026-09-04; see
-[servers.md](servers.md#claudes-global-entry-writes-claudejson) for why that was wrong and what
+[servers.md](../tech/servers.md#claudes-global-entry-writes-claudejson) for why that was wrong and what
 it cost.
 
 **loadout's own `mcp` slice reproduces this table's shape rather than fighting it.** It writes `.mcp.json`
 directly at Claude's project scope and owns `mcpServers` in `.claude.json` globally, writes
 Droid's `mcp.json` and OpenCode's `mcp` key at both scopes and Pi's global `mcp.json`, and writes
 Codex's global `[mcp_servers.*]` into `config.toml` directly, owning that key and leaving the rest
-of the file alone. See [servers.md](servers.md).
+of the file alone. See [servers.md](../tech/servers.md).
 
 ## plugins
 
@@ -437,7 +437,7 @@ at all — a plugin is on because its `.ts` file exists, with dependencies in an
 `package.json`.
 
 What loadout renders from one portable reference, and what it reports instead of writing, is in
-[plugins.md](plugins.md).
+[plugins.md](../tech/plugins.md).
 
 ## skills
 
@@ -594,7 +594,7 @@ Distinct from both plugins (enablement) and settings (the harness's own file): t
 configuration an installed module reads for itself. Pi fixes the directory and leaves the
 filename to each module, so there are two shapes in use and neither is derivable from a
 module's name. Enumerated, with the verified negatives, in
-[module-config.md](module-config.md); loadout renders it at global scope for Claude, Droid,
+[module-config.md](../tech/module-config.md); loadout renders it at global scope for Claude, Droid,
 OpenCode and Pi.
 
 ## Managed / enterprise tier

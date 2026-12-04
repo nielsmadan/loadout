@@ -1,8 +1,8 @@
 # Generated hook adapters
 
 Claude, Codex, Cursor, Devin and Droid read a hook document (Cursor's is translated from the
-source's Claude shape, see [cursor.md](cursor.md#what-loadout-writes); Devin's keeps that shape and
-translates tool matchers to Devin's tool names, see [devin.md](devin.md#hooks)). **OpenCode and Pi
+source's Claude shape, see [cursor.md](../reference/cursor.md#what-loadout-writes); Devin's keeps that shape and
+translates tool matchers to Devin's tool names, see [devin.md](../reference/devin.md#hooks)). **OpenCode and Pi
 register hooks in code**, so
 loadout generates the code — an OpenCode plugin and a Pi extension, both rendered by
 `src/loadout/adapters.py`.
@@ -15,7 +15,7 @@ event surface is larger than Claude's.
 | OpenCode | `${XDG_CONFIG_HOME:-~/.config}/opencode/plugins/loadout-hooks.js` | `export const LoadoutHooks = async ({directory}) => ({…})` |
 | Pi | `${PI_CODING_AGENT_DIR:-~/.pi/agent}/extensions/loadout-hooks.ts` | `export default function (pi: ExtensionAPI)` |
 
-Auto-discovery of both directories is recorded in [config.md](config.md). Pi loads `.ts` through
+Auto-discovery of both directories is recorded in [config.md](../reference/config.md). Pi loads `.ts` through
 jiti, so there is no build step between the generated file and execution.
 
 ## Sources
@@ -24,9 +24,9 @@ jiti, so there is no build step between the generated file and execution.
 |---|---|
 | OpenCode's hook signatures | `@opencode-ai/plugin@1.17.0` → `dist/index.d.ts` — **typed** |
 | OpenCode's `Permission` shape | `@opencode-ai/sdk@1.17.0` → `dist/gen/types.gen.d.ts:369` |
-| OpenCode's plugin directory | upstream `opencode.ai/docs/plugins`, and config.md |
+| OpenCode's plugin directory | upstream `opencode.ai/docs/plugins`, and [config.md](../reference/config.md) |
 | Pi's events, block and mutate contracts | shipped `docs/extensions.md`, 2,988 lines |
-| Claude's matcher semantics | binary 2.1.233, function reproduced below |
+| Claude's matcher semantics | binary 2.1.233, function reproduced in [claude-code.md](../reference/claude-code.md#hook-matchers) |
 
 All four are reproducible without a credential: `npm pack @opencode-ai/plugin@1.17.0`,
 `npm pack @opencode-ai/sdk@1.17.0`, and Pi's docs ship inside its npm package.
@@ -92,20 +92,9 @@ and nothing failed when it became so.
 
 ## What is not reproduced
 
-**Claude's matcher is two branches, and only one of them is a regex.** From the 2.1.233 binary:
-
-```js
-if (!t || t === "*") return true
-if (/^[a-zA-Z0-9_|]+$/.test(t))
-  return t.split("|").map(trim).filter(Boolean).….includes(e)   // exact string
-try { return new RegExp(t).test(e) } catch { warn(…); return false }
-```
-
-So `Bash|Edit` is an **exact-string set**, not a pattern — Claude itself warns "Hook matcher
-`mcp__server` matches no tool (it is compared as an exact string)". `mcp__*` reaches the regex
-branch only because `*` falls outside the simple character class, where an unanchored `.test`
-happens to match. Treating every matcher as a regex would silently widen the simple ones, so
-`Bash` would also guard `Bashful`.
+Claude's hook matcher is an exact-string set or, failing the simple character class, an
+unanchored regex — the 2.1.233 function and its consequences are in
+[claude-code.md](../reference/claude-code.md#hook-matchers).
 
 The adapters reproduce both branches. They do **not** reproduce the two derived name sets Claude
 also tests a pattern against — tool aliases and MCP name variants — because those expansions are

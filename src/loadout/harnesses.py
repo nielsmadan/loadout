@@ -88,7 +88,7 @@ CLAUDE_IMPORTS: dict[str, frozenset[str]] = {
 
 # Destinations carry each harness's config-directory variable rather than a
 # literal path. The variables differ in name and in kind, and two of OpenCode's
-# look right and are not — see docs/reference/README.md, which records how each
+# look right and are not — see docs/reference/overview.md, which records how each
 # was verified. Keeping them here means a manifest never spells one out.
 GLOBAL_PRESET: dict[str, dict[str, SliceOutput]] = {
     "claude": {
@@ -134,7 +134,7 @@ GLOBAL_PRESET: dict[str, dict[str, SliceOutput]] = {
         # `claude mcp add-json` until 2026-09-04, which could add a server but
         # never update or remove one; apply_json closes that. The owned set is
         # static, so no record is needed — unlike Codex, whose key names are the
-        # user's. See docs/reference/servers.md.
+        # user's. See docs/tech/servers.md.
         "mcp": SliceOutput(
             renderer="claude-servers",
             destination="${CLAUDE_CONFIG_DIR:-~}/.claude.json",

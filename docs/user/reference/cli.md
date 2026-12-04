@@ -100,7 +100,7 @@ with the same kind per path, and `notes`, and exits with the same code as `check
 
 How `sync`
 tells its own output from an edit, what it retires, and what it leaves alone is described in
-[what sync protects, retires and reports](https://github.com/nielsmadan/loadout/blob/main/docs/reference/sync.md).
+[what sync protects, retires and reports](https://github.com/nielsmadan/loadout/blob/main/docs/tech/sync.md).
 A refused `sync` prints the diff for each file it refuses; when the terminal shortens it, the
 whole diff is in `$XDG_STATE_HOME/loadout/sync-abort.diff`. A file holding what looks like a secret
 is never diffed: one line names it, so read the file directly.
@@ -118,7 +118,7 @@ render one.
 
 `check --staged` reads the index Git supplies, including `GIT_INDEX_FILE`, and needs git: when it
 cannot run git it exits 3 and says so. Its inputs, refusals and timing are in
-[Git integration](https://github.com/nielsmadan/loadout/blob/main/docs/reference/git-integration.md).
+[Git integration](https://github.com/nielsmadan/loadout/blob/main/docs/tech/git-integration.md).
 
 JSON output (`init --json`, `check --json`) is not covered by a stability promise in 1.0.
 
@@ -402,13 +402,13 @@ migration while refreshing the saved harness default.
 Global init discovers existing configuration in live harness roots and the selected directory.
 Under a harness root it reads only the paths loadout manages and leaves everything else alone
 unread, so runtime state, `.DS_Store` files and notes never stop it; the
-[list](https://github.com/nielsmadan/loadout/blob/main/docs/reference/migration.md#what-discovery-reads)
+[list](https://github.com/nielsmadan/loadout/blob/main/docs/tech/migration.md#what-discovery-reads)
 is per harness. Init always reads the live deployment, never a dotfiles copy of it in the selected
 directory, and has no option to point it elsewhere. A `~/.claude` symlinked into a dotfiles repo,
 or one made of per-file links, is adopted by de-linking it: loadout's outputs become real files,
 everything else links back into the repo, and the repo is left unchanged. Init names each link it
 replaced and which later additions to the repo will not appear; see
-[symlinked deployments](https://github.com/nielsmadan/loadout/blob/main/docs/reference/migration.md#symlinked-deployments).
+[symlinked deployments](https://github.com/nielsmadan/loadout/blob/main/docs/tech/migration.md#symlinked-deployments).
 
 A conflicting machine registration needs `--registration replace`, or at a terminal an answer to
 the prompt. `--registration keep` is offered only for a source that is already initialised:
@@ -425,7 +425,7 @@ trees stay where their harness reads them; loadout neither moves nor ignores the
 adds to `.gitignore` are removed from the index, which stages their removal; the closing line names
 them. Init never creates a project's repository. How it treats symlinked folders, identical copies
 across harnesses, `.claude/settings.local.json` and `.agents/skills` is in the
-[migration reference](https://github.com/nielsmadan/loadout/blob/main/docs/reference/migration.md).
+[migration reference](https://github.com/nielsmadan/loadout/blob/main/docs/tech/migration.md).
 `init project` needs no machine config: it uses `--harness` or discovery, and closes by noting that
 global scope is not configured. When the registered global source keeps its `loadout.toml` at the
 repository's top level, the repository can also hold a project: `init project` there previews,
@@ -438,7 +438,7 @@ initialised and changes nothing; it does not reinterpret an existing source.
 **What init leaves for you.** A skill or subagent whose copies differ between harnesses, or a
 project `CLAUDE.md` that disagrees with `AGENTS.md`, does not stop init: that one item is left in
 place and reported for the `/loadout` skill to merge, and everything else is adopted; see
-[what init leaves out](https://github.com/nielsmadan/loadout/blob/main/docs/reference/migration.md#what-init-leaves-out).
+[what init leaves out](https://github.com/nielsmadan/loadout/blob/main/docs/tech/migration.md#what-init-leaves-out).
 When no original states a shell catch-all for OpenCode, or for Pi's permission extension at
 global scope, the first render seeds one of `ask` and the preview notes it, for example `OpenCode
 will now ask before any shell command no rule allows or denies; set [shell] default in the source to
@@ -448,7 +448,7 @@ A dot entry at the top of a skills folder, such as the `.system` skills Codex in
 is the harness's own: init neither adopts it nor stops for it, and it stays where it is, as `sync`
 leaves it.
 Configuration init cannot carry is refused instead; see
-[what init refuses](https://github.com/nielsmadan/loadout/blob/main/docs/reference/migration.md#what-init-refuses).
+[what init refuses](https://github.com/nielsmadan/loadout/blob/main/docs/tech/migration.md#what-init-refuses).
 Loadout 1.0 carries only Pi's shell and MCP rules, so a pi-permission-system config holding any
 other key the extension acts on, such as `"write": "deny"`, a top-level `"*"` other than `ask`, or
 `"yoloMode": true`, is refused with `uncarried-setting`, naming each key and the file. At project
@@ -462,7 +462,7 @@ and not carried.
 A file holding a secret is adopted as it is: the preview and `--json` (`secrets`) name each source
 file that looks like it holds one, so keep the source's remote private or move the secret into an
 environment variable; see
-[what init keeps private](https://github.com/nielsmadan/loadout/blob/main/docs/reference/migration.md#what-init-keeps-private).
+[what init keeps private](https://github.com/nielsmadan/loadout/blob/main/docs/tech/migration.md#what-init-keeps-private).
 
 **First render.** Init finishes with the first render. It compares what loadout would write with
 what is on disk, writes it and says so when the two match, names a file that only gains loadout's
@@ -485,7 +485,7 @@ scope or `--registration` names that option and not the skill. An init killed pa
 backup, and the next `init` puts it back before anything else: at a terminal it asks first, puts
 the paths back on yes, says to run init again and exits 0, and exits 2 on no; without a terminal it
 exits 2 with `"status": "interrupted"`. See
-[convert or put everything back](https://github.com/nielsmadan/loadout/blob/main/docs/reference/migration.md#convert-or-put-everything-back).
+[convert or put everything back](https://github.com/nielsmadan/loadout/blob/main/docs/tech/migration.md#convert-or-put-everything-back).
 
 `loadout integrate skill copy --harness NAME` (repeatable) copies the bundled skill as it is into
 `~/.claude/skills/loadout` for Claude, `~/.factory/skills/loadout` for Droid and
@@ -714,7 +714,7 @@ the generated script rather than by the command they invoke. A hook without that
 never touched, whoever wrote it. A hook that loadout wrote for a different source in the same
 repository is left alone too. In a shared hooks directory it says so before removing; a directory
 outside the repository is refused. `--yes` skips the confirmation prompt, and is required without
-a terminal. See [Git integration](https://github.com/nielsmadan/loadout/blob/main/docs/reference/git-integration.md)
+a terminal. See [Git integration](https://github.com/nielsmadan/loadout/blob/main/docs/tech/git-integration.md)
 for alternate indexes, worktrees, profiles and what happens when a post-checkout or post-merge
 sync fails.
 

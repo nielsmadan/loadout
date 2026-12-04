@@ -53,7 +53,7 @@ harness. No such case exists today.
 harness-specific trees are left in place. A project uses `loadout/config.toml`; a global
 source uses `<selected-directory>/loadout/loadout.toml`, and machine registration points at that
 manifest. Private source stays local and is absent from public clones. See
-[migration](reference/migration.md) and the [executed corpus](tests/init-corpus/README.md).
+[migration](tech/migration.md) and the [executed corpus](tests/init-corpus/README.md).
 
 ### Global scope — shipped
 
@@ -133,7 +133,7 @@ Claude's fourth non-skill file is
 instruction outputs — OpenCode's `mcp` key composes into `opencode.json`, an
 existing output, so it adds no file of its own; Droid adds `.factory/mcp.json` and Pi
 `.pi/mcp.json`; Codex has no project `mcp` destination
-(see [reference/servers.md](reference/servers.md)). `.codex/config.toml`, in the system this
+(see [tech/servers.md](tech/servers.md)). `.codex/config.toml`, in the system this
 replaces, turned out to be a one-byte leftover of the old tooling rather than a real output, so
 the port does not reproduce it.
 
@@ -345,7 +345,7 @@ into them.
 - **Where the team tracks the harness's only project file**, a personal change for that harness
   has nowhere to go: the ✗ cells above. This is a limit of the harness, not of loadout.
 - **Codex has no shared project MCP route.** Project scope writes no `.codex/config.toml`; see
-  [servers.md](reference/servers.md#codex-project-config-applies-in-a-trusted-project).
+  [servers.md](tech/servers.md#codex-project-config-applies-in-a-trusted-project).
 - **Every checkout means every path the pattern matches.** A clone outside the pattern gets nothing
   until the pattern is widened.
 - **`loadout/settings/local/` is still a second personal mechanism in a loadout repository**
@@ -367,11 +367,11 @@ into them.
   from `~/ac` on 2026-08-31 (`a4e1228`), closing
   [0007](decisions/0007-loadout-owns-all-agent-configuration.md)'s consequence that it would
   disappear rather than shrink. See
-  [reference/kits.md](reference/kits.md) and
+  [tech/kits.md](tech/kits.md) and
   [0014](decisions/0014-a-vendored-template-is-source-not-output.md).
 - MCP **server definitions shipped** on 2026-08-24 — `mcp` now renders `<source>/mcp.toml` to
   eight of the ten harness/scope destinations, all but Codex's and Pi's project scope; see
-  [reference/servers.md](reference/servers.md).
+  [tech/servers.md](tech/servers.md).
   **`~/ac` cut over on 2026-08-29** (`48126e0`): the source is `loadout/mcp.toml`, `preserve =
   ["mcp"]` is gone from the manifest, and `mcp/servers.toml` and `mcp/sync.py` are deleted. Not to
   be confused with the

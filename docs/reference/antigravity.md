@@ -19,7 +19,7 @@ Alone among the harnesses checked, Antigravity offers **no environment variable 
 its config directory**: `~/.gemini/antigravity-cli/settings.json` is built from `$HOME` and
 nothing else.
 Verified 2026-08-09 against `agy` 1.1.11 by scanning every `AGY_*` / `ANTIGRAVITY_*` /
-`GEMINI_*` name in the binary. See [Relocating the config directory](README.md#relocating-the-config-directory).
+`GEMINI_*` name in the binary. See [Relocating the config directory](overview.md#relocating-the-config-directory).
 
 ## Resolution
 
@@ -38,7 +38,7 @@ wildcard syntax is documented — so entries ending in `*` are skipped exactly a
 for Codex, and fall through to runtime approval.
 
 Matching is positional, so Antigravity is in the same wrapper-bypass class as Codex. See
-[README](README.md#the-wrapper-command-bypass).
+[overview](overview.md#the-wrapper-command-bypass).
 
 ## Gotcha: headless mode ignores the allowlist entirely
 

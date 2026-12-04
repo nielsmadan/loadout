@@ -171,13 +171,13 @@ know is there before trusting that it matches nothing. Neither party had this ru
 session hit it re-running the author's mutation claim, and caught it by grepping for the marker
 rather than trusting the pass.
 
-**In `docs/reference/`, a negative claim carries its source inline** ("verified negative: no
-`~/.agents/` in the 1.1.11 binary"). A bare "none" is not reviewable, and this rule fails
-silently when left to memory.
+**In `docs/reference/`, and wherever `docs/tech/` states a harness fact, a negative claim carries
+its source inline** ("verified negative: no `~/.agents/` in the 1.1.11 binary"). A bare "none" is
+not reviewable, and this rule fails silently when left to memory.
 
 ## Architecture
 
-The implementation path, renderer ownership boundaries, extraction flow, and source-resolution cache are documented in [docs/reference/architecture.md](docs/reference/architecture.md).
+The implementation path, renderer ownership boundaries, extraction flow, and source-resolution cache are documented in [docs/tech/architecture.md](docs/tech/architecture.md).
 
 ## Docs
 
@@ -187,11 +187,12 @@ The implementation path, renderer ownership boundaries, extraction flow, and sou
   `reference/configuration.md` is canonical for the schema at both scopes
 - `src/loadout/_skills/loadout/` — the bundled skill; agents follow it literally, so it is
   behaviour-sensitive and changes with the behaviour it describes
+- `docs/overview.md` — index of the whole docs tree
 - `docs/scopes.md` — what loadout is for, the scope model, committed vs personal
-- `docs/reference/` — per-harness matcher semantics, pattern shapes, verified quirks
-- `docs/reference/sync.md` — the sync guard, retirement, unmanaged files
-- `docs/reference/extraction.md` — the renderers run backwards: what round-trips, what is reported
-- `docs/reference/kits.md` — linked vs vendored, name resolution, the content hash, sync
+- `docs/tech/` — how loadout is built (architecture, sync guard, extraction, kits, renderers);
+  `overview.md` indexes it
+- `docs/reference/` — external harnesses only: per-harness matcher semantics, pattern shapes,
+  verified quirks; `overview.md` holds the cross-harness tables
 - `docs/decisions/` — ADRs; append-only, superseded rather than edited
 - `docs/releasing.md` — versioned packages and Homebrew distribution
 - `docs/publishing.md` — previewing, building and publishing the site

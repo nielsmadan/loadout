@@ -195,7 +195,7 @@ Left as they are on purpose; each says what it costs.
   `opencode.json` is not established: its binary is unreadable from the sandbox.
 - **Devin's `config.json` is read as plain JSON.** Devin accepts comments in it and keeps them
   when it writes the file itself, but loadout cannot parse them, so sync refuses a `config.json`
-  that holds one rather than drop it ([devin.md](devin.md#what-loadout-writes)).
+  that holds one rather than drop it ([devin.md](../reference/devin.md#what-loadout-writes)).
 - **The guard judges `~/.claude.json` and Pi's `settings.json` before their harness lock is
   taken.** Sync's write of `~/.claude.json` merges again inside the lock, so Claude's own keys
   survive, but a Claude save to a key loadout owns that lands between the guard and the write is

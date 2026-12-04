@@ -44,7 +44,7 @@ configuration.** Recorded as an amendment rather than a silent reinterpretation.
 
 ## Amendment (2026-09-03): this ADR does not govern external invocation
 
-It was cited three times — `agents.py`, [servers.md](../reference/servers.md#claudes-global-entry-is-staged-not-written)
+It was cited three times — `agents.py`, [servers.md](../tech/servers.md#claudes-global-entry-writes-claudejson)
 and [config.md](../reference/config.md#mcp) — for the proposition that "render and invoke stay
 separate (ADR 0004)", used to justify staging Claude's global MCP servers to a file that
 something else feeds to `claude mcp add-json`.

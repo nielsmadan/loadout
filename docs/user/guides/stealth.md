@@ -272,7 +272,7 @@ them and points here. Details are in
   re-spelled when the file is rewritten (`1.23e-05` for `0.0000123`). The value does not change.
 
 How the record, the locks and retirement work is described in
-[what sync protects, retires and reports](https://github.com/nielsmadan/loadout/blob/main/docs/reference/sync.md#stealth-sources).
+[what sync protects, retires and reports](https://github.com/nielsmadan/loadout/blob/main/docs/tech/sync.md#stealth-sources).
 
 ## Upgrading from 0.10.0
 

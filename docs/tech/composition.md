@@ -54,7 +54,7 @@ content exists once.
 
 Fragments composed into one slice share its ownership of the keys it writes into a shared
 document. A fragment dropping a key does not end that claim at once: the record of owned keys
-beside the fragment (`<name>.owned`, see [codex.md](codex.md)) keeps it owned for the sync that
+beside the fragment (`<name>.owned`, see [codex.md](../reference/codex.md)) keeps it owned for the sync that
 strips it, so the removal reaches the deployed document without touching the harness's own keys.
 
 Skill and module selection changes the generated item set. The override operator does not

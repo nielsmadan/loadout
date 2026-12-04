@@ -86,7 +86,7 @@ class Rules:
     opencode_extra: Mapping[str, str] = field(default_factory=dict)
     # The verdict for everything no rule matches. None means unstated, which is
     # not the same as "ask"; not every renderer can carry one — see
-    # docs/reference/README.md#the-catch-all-default.
+    # docs/reference/overview.md#the-catch-all-default.
     default: Decision | None = None
 
     @property

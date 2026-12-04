@@ -89,7 +89,7 @@ The parts live at `kits/instructions/typescript.md`, `kits/skills/review-typescr
 `kits/mcp/github.toml` and `kits/permissions/node.toml`. Projects use the manifest's
 name, `nextjs`, exactly as they use a directory kit's. A directory and a manifest with the
 same name are ambiguous and refused. The
-[kit reference](https://github.com/nielsmadan/loadout/blob/main/docs/reference/kits.md#shared-catalog-parts)
+[kit reference](https://github.com/nielsmadan/loadout/blob/main/docs/tech/kits.md#shared-catalog-parts)
 covers the catalog rules.
 
 ## Apply it to a project

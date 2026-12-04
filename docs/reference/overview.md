@@ -1,39 +1,20 @@
 # Harness reference
 
-How each supported harness handles permissions, and what `loadout` emits for it.
+How each supported harness handles permissions, and what `loadout` emits for it. This folder
+records how the external harnesses behave; how loadout itself is built is indexed in
+[tech/overview.md](../tech/overview.md).
 
 [config.md](config.md) is the other axis: where each harness keeps each of the eight kinds of
 configuration — settings, instructions, permissions, hooks, mcp, plugins, skills, agents — at global
 and project scope. Start there when the question is *which file*; start here when it is *what
 the matcher does*.
 
-[plugins.md](plugins.md) is one slice across all of them: the portable plugin reference, what
-each harness makes of it, and which half of it each one has to drop.
-
-[models.md](models.md) is another cross-cutting slice: where each harness lets a model be pinned
+[models.md](models.md) is a cross-cutting slice: where each harness lets a model be pinned
 on a skill or a subagent, and the value each one accepts.
 
-[extraction.md](extraction.md) runs the tables here backwards: what each rendered artifact can
-be read back into, which pattern forms have to be collapsed, and what is reported rather than
-guessed at.
-
-[migration.md](migration.md) is what `loadout init` does to an existing setup: which paths it
-reads, what it adopts into source and what it leaves in place, what it refuses, what it keeps
-private, and how it puts everything back when a conversion fails.
-
-[composition.md](composition.md) maps profile inheritance, fragment composition, native input
-layers and named-item overrides to their operators, ownership and scope boundaries.
-
-[kits.md](kits.md) covers project kits: catalog and directory forms, linked
-versus vendored, name resolution and the content hash `kit sync` compares against.
-[module-config.md](module-config.md) is the slice that copies a module's own configuration to the
-path it reads, and [hooks-adapters.md](hooks-adapters.md) the code adapters that carry hooks to
-OpenCode and Pi. [servers.md](servers.md) is the `mcp` slice, server definitions.
-[sync.md](sync.md) is what `sync` refuses, retires and reports unmanaged in both scopes,
-[git-integration.md](git-integration.md) is `check --staged` and the git hooks, and
-[architecture.md](architecture.md) maps the modules for anyone changing the code.
-
-One file per harness. Each records **what was verified** (with the date and version it
+One file per harness — [Claude Code](claude-code.md), [Codex](codex.md), [Cursor](cursor.md),
+[Devin](devin.md), [Droid](droid.md), [OpenCode](opencode.md), [Pi](pi.md) and
+[Antigravity](antigravity.md). Each records **what was verified** (with the date and version it
 was verified against) separately from **what upstream documents**. When a harness
 changes, re-check the verified claims first — they are the ones this project's output
 depends on, and the ones a docs page will not tell you have changed.
@@ -175,7 +156,7 @@ place in the permissions slice where a weaker verdict can beat a stronger one.
 
 `ask` is what an unstated key already renders. Writing it changes no bytes *within one tier*,
 which is why extraction reads such a document back as unstated (see
-[extraction](extraction.md)). Across tiers the two differ, because only a stated value votes.
+[extraction](../tech/extraction.md)). Across tiers the two differ, because only a stated value votes.
 
 Across tiers the strictest *stated* default wins, the same resolution a rule gets (ADR 0002).
 A tier that never mentions the key does not vote — otherwise any project source would silently
@@ -209,7 +190,7 @@ refuses to emit, which is milestone 4.
 
 `[mcp]` tool-approval policy does not land the same way shell policy does, and it is worth stating
 once rather than rediscovering per harness — especially since `mcp` also names a completely
-different slice, server *definitions* ([servers.md](servers.md),
+different slice, server *definitions* ([servers.md](../tech/servers.md),
 [config.md](config.md#mcp--retracted-as-a-gap-and-built)). This table is about the policy half
 only.
 

@@ -95,9 +95,9 @@ Symbols are stable across checkouts; line numbers are not, so find each by name.
 | File | Add |
 |---|---|
 | `docs/reference/<harness>.md` | new: destinations, each slice's mechanism and matcher semantics, version-stamped evidence, quoted upstream lines, verified negatives with their source inline. Model: `droid.md`, `pi.md` |
-| `docs/reference/README.md` | the cross-cutting rules (order, globs, exact entries, catch-all, relocating the config directory) and the upstream documentation table |
+| `docs/reference/overview.md` | the cross-cutting rules (order, globs, exact entries, catch-all, relocating the config directory) and the upstream documentation table |
 | `docs/reference/config.md` | the per-category column |
-| `docs/reference/servers.md`, `hooks-adapters.md`, `plugins.md`, `models.md`, `module-config.md`, `extraction.md`, `migration.md`, `sync.md`, `architecture.md` | the harness's row or section in each |
+| `docs/reference/models.md`; `docs/tech/servers.md`, `hooks-adapters.md`, `plugins.md`, `module-config.md`, `extraction.md`, `migration.md`, `sync.md`, `architecture.md` | the harness's row or section in each |
 | `docs/decisions/` | an ADR for adopting it, measured against 0012's reasons for dropping Antigravity. ADRs are append-only, so don't edit old ones |
 | `docs/user/reference/harnesses.md` | both scope tables, plus setup notes |
 | `docs/user/reference/cli.md`, `reference/configuration.md`, `guides/*.md`, `troubleshooting.md`, `index.md`, `getting-started.md` | harness lists, the "What sync generates" table, the project output count |

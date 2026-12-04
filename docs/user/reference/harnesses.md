@@ -86,7 +86,7 @@ rules in the order required by last-match matchers. It cannot make every matcher
 Allowing a command that launches other commands, such as a shell interpreter, can make narrower
 deny rules ineffective. Review broad permissions using the harness's actual enforcement model.
 
-The [maintainer's matching research](https://github.com/nielsmadan/loadout/blob/main/docs/reference/README.md)
+The [maintainer's matching research](https://github.com/nielsmadan/loadout/blob/main/docs/reference/overview.md)
 records the version-specific evidence and detailed examples.
 
 ## OpenCode skills

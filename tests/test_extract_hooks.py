@@ -1,7 +1,7 @@
 """The inverse of the hook renderers: Claude's and Codex's `hooks` value, and Droid's
 standalone `hooks.json`, which is the event map itself.
 
-Two properties, per `docs/reference/extraction.md`:
+Two properties, per `docs/tech/extraction.md`:
 
 1. `extract(render(x)) == carried(x)`. For hooks `carried` is **identity** —
    both renderers deep-copy and translate nothing, because the ABI is Claude's

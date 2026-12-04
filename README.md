@@ -139,7 +139,7 @@ The full schema, from the machine config to permission rules and both source lay
   [harness support](docs/user/reference/harnesses.md)
 - [Troubleshooting](docs/user/troubleshooting.md)
 - [Scopes](docs/scopes.md): what loadout is for, and committed versus personal configuration
-- [Harness reference](docs/reference/README.md): matcher semantics, verified quirks, and how
-  [sync](docs/reference/sync.md), [init](docs/reference/migration.md) and
-  [Git integration](docs/reference/git-integration.md) behave
+- [Harness reference](docs/reference/overview.md): matcher semantics and verified quirks
+- [Internals](docs/tech/overview.md): how [sync](docs/tech/sync.md), [init](docs/tech/migration.md)
+  and [Git integration](docs/tech/git-integration.md) behave
 - [Decisions](docs/decisions/): the architecture decision records

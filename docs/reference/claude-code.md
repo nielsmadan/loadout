@@ -21,7 +21,7 @@ MCP server configuration and per-project state live in `~/.claude.json`, not in
 `CLAUDE_CONFIG_DIR` replaces `~/.claude` wherever it appears — `settings.json`, `CLAUDE.md`,
 `ide/`, `teams/` — and `~/.claude.json` moves with it, resolving to
 `$CLAUDE_CONFIG_DIR/.claude.json`. Verified 2026-08-09 against 2.1.226. See
-[Relocating the config directory](README.md#relocating-the-config-directory).
+[Relocating the config directory](overview.md#relocating-the-config-directory).
 
 ## Resolution
 
@@ -73,6 +73,23 @@ wrapper stripped — so `Bash(git status)` matches `git status` and `FOO=1 git s
 So `:*` matches both the bare command and the command with arguments. This syntax is
 Claude-specific — do not carry it into another harness's output.
 
+## Hook matchers
+
+**Claude's matcher is two branches, and only one of them is a regex.** From the 2.1.233 binary:
+
+```js
+if (!t || t === "*") return true
+if (/^[a-zA-Z0-9_|]+$/.test(t))
+  return t.split("|").map(trim).filter(Boolean).….includes(e)   // exact string
+try { return new RegExp(t).test(e) } catch { warn(…); return false }
+```
+
+So `Bash|Edit` is an **exact-string set**, not a pattern — Claude itself warns "Hook matcher
+`mcp__server` matches no tool (it is compared as an exact string)". `mcp__*` reaches the regex
+branch only because `*` falls outside the simple character class, where an unanchored `.test`
+happens to match. Treating every matcher as a regex would silently widen the simple ones, so
+`Bash` would also guard `Bashful`.
+
 ## What loadout emits
 
 From `GLOBAL_PRESET["claude"]` in `harnesses.py` and `PROJECT_PRESET["claude"]` in `project.py`.
@@ -84,7 +101,7 @@ Global paths are under `${CLAUDE_CONFIG_DIR:-~/.claude}` unless shown otherwise.
 | hooks | the `hooks` key of `settings.json` | not in the project preset |
 | plugins | the `enabledPlugins` key of `settings.json` | not in the project preset |
 | mcp-permissions | `mcp-permissions.json`, fully owned `PermissionRequest` hook policy, written only when `[mcp]` has a rule | `.claude/mcp-permissions.json`, the same |
-| MCP server definitions | the `mcpServers` key of `${CLAUDE_CONFIG_DIR:-~}/.claude.json` ([servers.md](servers.md)) | `.mcp.json`, fully owned |
+| MCP server definitions | the `mcpServers` key of `${CLAUDE_CONFIG_DIR:-~}/.claude.json` ([servers.md](../tech/servers.md)) | `.mcp.json`, fully owned |
 | instructions | `CLAUDE.md` | `CLAUDE.md`; with another harness declared, a stub importing `@AGENTS.md` |
 | skills | `skills/` | `.claude/skills/` |
 | agents | `agents/` | `.claude/agents/` |
@@ -99,7 +116,7 @@ that `extends` the default, sets `permissions = []` under `[claude]` so all thre
 empty, and composes its own settings fragments. Clearing `deny` is what lets the auto-mode
 classifier judge every call, `git push` included, since deny overrides every mode. Whichever
 profile is active renders to the same `settings.json`. See
-[composition.md](composition.md).
+[composition.md](../tech/composition.md).
 
 ## `CLAUDE_AFK_TIMEOUT_MS`
 
@@ -193,7 +210,7 @@ symlinked `~/.claude.json` is locked at the link's path. Loadout joins that lock
 takes the same lock around its read, merge and replace, and around retiring loadout's keys, as the
 stealth source does. A held lock is waited on for 15 seconds, then sync exits 3 naming the directory and
 writes nothing to the file; loadout refreshes its own directory's mtime every five seconds so
-Claude never takes it over ([sync.md](sync.md#files-a-harness-locks)).
+Claude never takes it over ([sync.md](../tech/sync.md#files-a-harness-locks)).
 
 **Files Claude reads instead.** Verified in the same binary:
 `function h_(){…let o=U($e(),".config.json"),t=cAr();try{let _=le().statSync(o);if(_.isFile()&&(_.size>0||(_.mode&146)!==0&&!le().existsSync(t)))return o}catch{}return t}`.

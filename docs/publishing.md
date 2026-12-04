@@ -130,8 +130,8 @@ setting for its domain binding. Changing `site_url` alone does not bind a domain
 ## Maintaining the site
 
 Update the relevant public guide when behavior changes, then run `just build-docs` and
-`just check`. The README links to the public site, while the existing `docs/reference/`
-research stays in the repository.
+`just check`. The README links to the public site, while `docs/tech/` and the `docs/reference/`
+research stay in the repository.
 
 Keep `docs/assets/logo.svg` and `docs/user/assets/logo.svg` identical. The light and favicon variants
 carry the same geometry with theme-appropriate colors. The social preview's editable source is

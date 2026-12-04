@@ -5,7 +5,7 @@ slice owns the second only. loadout never clones, fetches, `npm install`s or reg
 marketplace — fetching is git's job and the harness's, as with the global source
 ([0010](../decisions/0010-a-machine-config-locates-the-global-source.md)).
 
-[config.md](config.md#plugins) records where each harness keeps the declaration, and how each was
+[config.md](../reference/config.md#plugins) records where each harness keeps the declaration, and how each was
 verified. This page records what loadout does with it.
 
 ## The portable unit is a reference, not an install
@@ -54,7 +54,7 @@ schema, so the harness decides. (Validation invented from one machine's files is
 | Droid | `~/.factory/settings.json` → `enabledPlugins`, `extraKnownMarketplaces` | enablement plus each used marketplace registration |
 | Pi | `~/.pi/agent/settings.json` → `packages` | the source, or an object carrying its filters |
 | OpenCode | — | nothing; the file goes through module-config, see below |
-| Devin | — | nothing; a user's plugins live in their Devin account, not in a local file ([devin.md](devin.md#plugins)) |
+| Devin | — | nothing; a user's plugins live in their Devin account, not in a local file ([devin.md](../reference/devin.md#plugins)) |
 
 **Claude's is the fourth slice landing in `settings.json`**, after settings, permissions and
 hooks. It owns one key and nothing else in the file.
@@ -70,7 +70,7 @@ it keeps — a file loadout cannot rewrite from a source. It was staged for a me
 loadout until declared ownership removed the need: loadout now strips `plugins` and
 `marketplaces` and leaves the rest untouched. See
 [0017](../decisions/0017-ownership-may-be-declared-instead-of-derived.md) and
-[codex.md](codex.md#configtoml-is-co-owned).
+[codex.md](../reference/codex.md#configtoml-is-co-owned).
 
 **Pi renders a bare source string when nothing filters the package, and an object when
 something does.** Both are Pi's own forms (`docs/packages.md`, shipped with the binary): the
@@ -112,7 +112,7 @@ because it takes the first scope holding an entry, so an entry here outranks an 
 scope. Codex and Pi omit a switched-off reference: neither loads a plugin it is not given.
 
 A `null` overlay still removes the reference outright (`merge_documents`,
-[spec 1 §8](config.md)); for Claude and Droid that leaves the harness to its own default rather
+[spec 1 §8](../reference/config.md)); for Claude and Droid that leaves the harness to its own default rather
 than off. Being deep-merged, plugins takes no variant suffix.
 
 Extraction adopts a `false` entry as `enabled = false`, from Claude, Droid and Codex, and reports

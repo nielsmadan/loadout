@@ -223,7 +223,7 @@ def unreached_catch_all(agent: str, renderer: str, verdict: str) -> tuple[Notice
             message=(
                 f'[shell] default = "{verdict}" is not rendered here — '
                 f"{CATCH_ALL_ELSEWHERE[renderer]}; "
-                f"see docs/reference/README.md#the-catch-all-default"
+                f"see docs/reference/overview.md#the-catch-all-default"
             ),
         ),
     )

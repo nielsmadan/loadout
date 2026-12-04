@@ -18,7 +18,7 @@ Discovery reads only an allowlist of paths per scope and harness: the files and 
 writes, and the module-config trees it already carried. Everything else under a harness root is
 left alone unread: never mapped, never reported, never a reason to stop. `.DS_Store` is skipped
 everywhere. The list is `MANAGED_PATHS` in `src/loadout/discovery.py`, documented in
-`docs/reference/migration.md#what-discovery-reads`.
+`docs/tech/migration.md#what-discovery-reads`.
 
 A user-supplied mapping is outside the allowlist, since it states what its root holds.
 
