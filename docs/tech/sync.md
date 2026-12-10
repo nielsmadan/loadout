@@ -235,11 +235,15 @@ differs between the two files:
 
 A lock already held is waited on for up to 15 seconds; then sync exits 3 naming the directory,
 `<Harness> holds <file>.lock; close the <Harness> session that is saving, or wait, then run sync
-again`, and has written nothing to that file. The directory is never removed unless loadout made
-it, and never taken over however old. Both harnesses take over a lock whose mtime is more than ten
-seconds old, so loadout touches its own every five seconds while it holds it, as proper-lockfile
-does for its holder, and only while the directory is still the one it made and carries the mtime
-it last set. What is still written without the lock, or judged before it, is listed in
+again`, and has written nothing to that file. Both harnesses take over a lock whose mtime is more
+than ten seconds old (proper-lockfile's `stale`), and so does loadout: it removes such a directory,
+provided it is still the one it looked at with the same mtime, makes its own, and prints `note:
+took over <file>.lock, untouched for N s; the session that held it is gone` on stderr, so
+`init --json` keeps one JSON document on stdout (`stealth_lock.HARNESS_LOCK_STALE_SECONDS`,
+[0062](../decisions/0062-loadout-takes-over-a-harness-lock-its-holder-abandoned.md)). A live holder refreshes its lock every five seconds,
+so a younger lock is waited on. loadout touches its own every five seconds while it holds it, as
+proper-lockfile does for its holder, and only while the directory is still the one it made and
+carries the mtime it last set. What is still written without the lock, or judged before it, is listed in
 [architecture.md](architecture.md#known-gaps).
 
 Droid also locks its global `settings.json`, with a protocol of its own that loadout does not join

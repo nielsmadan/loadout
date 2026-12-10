@@ -4,6 +4,7 @@ import fcntl
 import hashlib
 import os
 import signal
+import sys
 import threading
 import time
 from collections.abc import Callable, Iterator, Mapping
@@ -18,6 +19,8 @@ from .harnesses import GLOBAL_PRESET
 LOCK_TIMEOUT_SECONDS = 30.0
 HARNESS_LOCK_WAIT_SECONDS = 15.0
 HARNESS_LOCK_REFRESH_SECONDS = 5.0
+# proper-lockfile's default `stale`: a live holder refreshes well within it.
+HARNESS_LOCK_STALE_SECONDS = 10.0
 _POLL_SECONDS = 0.1
 
 
@@ -121,12 +124,14 @@ def _is_ours(lock_dir: Path, identity: tuple[int, int], mtime_ns: int) -> bool:
     return (now.st_dev, now.st_ino) == identity and now.st_mtime_ns == mtime_ns
 
 
-def _rmdir_if_ours(lock_dir: Path, identity: tuple[int, int], mtime_ns: int) -> None:
+def _rmdir_if_ours(lock_dir: Path, identity: tuple[int, int], mtime_ns: int) -> bool:
     try:
-        if _is_ours(lock_dir, identity, mtime_ns):
-            os.rmdir(lock_dir)
+        if not _is_ours(lock_dir, identity, mtime_ns):
+            return False
+        os.rmdir(lock_dir)
     except OSError:
-        pass
+        return False
+    return True
 
 
 def _keep_fresh(
@@ -155,6 +160,30 @@ def _start_without_sigint(thread: threading.Thread) -> None:
         signal.pthread_sigmask(signal.SIG_SETMASK, previous)
 
 
+def _stale_for(mtime: float, *, now: float) -> float | None:
+    untouched = now - mtime
+    return untouched if untouched > HARNESS_LOCK_STALE_SECONDS else None
+
+
+def _take_over_if_abandoned(lock_dir: Path) -> bool:
+    """Whether the lock can be tried again: it is gone, or it was abandoned and is now removed."""
+    try:
+        held = os.stat(lock_dir)
+    except FileNotFoundError:
+        return True
+    untouched = _stale_for(held.st_mtime, now=time.time())
+    if untouched is None or not _rmdir_if_ours(
+        lock_dir, (held.st_dev, held.st_ino), held.st_mtime_ns
+    ):
+        return False
+    print(
+        f"note: took over {lock_dir}, untouched for {int(untouched)} s; "
+        "the session that held it is gone",
+        file=sys.stderr,
+    )
+    return True
+
+
 @contextmanager
 def _proper_lockfile(path: Path, harness: str) -> Iterator[None]:
     lock_dir = Path(f"{os.path.abspath(path)}.lock")
@@ -167,6 +196,8 @@ def _proper_lockfile(path: Path, harness: str) -> Iterator[None]:
                 os.mkdir(lock_dir)
                 break
             except FileExistsError:
+                if _take_over_if_abandoned(lock_dir):
+                    continue
                 if time.monotonic() >= deadline:
                     raise LoadoutError(
                         f"{harness} holds {lock_dir}; close the {harness} session that is "

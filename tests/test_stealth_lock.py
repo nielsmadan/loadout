@@ -168,10 +168,14 @@ def test_claude_json_locks_wait_is_bounded_by_the_deadline(
         def monotonic(self) -> float:
             return self.now
 
+        def time(self) -> float:
+            return wall_clock()
+
         def sleep(self, seconds: float) -> None:
             self.sleeps.append(seconds)
             self.now += seconds
 
+    wall_clock = time.time
     clock = FakeClock()
     monkeypatch.setattr(stealth_lock, "time", clock)
     monkeypatch.setattr(stealth_lock, "HARNESS_LOCK_WAIT_SECONDS", 15.0)
@@ -380,3 +384,8 @@ def test_pis_lock_is_taken_for_its_global_settings_json_not_for_claudes(tmp_path
     assert stealth_lock.locking_harness(agent_dir / "settings.json", environ) == "Pi"
     assert stealth_lock.locking_harness(tmp_path / ".claude.json", environ) == "Claude Code"
     assert stealth_lock.locking_harness(tmp_path / "home/.claude/settings.json", environ) is None
+
+
+def test_a_lock_is_stale_only_once_untouched_past_the_harness_threshold() -> None:
+    assert stealth_lock._stale_for(100.0, now=110.0) is None
+    assert stealth_lock._stale_for(100.0, now=130.5) == 30.5

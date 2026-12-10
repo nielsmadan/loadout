@@ -220,7 +220,7 @@ target's outputs, and the other targets, to proceed unless noted. See the
 | `… already holds a value the stealth source did not write` or `MCP server S … was not written by loadout` (exit 3) | A key in a shared document, or a server in `~/.claude.json`, has a different value that the stealth source never wrote. `--force` does not replace it; remove it, or move it into the stealth source |
 | `F already defines the MCP server S, which the stealth source also defines` (exit 3) | A user-level file of Codex, Cursor, Devin, Droid, OpenCode or Pi defines that name; the stealth source would merge into or replace it. Rename one |
 | `the stealth record F cannot be read` or `… was written by a newer loadout; upgrade loadout` (exit 3) | Fix the file; `--force` treats an unreadable record as empty, and never a newer one. Another stealth source's bad record blocks `sync`: run `loadout stealth remove NAME --force` for it, or delete it when the message says it names no stealth source |
-| `another loadout process (pid N) is syncing …`, `another process holds L; wait for it to finish …` or `Claude Code holds F.lock` (exit 3) | A concurrent run (with no live loadout pid to name, the lock file `L` is named instead), or a Claude session saving `~/.claude.json`. Wait and run again. If it keeps failing with no `claude` process running, `F.lock` was left by a killed process: Claude reclaims one older than 10 seconds, or remove that directory by hand ([below](#sync-waits-then-fails-naming-a-lock)) |
+| `another loadout process (pid N) is syncing …`, `another process holds L; wait for it to finish …` or `Claude Code holds F.lock` (exit 3) | A concurrent run (with no live loadout pid to name, the lock file `L` is named instead), or a Claude session saving `~/.claude.json`. Wait and run again. A `F.lock` left by a killed process is taken over once it is more than 10 seconds old, with a note ([below](#sync-waits-then-fails-naming-a-lock)) |
 | `Claude Code reads F, not …/.claude.json` (exit 3) | A legacy `.config.json` or `CLAUDE_CODE_CUSTOM_OAUTH_URL` makes Claude read another file. Move the legacy file, or unset the variable |
 | `the targets were matched under HOME …` (exit 3) | The record was written under another `HOME`. Nothing is retired; run with that `HOME` |
 | `skipped: …` | The folder is not a git checkout, is a submodule or a linked worktree, or is a bare repository. Nothing was written and the exit code is unchanged. `skipped: …` with a git error, or an unsafe target, is exit 3 |
@@ -274,10 +274,12 @@ has waited about 15 seconds. The harness was saving that file, `~/.claude.json` 
 Close the session that is saving, or wait, then run sync again.
 
 A lock directory can outlive the process that made it, when a harness or sync is killed mid-save.
-Claude Code and Pi treat a lock directory older than 10 seconds as stale and reclaim it the next
-time they lock the file, but loadout never removes a directory it did not make. If sync keeps
-failing with no harness running, check that no `claude` or `pi` process is running, then remove the
-`.lock` directory the message names by hand and run sync again.
+Claude Code and Pi treat a lock directory untouched for more than 10 seconds as stale and reclaim
+it, and so does sync, with `note: took over …/.claude.json.lock, untouched for N s; the session
+that held it is gone`. A session that is still saving touches its lock every 5 seconds, so sync
+waits for it instead. If sync keeps failing while no `claude` or `pi` process is running here,
+something else is still refreshing the lock, such as a session on another machine or in a
+container that shares this home folder.
 
 `Pi saved …/settings.json during the sync, so it was not written; run sync again` (exit 3) means
 Pi saved its settings while sync was rendering them. Sync wrote nothing to the file; run it again.

@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import json
+import os
+import re
 import time
 from contextlib import AbstractContextManager
 from pathlib import Path
@@ -152,3 +154,30 @@ def test_a_pi_save_between_render_and_lock_fails_the_sync_and_keeps_pis_save(
 
     assert f"Pi saved {document} during the sync" in capsys.readouterr().err
     assert document.read_bytes() == pi_save
+
+
+def test_a_pi_lock_untouched_past_its_stale_time_is_taken_over_with_a_note(
+    tmp_path: Path, fake_home: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root = _source(tmp_path / "source")
+    assert loadout.main(["sync", "--root", str(root)]) == 0
+    document = fake_home / ".pi" / "agent" / "settings.json"
+    _add_package(root)
+    lock_dir = Path(f"{document}.lock")
+    lock_dir.mkdir()
+    abandoned = time.time() - 30
+    os.utime(lock_dir, (abandoned, abandoned))
+    capsys.readouterr()
+
+    assert loadout.main(["sync", "--root", str(root)]) == 0
+
+    note = re.compile(
+        rf"note: took over {re.escape(str(lock_dir))}, untouched for 3\d s; "
+        "the session that held it is gone"
+    )
+    assert any(note.fullmatch(line) for line in capsys.readouterr().err.splitlines())
+    assert json.loads(document.read_text(encoding="utf-8"))["packages"] == [
+        "npm:docs-pkg",
+        "npm:more-pkg",
+    ]
+    assert not lock_dir.exists()

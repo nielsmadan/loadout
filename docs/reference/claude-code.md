@@ -206,7 +206,8 @@ installed 2.1.317 binary: the strings contain ``lockfilePath:`${y}.lock` `` and 
 lock is a directory named `<config path>.lock`, made with `mkdir`, and taken over once ten seconds
 old. The config path is the config directory joined with `.claude.json` and is never resolved, so a
 symlinked `~/.claude.json` is locked at the link's path. Loadout joins that lock
-(`stealth_lock.claude_json_locks`) and never breaks it; the global scope's `~/.claude.json` write
+(`stealth_lock.claude_json_locks`) and takes it over only once it is untouched for more than ten
+seconds, as Claude would; the global scope's `~/.claude.json` write
 takes the same lock around its read, merge and replace, and around retiring loadout's keys, as the
 stealth source does. A held lock is waited on for 15 seconds, then sync exits 3 naming the directory and
 writes nothing to the file; loadout refreshes its own directory's mtime every five seconds so
