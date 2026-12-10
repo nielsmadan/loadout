@@ -75,6 +75,17 @@ def test_codex_gets_toml_with_the_body_as_developer_instructions(tmp_path: Path)
     }
 
 
+def test_a_negated_section_reaches_every_agent_but_the_one_named(tmp_path: Path) -> None:
+    agent = _agent(tmp_path, SOURCE.replace("::: codex", "::: !codex"))
+
+    assert tomllib.loads(render_agent(agent, "codex"))["developer_instructions"] == (
+        "Review the diff.\n\n"
+    )
+    assert render_agent(agent, "claude").endswith(
+        "\nReview the diff.\n\nUse `git diff` yourself.\n"
+    )
+
+
 def test_opencode_is_named_by_its_file_and_marked_a_subagent(tmp_path: Path) -> None:
     rendered = render_agent(_agent(tmp_path), "opencode")
 

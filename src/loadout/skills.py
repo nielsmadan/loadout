@@ -409,8 +409,8 @@ def apply_body(
             if all(keeping):
                 result.append(line)
             continue
-        if (named := section_harnesses(line, label)) is not None:
-            keeping.append(harness in named)
+        if (kept := section_harnesses(line, label)) is not None:
+            keeping.append(harness in kept)
             continue
         if CLOSE_SECTION.match(line):
             if not keeping:

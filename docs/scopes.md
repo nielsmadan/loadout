@@ -197,7 +197,8 @@ Two consequences worth stating because they look inconsistent side by side:
   imports `AGENTS.md` rather than repeating it
   ([0027](decisions/0027-project-claude-md-imports-agents-md.md)).
 - **Skills share a source catalog, not necessarily rendered bytes.** `render_skill` takes a
-  harness: `::: <harness>` sections are kept or dropped and `:concept[…]` expands per harness.
+  harness: `::: <harness>` and `::: !<harness>` sections are kept or dropped and `:concept[…]`
+  expands per harness.
   Loadout therefore renders each selected harness separately. Codex, Cursor, Devin, OpenCode
   and Pi share `.agents/skills` only when their variants are byte-identical; otherwise their verified
   destinations remain distinct.

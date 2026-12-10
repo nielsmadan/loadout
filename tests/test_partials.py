@@ -120,6 +120,21 @@ def test_partial_markup_stays_inside_its_surrounding_harness_section(
     assert codex.split(" -->\n", 1)[1] == f"\n{inline_span}\n{example}\nEnd.\n"
 
 
+def test_a_negated_section_inside_a_partial_goes_to_every_other_harness(
+    tmp_path: Path, fake_home: Path
+) -> None:
+    source = _global(tmp_path / "source", "claude", "codex")
+    _write(source / "partials/review-grading.md", "Shared.\n::: !claude\nNot Claude.\n:::\n")
+    _skill(source, "review", f"{INCLUDE}\nEnd.\n")
+
+    assert main(["sync", "--global"]) == 0
+
+    claude = (fake_home / ".claude/skills/review/SKILL.md").read_text(encoding="utf-8")
+    codex = (fake_home / ".codex/skills/review/SKILL.md").read_text(encoding="utf-8")
+    assert claude.split(" -->\n", 1)[1] == "\nShared.\nEnd.\n"
+    assert codex.split(" -->\n", 1)[1] == "\nShared.\nNot Claude.\nEnd.\n"
+
+
 def test_a_global_skill_and_agent_share_catalog_partials_and_prefer_local_ones(
     tmp_path: Path, fake_home: Path
 ) -> None:
@@ -196,6 +211,12 @@ def test_project_and_directory_kit_resolve_their_own_partials(
         (INCLUDE, "~~~markdown\nUnterminated example.\n", "code fence"),
         (INCLUDE, "::: claude\nUnterminated section.\n", "never closed"),
         (INCLUDE, "::: claudee\nUnknown harness.\n:::\n", "review-grading.md:1: unknown harness"),
+        (
+            INCLUDE,
+            "x\n::: !claudee\nUnknown harness.\n:::\n",
+            "review-grading.md:2: unknown harness",
+        ),
+        (INCLUDE, "::: claude !codex\nMixed.\n:::\n", "review-grading.md:1: a ::: marker mixes"),
         (INCLUDE, ":::\n", "never opened"),
     ],
 )

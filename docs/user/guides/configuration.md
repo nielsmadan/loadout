@@ -81,7 +81,14 @@ Use the Claude-specific workflow here.
 ::: opencode
 Use the OpenCode-specific workflow here.
 :::
+
+::: !claude
+Use this everywhere except Claude.
+:::
 ```
+
+A `!` before a name inverts the section: `::: !claude !codex` reaches every harness but those two.
+One marker uses plain names or `!` names, never both.
 
 Keep supporting files in the same tree. They travel with the skill. Project skills render to
 `.claude/skills/` for Claude, `.agents/skills/` for Codex and `.factory/skills/` for Droid.

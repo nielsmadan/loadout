@@ -1050,6 +1050,11 @@ control character such as a line break, or a `/`, or be `.` or `..`, since it be
 silently, and any other loose file is skipped with a notice from `sync` and `check`.
 
 Loadout renders `::: <harness>` sections and `:concept[…]` separately for each selected harness.
+A section opened with `::: claude` or `::: claude codex` reaches only the harnesses it names; one
+opened with `::: !claude` or `::: !claude !codex` reaches every harness except those named. A bare
+`:::` closes it, sections nest, and a marker inside a code fence stays literal. A marker names
+harnesses one way only, so `::: claude !codex` is refused, as is a name that is not a harness
+or a `!` with no name directly after it.
 Frontmatter that only Claude reads (`model`, `effort`, `context` and `agent`) goes into Claude's
 copy only; a harness block such as `droid:` with `model: …` under it sets a key for that harness.
 A skill with `agent: reviewer` hands its work to the `reviewer` subagent from `agents/`: Claude's
@@ -1081,7 +1086,8 @@ whitespace. The filename is a single path segment. A slash, backslash, `..` or s
 
 The directive borrows its single-line spelling from PyMdown Extensions Snippets. Loadout
 leaves fenced examples literal and refuses missing files, indentation and nested includes.
-Partials can contain `::: <harness>` sections and code fences, each closed within the partial.
+Partials can contain `::: <harness>` and `::: !<harness>` sections and code fences, each closed
+within the partial.
 Loadout strips exactly one trailing newline before inserting the text. Keep skill-specific
 paragraphs beside the include. [PyMdown Extensions Snippets](https://facelessuser.github.io/pymdown-extensions/extensions/snippets/)
 

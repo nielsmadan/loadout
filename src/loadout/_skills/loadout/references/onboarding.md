@@ -145,7 +145,8 @@ left-out skill's folders as `unmanaged` until it is resolved.
 
 1. Read every copy listed.
 2. Merge them. Unify incidental differences such as wording, order and whitespace. Keep a
-   genuinely harness-specific difference as a `::: <harness>` body section, or, for a skill's
+   genuinely harness-specific difference as a `::: <harness>` body section (`::: !<harness>` for
+   a difference every harness but that one shares), or, for a skill's
    frontmatter, as a block keyed by the harness name whose indented keys override the shared ones.
 3. Write the merged item into the source: `skills/<name>/SKILL.md` or `agents/<name>.md` in the
    global source, or `loadout/skills/<name>/SKILL.md` or `loadout/agents/<name>.md` in a project. Project instructions become

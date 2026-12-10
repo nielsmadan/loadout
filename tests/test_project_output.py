@@ -585,6 +585,56 @@ def test_identical_convention_variants_share_the_agents_directory(project: Path)
     assert rendered == {".agents/skills/from-kit/SKILL.md"}
 
 
+def _probe_copies(project: Path, section: str) -> dict[str, str]:
+    (project / "loadout/skills/probe/SKILL.md").write_text(
+        f"---\nname: probe\ndescription: Probe.\n---\n\nShared.\n\n{section}\nAside.\n:::\n\nEnd.\n",
+        encoding="utf-8",
+    )
+    return {
+        str(path.relative_to(project)): str(output)
+        for path, output in render_project(project).items()
+        if path.name == "SKILL.md" and path.parent.name == "probe"
+    }
+
+
+def test_a_negated_section_keeps_the_shared_copy_for_the_harnesses_it_reaches(
+    bare_project: Path,
+) -> None:
+    (bare_project / "loadout/config.toml").write_text(
+        'harnesses = ["claude", "codex", "cursor", "pi"]\n', encoding="utf-8"
+    )
+
+    copies = _probe_copies(bare_project, "::: !claude")
+
+    assert set(copies) == {".claude/skills/probe/SKILL.md", ".agents/skills/probe/SKILL.md"}
+    assert copies[".claude/skills/probe/SKILL.md"].endswith("\nShared.\n\n\nEnd.\n")
+    assert copies[".agents/skills/probe/SKILL.md"].endswith("\nShared.\n\nAside.\n\nEnd.\n")
+
+
+def test_a_negated_section_splits_the_shared_copy_as_a_plain_one_does(
+    bare_project: Path,
+) -> None:
+    (bare_project / "loadout/config.toml").write_text(
+        'harnesses = ["claude", "codex", "cursor", "pi"]\n', encoding="utf-8"
+    )
+
+    negated = _probe_copies(bare_project, "::: !pi")
+    plain = _probe_copies(bare_project, "::: pi")
+
+    assert (
+        set(negated)
+        == set(plain)
+        == {
+            ".claude/skills/probe/SKILL.md",
+            ".agents/skills/probe/SKILL.md",
+            ".cursor/skills/probe/SKILL.md",
+            ".pi/skills/probe/SKILL.md",
+        }
+    )
+    assert negated[".pi/skills/probe/SKILL.md"].endswith("\nShared.\n\n\nEnd.\n")
+    assert negated[".agents/skills/probe/SKILL.md"].endswith("\nShared.\n\nAside.\n\nEnd.\n")
+
+
 def test_an_unrendered_skill_shares_opaque_document_bytes(project: Path) -> None:
     document = project / "loadout/skills/probe/SKILL.md"
     document.write_bytes(b"\xffopaque\n")

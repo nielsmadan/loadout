@@ -200,6 +200,8 @@ Global and stealth sources then look under their own `kits/partials/`. A project
 vendor the partials their skills reference. Use a regular file with the exact bare name.
 Includes require `render = true`. Indentation and nested includes are refused. Fenced examples
 stay literal, and each `:::` section or code fence in a partial must close within that file.
+A `::: <harness>` section reaches only the harnesses it names, a `::: !<harness>` section every
+harness except those named; one marker never mixes the two.
 
 `harnesses = [...]` limits a named item to some harnesses: on `[skills.<name>]`,
 `[servers.<name>]`, `[agents.<name>]` (a subagent; global and project only) and `[kit.<name>]`
@@ -251,17 +253,17 @@ Agents (subagents) are `agents/<name>.md` in a global source, or `loadout/agents
 project, and reach every configured harness: Claude, Codex (as TOML), Cursor, Devin, Droid (as a
 custom droid), OpenCode and Pi (which needs the `pi-subagents` package). The frontmatter takes `description`
 (required), an optional `name` equal to the file name, `model` and `effort`; the body is the
-agent's instructions, with `::: <harness>` sections. `model` is `inherit` or a per-harness map, one
-indented `<harness>: <model>` line each; a harness left out inherits its parent's model, and
-OpenCode's needs the `provider/model-id` form. A single model name for every harness is an error,
-because no name means the same model everywhere. `effort` is one of `off`, `minimal`, `low`,
-`medium`, `high`, `xhigh`, `max`, translated per harness (a missing level becomes the nearest
-lower one, with a note; Cursor, Devin and OpenCode have no effort, and Cursor takes it in the model,
-as `cursor: <model>[effort=high]`), or a per-harness map written verbatim. Anything
+agent's instructions, with `::: <harness>` and `::: !<harness>` sections. `model` is `inherit` or a
+per-harness map, one indented `<harness>: <model>` line each; a harness left out inherits its
+parent's model, and OpenCode's needs the `provider/model-id` form. A single model name for every
+harness is an error, because no name means the same model everywhere. `effort` is one of `off`,
+`minimal`, `low`, `medium`, `high`, `xhigh`, `max`, translated per harness (a missing level becomes
+the nearest lower one, with a note; Cursor, Devin and OpenCode have no effort, and Cursor takes it
+in the model, as `cursor: <model>[effort=high]`), or a per-harness map written verbatim. Anything
 harness-specific, such as Claude's `tools`, goes in a block keyed by that harness; Droid's `droid:`
 block takes only `tools`, `mcpServers` and `version`, and any other key is refused because Droid
-drops it. A request about
-one harness's agent changes that harness's block or map entry, not the shared body.
+drops it. A request about one harness's agent changes that harness's block or map entry, not the
+shared body.
 
 Global fragments resolve through `[[source]]` entries. A bare fragment name must resolve uniquely;
 use `source/name` when two sources offer it. Reuse an existing selected fragment when ownership is
@@ -482,7 +484,8 @@ flags these changes; it does not merge them.
      `Fetch(domain:*)` a web-fetch approval saves into `config.json`, goes to `[devin.extra]` in
      the same list, as written;
    - for prose (instructions, a skill), decide whether the change applies to every harness or only
-     to the one it was made in, and keep a harness-only change in a `::: <harness>` section.
+     to the one it was made in, and keep a harness-only change in a `::: <harness>` section,
+     or a change for every harness but one in a `::: !<harness>` section.
 4. Tell the user which harnesses the ported change now reaches. An approval clicked in one harness
    becomes a rule for every configured harness that supports it.
 5. A `+` line missing from disk is an entry removed outside loadout. Ask whether to remove it from

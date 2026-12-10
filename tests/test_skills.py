@@ -14,6 +14,7 @@ import pytest
 
 from loadout.emit import render_all
 from loadout.errors import LoadoutError
+from loadout.harnesses import KNOWN_HARNESSES
 from loadout.output import Copied
 from loadout.skills import (
     BANNER,
@@ -137,6 +138,60 @@ def test_marked_sections_go_only_to_the_named_harness() -> None:
     assert apply_body(body, "claude", "s") == "shared\n\nclaude only\n\n\ntail"
     assert apply_body(body, "codex", "s") == "shared\n\n\nthe others\n\ntail"
     assert apply_body(body, "pi", "s") == "shared\n\n\n\ntail"
+
+
+def test_a_negated_section_goes_to_every_harness_but_the_one_named() -> None:
+    body = "shared\n\n::: !claude\nnot for claude\n:::\n\ntail"
+
+    assert apply_body(body, "claude", "s") == "shared\n\n\ntail"
+    assert {
+        harness: apply_body(body, harness, "s") for harness in KNOWN_HARNESSES - {"claude"}
+    } == dict.fromkeys(KNOWN_HARNESSES - {"claude"}, "shared\n\nnot for claude\n\ntail")
+
+
+def test_a_negated_section_may_name_several_harnesses() -> None:
+    body = "shared\n::: !claude !codex\nthe rest\n:::\ntail"
+
+    assert {harness: apply_body(body, harness, "s") for harness in KNOWN_HARNESSES} == {
+        harness: "shared\ntail" if harness in {"claude", "codex"} else "shared\nthe rest\ntail"
+        for harness in KNOWN_HARNESSES
+    }
+
+
+def test_negated_and_plain_sections_nest_either_way() -> None:
+    body = (
+        "head\n::: !claude\nA\n::: codex\nB\n:::\n:::\n::: codex pi\nC\n::: !pi\nD\n:::\n:::\ntail"
+    )
+
+    assert apply_body(body, "claude", "s") == "head\ntail"
+    assert apply_body(body, "codex", "s") == "head\nA\nB\nC\nD\ntail"
+    assert apply_body(body, "pi", "s") == "head\nA\nC\ntail"
+    assert apply_body(body, "cursor", "s") == "head\nA\ntail"
+
+
+def test_a_marker_mixing_names_and_negated_names_is_refused() -> None:
+    with pytest.raises(LoadoutError, match=r"^review/SKILL\.md: a ::: marker mixes harness names"):
+        apply_body("::: claude !codex\nx\n:::", "pi", "review/SKILL.md")
+
+
+@pytest.mark.parametrize("marker", ["::: !", "::: ! claude", "::: !!claude"])
+def test_a_bang_without_a_harness_name_after_it_is_refused(marker: str) -> None:
+    with pytest.raises(LoadoutError, match=r"^review/SKILL\.md: in a ::: marker, write ! directly"):
+        apply_body(f"{marker}\nx\n:::", "pi", "review/SKILL.md")
+
+
+def test_an_unknown_negated_harness_is_refused() -> None:
+    with pytest.raises(
+        LoadoutError,
+        match=r"^review/SKILL\.md: unknown harness\(es\) gemini in a ::: marker \(known: ",
+    ):
+        apply_body("::: !gemini\nx\n:::", "pi", "review/SKILL.md")
+
+
+def test_a_negated_marker_inside_a_code_fence_is_content() -> None:
+    body = "before\n\n```markdown\n::: !claude\nexample\n:::\n```\n\nafter"
+
+    assert apply_body(body, "claude", "s") == body
 
 
 def test_a_marker_inside_a_code_fence_is_content() -> None:

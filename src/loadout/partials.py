@@ -13,7 +13,7 @@ from .source_text import read_source_text
 
 PARTIALS_SUBDIR = "partials"
 SOURCE_PARTIAL_FOLDERS = (PARTIALS_SUBDIR, f"kits/{PARTIALS_SUBDIR}")
-_OPEN_SECTION = re.compile(r"^::: *([a-z][a-z0-9 _-]*?) *$")
+_OPEN_SECTION = re.compile(r"^::: *([a-z!][a-z0-9 _!-]*?) *$")
 CLOSE_SECTION = re.compile(r"^::: *$")
 _FENCE = re.compile(r"^[ \t]*(\x60{3,}|~{3,})(.*)$")
 _INCLUDE_START = re.compile(r"[ \t]*-+8<(?=[-\s]|$)")
@@ -81,17 +81,27 @@ def include_name(line: str, label: str, number: int) -> str | None:
     return match[1]
 
 
-def section_harnesses(line: str, site: str) -> list[str] | None:
+def section_harnesses(line: str, site: str) -> frozenset[str] | None:
+    """The harnesses that keep a section's block: those named, or with `!names`, all others."""
     opening = _OPEN_SECTION.match(line)
     if opening is None:
         return None
-    names = opening[1].split()
+    words = opening[1].split()
+    if any(word == "!" or word.startswith("!!") for word in words):
+        raise LoadoutError(f"{site}: in a ::: marker, write ! directly before a harness name")
+    negated = [word.removeprefix("!") for word in words if word.startswith("!")]
+    if negated and len(negated) < len(words):
+        raise LoadoutError(
+            f"{site}: a ::: marker mixes harness names and !names; name only the harnesses "
+            "that keep the block, or only the ones that drop it"
+        )
+    names = negated or words
     if unknown := sorted(set(names) - KNOWN_HARNESSES):
         raise LoadoutError(
             f"{site}: unknown harness(es) {', '.join(unknown)} in "
             f"a ::: marker (known: {', '.join(sorted(KNOWN_HARNESSES))})"
         )
-    return names
+    return KNOWN_HARNESSES - set(names) if negated else frozenset(names)
 
 
 def load_partial(name: str, site: str, folders: tuple[Path, ...]) -> Partial:
