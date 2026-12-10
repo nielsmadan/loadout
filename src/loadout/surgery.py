@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 from typing import Any, Literal
 
+from . import json_text
 from .errors import LoadoutError
 from .toml_paths import KeyPath, apply_paths, key_path, sections
 
@@ -45,7 +46,7 @@ def apply_json(existing: str, owned: frozenset[str], document: str) -> str:
     An owned name is a dotted path, so a leaf inside a table the harness also writes
     to is set or removed alone, and the table's other keys stay.
     """
-    base: object = json.loads(existing) if existing.strip() else {}
+    base: object = json_text.loads(existing) if existing.strip() else {}
     if not isinstance(base, dict):
         raise LoadoutError("cannot merge into a JSON document that is not an object")
     incoming = json.loads(document)
@@ -59,7 +60,7 @@ def apply_json(existing: str, owned: frozenset[str], document: str) -> str:
             _remove(base, path)
         else:
             _place(base, path, value)
-    rendered = json.dumps(base, indent=2, ensure_ascii=False)
+    rendered = json_text.dumps(base)
     # Match the file's own convention rather than imposing one: Claude writes this
     # file without a trailing newline, and adding one would read as drift forever.
     # A file loadout creates gets one, like every other generated file.
@@ -96,7 +97,7 @@ def _place(document: dict[str, Any], path: KeyPath, value: Any) -> None:
         if not isinstance(child, dict):
             child = table[part] = {}
         table = child
-    table[path[-1]] = value
+    table[path[-1]] = json_text.kept_spelling(table, path[-1], value)
 
 
 def _remove(document: dict[str, Any], path: KeyPath) -> None:

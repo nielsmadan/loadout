@@ -6,6 +6,7 @@ import re
 from collections.abc import Mapping
 from typing import Any, Literal
 
+from . import json_text
 from .errors import LoadoutError
 from .written import canonical
 
@@ -38,7 +39,7 @@ def with_path(document: Mapping[str, Any], path: JsonPath, value: Any) -> dict[s
     head, rest = path[0], path[1:]
     result = dict(document)
     if not rest:
-        result[head] = value
+        result[head] = json_text.kept_spelling(result, head, value)
         return result
     child = document.get(head, {})
     if not isinstance(child, Mapping):

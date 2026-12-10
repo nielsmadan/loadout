@@ -12,7 +12,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
-from . import stealth_seams
+from . import json_text, stealth_seams
 from .claude_json import (
     LeafResult,
     LeafVerdict,
@@ -241,7 +241,7 @@ def _rel(root: Path, path: Path) -> str:
 
 def _parsed(raw: bytes) -> dict[str, Any] | None:
     try:
-        document = json.loads(raw)
+        document = json_text.loads(raw)
     except ValueError:
         return None
     return document if isinstance(document, dict) else None

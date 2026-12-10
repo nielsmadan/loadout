@@ -249,6 +249,19 @@ carries the mtime it last set. What is still written without the lock, or judged
 Droid also locks its global `settings.json`, with a protocol of its own that loadout does not join
 yet; see [architecture.md](architecture.md#known-gaps).
 
+## Numbers in a JSON file loadout shares
+
+A JSON file loadout merges into (`~/.claude.json`, a settings file a harness also writes, a
+project's co-owned file, a stealth source's shared document) is read with each number's text kept
+(`json_text.KeptNumber`) and written back with that text, so `0.0000123`, `1.50`, `1e400` and
+`-0.0` stay as the harness wrote them; everything else is written byte for byte as
+`json.dumps(indent=2)` writes it. A kept number compares and digests as its value, so an owned key
+whose source says `1.5` and whose file says `1.50` is unchanged, and the file's spelling stays
+(`json_text.kept_spelling`,
+[0063](../decisions/0063-a-number-loadout-does-not-own-keeps-its-spelling.md)). A value loadout
+writes from a source fragment keeps Python's spelling. An integer written as `-0` still comes back
+as `0`.
+
 ## Stealth sources
 
 A [stealth source](../user/guides/stealth.md) renders into repositories that have not adopted loadout
@@ -556,9 +569,6 @@ no personal tier, so it writes no block. It lists the units only the
   one digest. A crash after such a file is written and before its record is saved, followed by an
   edit of the source before the next run, reads as an edit outside loadout (exit 1; `--force`
   clears it). Shared documents and leaves carry pending digests, so they recover.
-- **Floats in `~/.claude.json`.** Parts of the file the stealth source does not own are rewritten with
-  Python's number spelling, so Node's `0.0000123` can come back as `1.23e-05`. The value is the
-  same. The global scope has the same limit.
 - **A key restored with `--force` moves to the end of its object.** When an owned key such as
   `model` was deleted from `.claude/settings.local.json` (or another shared document) and
   `sync --force` writes it back, it goes after the keys the user kept, not at its old position.

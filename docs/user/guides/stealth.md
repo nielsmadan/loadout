@@ -281,8 +281,6 @@ them and points here. Details are in
   copy with the team's. `check` names the branch.
 - `follow_worktrees` and `git_hook` are reserved keys for a later release; setting either to
   `true` is refused.
-- In parts of `~/.claude.json` the stealth source does not own, a very small or very large number can be
-  re-spelled when the file is rewritten (`1.23e-05` for `0.0000123`). The value does not change.
 
 How the record, the locks and retirement work is described in
 [what sync protects, retires and reports](https://github.com/nielsmadan/loadout/blob/main/docs/tech/sync.md#stealth-sources).

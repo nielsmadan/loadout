@@ -6,6 +6,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path, PurePosixPath
 from typing import Any
 
+from . import json_text
 from .agent_policy import agents_for, refuse_unknown_agents, refuse_unreached_agents
 from .composition import HEADER, for_destination, load_fragment, render
 from .containment import is_read_through, refuse_escaping, refuse_external_links
@@ -376,7 +377,7 @@ def _load_existing(path: Path) -> dict[str, Any]:
     if not path.is_file():
         return {}
     try:
-        document = json.loads(path.read_text(encoding="utf-8"))
+        document = json_text.loads(path.read_text(encoding="utf-8"))
     except (json.JSONDecodeError, UnicodeDecodeError):
         return {}
     return document if isinstance(document, dict) else {}
@@ -386,7 +387,7 @@ def _preserved(path: Path, keys: tuple[str, ...]) -> dict[str, Any]:
     if not keys or not path.is_file():
         return {}
     try:
-        existing = json.loads(path.read_text(encoding="utf-8"))
+        existing = json_text.loads(path.read_text(encoding="utf-8"))
     except (json.JSONDecodeError, UnicodeDecodeError) as error:
         raise LoadoutError(f"{path}: invalid JSON: {error}") from error
     if not isinstance(existing, dict):
@@ -420,7 +421,7 @@ def _serialize_json(document: dict[str, Any], ensure_ascii: bool = False) -> str
     setting from, so the default stands rather than being inherited from
     whichever slice happened to run.
     """
-    return json.dumps(document, indent=2, ensure_ascii=ensure_ascii) + "\n"
+    return json_text.dumps(document, ensure_ascii=ensure_ascii) + "\n"
 
 
 def settings_document(target: PermissionTarget, manifest: Manifest, root: Path) -> dict[str, Any]:

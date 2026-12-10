@@ -32,6 +32,7 @@ from loadout.stealth_record import (
 from loadout.stealth_registry import load_registry, stealth_path
 from loadout.written import read_personal, written_state_path
 from registration import register
+from test_kept_numbers import FOREIGN
 
 pytestmark = pytest.mark.integration
 
@@ -2277,3 +2278,41 @@ def test_check_by_name_previews_the_personal_files_sync_retires_in_a_stranded_cl
     assert {"path": str(rule), "kind": "orphaned"} in drift
     assert {"path": str(local), "kind": "orphaned"} not in drift
     assert read_personal(second).personal[rule] == NAME
+
+
+def test_a_stealth_sync_keeps_every_number_it_does_not_own_as_written(
+    fake_home: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    folder = fake_home / "stealth" / NAME
+    shutil.copytree(STEALTH_FIXTURES, folder)
+    fragment = folder / "settings" / "local.json"
+    fragment.write_text(
+        json.dumps({**json.loads(fragment.read_text(encoding="utf-8")), "zoom": 1.5}),
+        encoding="utf-8",
+    )
+    root = _repo(fake_home, "stealth-fixture-a")
+    assert loadout.main(["stealth", "add", str(folder)]) == 0
+    settings = root / SETTINGS
+    settings.parent.mkdir()
+    settings.write_text("{\n  " + FOREIGN + ',\n  "zoom": 1.50\n}\n', encoding="utf-8")
+    claude = fake_home / ".claude.json"
+    claude.write_text("{\n  " + FOREIGN + "\n}", encoding="utf-8")
+
+    assert loadout.main(["sync", "--stealth", NAME]) == 0
+
+    settings_text = settings.read_text(encoding="utf-8")
+    assert json.loads(settings_text)["model"] == "opus"
+    assert settings_text.startswith("{\n  " + FOREIGN + ',\n  "zoom": 1.50,\n')
+    claude_text = claude.read_text(encoding="utf-8")
+    assert _claude_servers(fake_home, root) == ["docs", "local-tool"]
+    assert claude_text.startswith("{\n  " + FOREIGN + ",\n")
+    stamp = settings.stat()
+    capsys.readouterr()
+
+    assert loadout.main(["check", "--stealth", NAME]) == 0
+    assert loadout.main(["sync", "--stealth", NAME]) == 0
+    assert (settings.stat().st_mtime_ns, settings.stat().st_ino) == (
+        stamp.st_mtime_ns,
+        stamp.st_ino,
+    )
+    assert settings.read_text(encoding="utf-8") == settings_text

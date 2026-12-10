@@ -205,6 +205,18 @@ def test_foreign_top_level_keys_survive_a_render(project: Path) -> None:
     assert doc["$schema"] == "https://opencode.ai/config.json"
 
 
+@pytest.mark.parametrize("name", ["opencode.json", ".claude/settings.json"])
+def test_a_foreign_number_keeps_its_spelling_through_a_render(project: Path, name: str) -> None:
+    out = project / name
+    out.parent.mkdir(exist_ok=True)
+    out.write_text(
+        '{\n  "tiny": 0.0000123,\n  "ratio": 1.50,\n  "huge": 1e400\n}\n', encoding="utf-8"
+    )
+    text = {str(p.relative_to(project)): c for p, c in render_project(project).items()}[name]
+    assert isinstance(text, str)
+    assert text.startswith('{\n  "tiny": 0.0000123,\n  "ratio": 1.50,\n  "huge": 1e400,\n')
+
+
 def test_a_foreign_key_keeps_its_position_ahead_of_the_owned_one(project: Path) -> None:
     out = project / "opencode.json"
     out.write_text(

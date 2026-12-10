@@ -1,10 +1,12 @@
 # 0048 — Nested JSON ownership: `~/.claude.json` leaves and owned keys and rules in shared documents
 
-**Status:** accepted (2026-11-03, overlay run 1). Extends the per-key ownership of
+**Status:** accepted (2026-11-03, overlay run 1); superseded in part by
+[0062](0062-loadout-takes-over-a-harness-lock-its-holder-abandoned.md), under which loadout takes
+over a harness lock its holder abandoned, and by
+[0063](0063-a-number-loadout-does-not-own-keeps-its-spelling.md), under which a number loadout does
+not own keeps its spelling. Extends the per-key ownership of
 [0017](0017-ownership-may-be-declared-instead-of-derived.md) and
-[0019](0019-sync-records-what-it-wrote.md), which cover top-level keys, to nested paths. Superseded in
-part by [0062](0062-loadout-takes-over-a-harness-lock-its-holder-abandoned.md), under which loadout
-takes over a harness lock its holder abandoned.
+[0019](0019-sync-records-what-it-wrote.md), which cover top-level keys, to nested paths.
 
 ## Context
 

@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 import os
 import re
 import stat
@@ -10,6 +9,7 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Any
 
+from . import json_text
 from .atomic import replace_atomically
 from .errors import LoadoutError
 from .json_paths import (
@@ -162,7 +162,7 @@ def _parse(path: Path, raw: bytes | None) -> dict[str, Any]:
     if raw is None:
         return {}
     try:
-        document = json.loads(raw)
+        document = json_text.loads(raw)
     except ValueError:
         raise _unparsable(path) from None
     if not isinstance(document, dict):
@@ -175,7 +175,7 @@ def read_claude_document(path: Path) -> dict[str, Any]:
 
 
 def _serialize(path: Path, document: Mapping[str, Any], raw: bytes | None) -> bytes:
-    text = escape_surrogates(json.dumps(document, indent=2, ensure_ascii=False))
+    text = escape_surrogates(json_text.dumps(document))
     try:
         return (text + "\n" if raw is not None and raw.endswith(b"\n") else text).encode()
     except UnicodeEncodeError as error:
