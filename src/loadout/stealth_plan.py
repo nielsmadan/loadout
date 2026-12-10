@@ -100,6 +100,8 @@ class TargetPlan:
     notes: tuple[str, ...]
     code: int
     fate: TargetFate | None = None
+    gone_files: tuple[Path, ...] = ()
+    gone_documents: tuple[Path, ...] = ()
 
 
 def _unmatched_action(

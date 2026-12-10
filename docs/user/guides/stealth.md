@@ -213,11 +213,19 @@ record, so it also works after the stealth folder or a target is gone. Files edi
 them are refused; `--force` discards the edits, and also forgets a target that cannot be
 reached, such as a repository on an unmounted volume. Without a terminal it needs `--yes`.
 
-A repository that stops matching `targets`, or is deleted, is retired on the next full `sync`
-in the same way. Nothing is retired from a target loadout cannot examine: an unreadable folder, a
-failed git call or an unmounted volume is reported and left alone. A file the stealth source wrote that
-the team has since started tracking is never deleted: it is left in place, dropped from the
-record, and noted.
+A repository that stops matching `targets` is retired on the next full `sync` in the same way.
+A repository that is gone, deleted or moved, has nothing left to retire where it was: `sync` and
+`stealth remove` drop it from the record and say `~/work/app2 is gone; nothing there was retired`,
+then list the files the stealth source wrote there, its block in `.git/info/exclude`, and the
+shared documents it added keys to. If you moved the repository, delete those files and the block in
+its new location and take the stealth source's keys out of those documents, which may hold settings
+of yours; loadout cannot find it. Its servers in
+`~/.claude.json` are still removed.
+
+Nothing is retired from a target loadout cannot examine: an unreadable folder, a failed git call
+or an unmounted volume is reported and left alone. A file the stealth source wrote that the team
+has since started tracking is never deleted: it is left in place, dropped from the record, and
+noted.
 
 ## When a repository adopts loadout
 

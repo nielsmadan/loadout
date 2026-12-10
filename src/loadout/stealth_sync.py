@@ -385,7 +385,19 @@ def _gone(context: _Context, root: Path, entry: TargetRecord) -> _Planned:
         )
     except (LoadoutError, OSError) as error:
         plan = kept(root, entry, Refusal("error", 3, str(error)))
-    return _Planned(target, None, entry, disk, True, replace(plan, fate="gone"))
+    return _Planned(
+        target,
+        None,
+        entry,
+        disk,
+        True,
+        replace(
+            plan,
+            fate="gone",
+            gone_files=tuple(sorted(entry.files)),
+            gone_documents=tuple(sorted(entry.documents)),
+        ),
+    )
 
 
 def _retired(
@@ -1407,10 +1419,24 @@ def shown(path: Path) -> str:
     return str(path)
 
 
+def _listed(items: Sequence[str]) -> str:
+    return ", ".join(items[:-1]) + (" and " if len(items) > 1 else "") + items[-1]
+
+
+def _gone_message(plan: TargetPlan, name: str) -> str:
+    deletes = [
+        *(_rel(plan.root, path) for path in plan.gone_files),
+        f'the "loadout stealth {name}" block in .git/info/exclude',
+    ]
+    documents = [_rel(plan.root, path) for path in plan.gone_documents]
+    keys = f", and take the stealth source's keys out of {_listed(documents)}" if documents else ""
+    return (
+        f"{shown(plan.root)} is gone; nothing there was retired. If you moved it, in its new "
+        f"location delete {_listed(deletes)}{keys}"
+    )
+
+
 def _report_changes(prefix: str, plan: TargetPlan) -> None:
-    if plan.fate == "gone":
-        print(f"{prefix}retired: the folder is gone")
-        return
     if plan.fate == "left":
         return
     owned = {*plan.record.files, *plan.record.documents}
@@ -1431,7 +1457,7 @@ def _report_changes(prefix: str, plan: TargetPlan) -> None:
     print(f"{prefix}{summary}")
 
 
-def _report_plan(lead: str, plan: TargetPlan) -> tuple[list[str], bool]:
+def _report_plan(lead: str, name: str, plan: TargetPlan) -> tuple[list[str], bool]:
     prefix = f"{lead}: {shown(plan.root)}: "
     sentences = [r for r in plan.refusals if r.kind == "abort"]
     full: list[str] = []
@@ -1446,7 +1472,9 @@ def _report_plan(lead: str, plan: TargetPlan) -> tuple[list[str], bool]:
             truncated = report_diff(list(refusal.diff)) or truncated
     for refusal in sentences:
         print(f"\n{refusal.message}", file=sys.stderr)
-    if not plan.whole:
+    if plan.fate == "gone" and not plan.whole:
+        print(f"{lead}: {_gone_message(plan, name)}")
+    elif not plan.whole:
         _report_changes(prefix, plan)
     for note in plan.notes:
         print(f"note: {prefix}{note}")
@@ -1472,7 +1500,7 @@ def report(outcome: StealthOutcome) -> None:
     full: list[str] = []
     truncated = False
     for plan in outcome.plans:
-        lines, cut = _report_plan(lead, plan)
+        lines, cut = _report_plan(lead, outcome.name, plan)
         full.extend(lines)
         truncated = truncated or cut
     for file, result in outcome.leaves:

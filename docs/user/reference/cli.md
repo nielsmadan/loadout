@@ -201,8 +201,12 @@ is written into a target until you do. It takes no `--yes` (exit 2).
 `stealth remove` asks `remove stealth source NAME and retire its N recorded outputs? [y/N]`; declining
 exits 0 with `declined; no changes made`. Without a terminal it needs `--yes` and otherwise
 exits 2. It works from the record, so it still works when the stealth folder or a target is
-gone, and it takes the name of a record whose registration was lost. A file edited since it was
-written is refused (exit 1) and `--force` retires it anyway; `--force` also forgets a target
+gone, and it takes the name of a record whose registration was lost. For a target that is gone it
+prints `PATH is gone; nothing there was retired. If you moved it, in its new location delete
+FILES and the "loadout stealth NAME" block in .git/info/exclude, and take the stealth source's keys
+out of DOCUMENTS`, naming each file the stealth source wrote there and each shared document it
+added keys to, and still exits 0; a full `sync` that drops a vanished target says the same. A file
+edited since it was written is refused (exit 1) and `--force` retires it anyway; `--force` also forgets a target
 that cannot be reached and strips its `~/.claude.json` servers. While a removal is unfinished the
 stealth source is marked `removing`: `sync` and `check` refuse it and `stealth list` says to run
 `stealth remove NAME` again. The removal also syncs every adopted clone the stealth source matches
@@ -277,7 +281,7 @@ stealth work: ~/work/app1: retired .claude/skills/old/SKILL.md
 stealth work: ~/work/app1: 2 written, 3 unchanged, 1 retired
 stealth work: ~/work/app1: Up to date.
 stealth work: ~/.claude.json: 2 servers written, 1 retired
-stealth work: ~/work/app4: retired: the folder is gone
+stealth work: ~/work/app4 is gone; nothing there was retired. If you moved it, in its new location delete CLAUDE.local.md and the "loadout stealth work" block in .git/info/exclude, and take the stealth source's keys out of .claude/settings.local.json
 stealth work: ~/work/app5: skipped: not a git checkout
 note: stealth work: ~/work/app6: the team tracks .codex/config.toml; it is left in place and no longer recorded
 stealth work: ~/work/app3: refused: the team tracks opencode.json; the stealth source does not write it

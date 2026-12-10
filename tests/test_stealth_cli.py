@@ -477,11 +477,53 @@ def test_a_deleted_target_is_reported_as_gone_and_its_servers_retired(
     assert loadout.main(["sync", "--stealth", NAME]) == 0
 
     out = capsys.readouterr().out.splitlines()
-    assert f"stealth {NAME}: ~/stealth-fixture-b: retired: the folder is gone" in out
+    assert any(
+        line.startswith(f"stealth {NAME}: ~/stealth-fixture-b is gone; nothing there was retired.")
+        for line in out
+    )
     assert f"stealth {NAME}: ~/stealth-fixture-a: Up to date." in out
     projects = json.loads((fake_home / ".claude.json").read_text(encoding="utf-8"))["projects"]
     assert sorted(projects[str(kept)]["mcpServers"]) == ["docs", "local-tool"]
     assert projects[str(gone)]["mcpServers"] == {}
+
+
+def test_remove_names_what_to_delete_in_a_target_that_moved_and_retires_the_rest(
+    fake_home: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _, (kept, gone) = _stealth(fake_home, "a", "b")
+    mine = gone / ".claude" / "settings.local.json"
+    mine.parent.mkdir()
+    mine.write_text('{\n  "theme": "dark"\n}\n', encoding="utf-8")
+    assert loadout.main(["sync", "--stealth", NAME]) == 0
+    written = _files(gone)
+    moved = fake_home / "moved"
+    shutil.move(gone, moved)
+    capsys.readouterr()
+
+    assert loadout.main(["stealth", "remove", NAME, "--yes"]) == 0
+
+    out = capsys.readouterr().out.splitlines()
+    lead = (
+        f"stealth {NAME}: ~/stealth-fixture-b is gone; nothing there was retired. If you moved "
+        "it, in its new location delete "
+    )
+    (line,) = [line for line in out if line.startswith(lead)]
+    deleted, _, documents = line.removeprefix(lead).partition(
+        ", and take the stealth source's keys out of "
+    )
+    listed, _, block = deleted.rpartition(" and ")
+    assert block == f'the "loadout stealth {NAME}" block in .git/info/exclude'
+    shared = re.split(r", | and ", documents)
+    assert ".claude/settings.local.json" in shared
+    assert sorted([*listed.split(", "), *shared]) == [
+        name for name in written if name != "AGENTS.md"
+    ]
+    assert _files(moved) == written
+    assert BLOCK_BEGIN.format(name=NAME) in (moved / ".git" / "info" / "exclude").read_text(
+        encoding="utf-8"
+    )
+    assert _files(kept) == ["AGENTS.md"]
+    assert f"stealth {NAME}: ~/stealth-fixture-a: retired CLAUDE.local.md" in out
 
 
 def test_remove_takes_the_block_out_when_a_document_the_user_had_is_left_behind(
