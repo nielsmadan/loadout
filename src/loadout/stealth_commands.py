@@ -64,7 +64,13 @@ from .stealth_registry import (
     without_stealth,
 )
 from .stealth_sync import StealthRun, adopted_roots, report, shown, sync_stealth
-from .stealth_targets import harness_homes, matches_root, refuse_patterns_inside
+from .stealth_targets import (
+    HarnessHomes,
+    expand_targets,
+    harness_homes,
+    matches_root,
+    refuse_patterns_inside,
+)
 from .written import prune_vanished, record_names_stealth, roots_naming_stealth
 
 PROFILE_REFUSAL = (
@@ -155,13 +161,15 @@ def cmd_stealth_add(directory: Path | None, name: str | None) -> int:
     return 0
 
 
-def _targets(stealth: RegisteredStealth) -> str:
+def _targets(stealth: RegisteredStealth, homes: HarnessHomes) -> str:
     if stealth.removing:
         return f"(removing: run `loadout stealth remove {stealth.name}`)"
     try:
-        return ", ".join(load_stealth_manifest(stealth.folder).settings.targets)
+        settings = load_stealth_manifest(stealth.folder).settings
+        count = len(expand_targets(settings, homes, stealth.folder).targets)
     except (LoadoutError, OSError) as error:
         return f"(cannot load: {error})"
+    return f"{', '.join(settings.targets)}  ({count} checkout{'' if count == 1 else 's'})"
 
 
 def _unregistered(
@@ -180,11 +188,12 @@ def cmd_stealth_list() -> int:
     orphans = _unregistered(registered, every_stealth_record())
     if not registered and not orphans:
         print("no stealth sources registered; add one with `loadout stealth add <folder>`")
+    homes = harness_homes()
     for stealth in registered:
-        print(f"{stealth.name}  {stealth.folder}  {_targets(stealth)}")
+        print(f"{stealth.name}  {shown(stealth.folder)}  {_targets(stealth, homes)}")
     for record in orphans:
         print(
-            f"{record.name}  {record.folder}  (unregistered record; remove it with "
+            f"{record.name}  {shown(record.folder)}  (unregistered record; remove it with "
             f"`loadout stealth remove {record.name}`)"
         )
     notice = registry_notice(machine.config_dir())

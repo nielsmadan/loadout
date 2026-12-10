@@ -122,7 +122,9 @@ def test_add_registers_in_the_machine_config_and_list_prints_it(
     assert "loadout check --stealth app" in added
 
     assert loadout.main(["stealth", "list"]) == 0
-    assert capsys.readouterr().out == f"app  {folder.resolve()}  ~/wrksp/app*, ~/other\n"
+    assert capsys.readouterr().out == (
+        f"app  {folder.resolve()}  ~/wrksp/app*, ~/other  (0 checkouts)\n"
+    )
 
 
 def test_list_with_nothing_registered_says_how_to_add(capsys: pytest.CaptureFixture[str]) -> None:

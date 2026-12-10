@@ -640,6 +640,24 @@ def test_remove_without_a_terminal_needs_yes(fake_home: Path) -> None:
     assert _registry_names() == {NAME: False}
 
 
+def test_list_counts_the_checkouts_the_patterns_match_now(
+    fake_home: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    folder, _ = _stealth(fake_home, "a", "b")
+    (fake_home / "stealth-fixture-plain").mkdir()
+    capsys.readouterr()
+
+    assert loadout.main(["stealth", "list"]) == 0
+    assert (
+        capsys.readouterr().out == f"{NAME}  ~/stealth/{NAME}  ~/stealth-fixture*  (2 checkouts)\n"
+    )
+
+    (folder / "loadout.toml").write_text("[stealth\n", encoding="utf-8")
+
+    assert loadout.main(["stealth", "list"]) == 0
+    assert capsys.readouterr().out.startswith(f"{NAME}  ~/stealth/{NAME}  (cannot load: ")
+
+
 def test_list_names_an_unregistered_record_and_remove_takes_it_by_name(
     fake_home: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -650,7 +668,8 @@ def test_list_names_an_unregistered_record_and_remove_takes_it_by_name(
 
     assert loadout.main(["stealth", "list"]) == 0
     assert capsys.readouterr().out == (
-        f"{NAME}  {folder}  (unregistered record; remove it with `loadout stealth remove {NAME}`)\n"
+        f"{NAME}  ~/stealth/{NAME}  (unregistered record; remove it with "
+        f"`loadout stealth remove {NAME}`)\n"
     )
 
     assert loadout.main(["stealth", "remove", NAME, "--yes"]) == 0
@@ -1861,7 +1880,7 @@ def test_stealth_list_names_a_0_10_0_overlay_after_the_list(
     assert loadout.main(["stealth", "list"]) == 0
 
     captured = capsys.readouterr()
-    assert captured.out == f"{NAME}  {folder}  ~/stealth-fixture*\n"
+    assert captured.out == f"{NAME}  ~/stealth/{NAME}  ~/stealth-fixture*  (1 checkout)\n"
     assert captured.err == (
         f"WARNING: {registry} still registers the 0.10.0 overlay work; remove it first with "
         f"`{UVX} loadout overlay remove work --yes`\n"

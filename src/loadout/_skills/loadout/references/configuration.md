@@ -330,9 +330,10 @@ whose `.git/info/exclude` holds an overlay block; each message names what it fou
 message (or says `overlays.toml` cannot be read). Then use `loadout stealth`, `--stealth` and
 `[stealth]`.
 
-1. Find it: `loadout stealth list` prints each stealth source's name, folder and `targets`. A repository
-   is covered when a pattern matches its top folder. If none does, ask before creating or
-   registering one, since a registered folder writes into every repository its patterns match.
+1. Find it: `loadout stealth list` prints each stealth source's name, folder, `targets` and how
+   many checkouts they match now. A repository is covered when a pattern matches its top folder.
+   If none does, ask before creating or registering one, since a registered folder writes into
+   every repository its patterns match.
    To start one, run `loadout stealth init <folder> --targets "<pattern>"` once the user
    agrees: it writes a minimal `loadout.toml` and registers the folder, and refuses a folder that
    already has a `loadout.toml`. Then edit the folder as in step 2. For a folder that already has
