@@ -13,4 +13,6 @@ Shared prose every harness gets.
 
 
 
+Every-harness-but-Claude paragraph.
+
 Declared by the project, so it must beat the kit's skill of the same name.

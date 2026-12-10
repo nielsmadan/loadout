@@ -27,6 +27,7 @@ from loadout.servers import parse_servers
 from loadout.stealth_manifest import load_stealth_manifest
 
 FIXTURE = Path(__file__).parent / "fixtures" / "permissions.toml"
+PROJECT_PROBE = Path(__file__).parent / "fixtures/project/skills/probe/SKILL.md"
 RULES = parse_rules(FIXTURE)
 
 
@@ -297,6 +298,12 @@ def test_the_stealth_fixture_has_an_http_and_a_stdio_server_and_a_settings_fragm
 def test_the_stealth_fixture_skill_has_a_supporting_file() -> None:
     assert (STEALTH_FIXTURE / "skills/probe/SKILL.md").is_file()
     assert (STEALTH_FIXTURE / "skills/probe/reference.md").is_file()
+
+
+def test_the_project_fixture_skill_has_a_plain_and_a_negated_section() -> None:
+    lines = PROJECT_PROBE.read_text(encoding="utf-8").splitlines()
+    assert "::: claude" in lines
+    assert "::: !claude" in lines
 
 
 def test_a_shell_allow_sits_inside_a_shell_ask() -> None:
