@@ -23,6 +23,7 @@ from loadout.stealth_registry import (
     parse_registry,
     render_registry,
     stealth_path,
+    update_registry,
     with_stealth,
     without_stealth,
 )
@@ -141,7 +142,45 @@ def test_add_refuses_a_second_registration_of_the_same_folder(
     assert "already registered as the stealth source app" in capsys.readouterr().err
     other = make_stealth(tmp_path, "Elsewhere")
     assert loadout.main(["stealth", "add", str(other), "--name", "app"]) == 3
-    assert "already registered" in capsys.readouterr().err
+    assert capsys.readouterr().err == (
+        f"loadout: a stealth source named app is already registered at {folder.resolve()}; "
+        "pass --name\n"
+    )
+
+
+def test_adding_the_same_folder_under_the_same_name_again_changes_nothing(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    folder = make_stealth(tmp_path)
+    assert loadout.main(["stealth", "add", str(folder)]) == 0
+    before = stealth_path().read_bytes()
+    capsys.readouterr()
+
+    assert loadout.main(["stealth", "add", str(folder)]) == 0
+    assert loadout.main(["stealth", "add", str(folder), "--name", "app"]) == 0
+
+    assert capsys.readouterr().out == (
+        f"stealth source app is already registered at {folder.resolve()}\n" * 2
+    )
+    assert stealth_path().read_bytes() == before
+
+
+def test_adding_a_folder_whose_removal_is_unfinished_points_at_stealth_remove(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    folder = make_stealth(tmp_path)
+    assert loadout.main(["stealth", "add", str(folder)]) == 0
+    update_registry(lambda current: marked_removing(current, "app"))
+    before = stealth_path().read_bytes()
+    capsys.readouterr()
+
+    assert loadout.main(["stealth", "add", str(folder)]) == 3
+
+    assert (
+        f"stealth source app at {folder.resolve()} is being removed; "
+        "run `loadout stealth remove app` first"
+    ) in capsys.readouterr().err
+    assert stealth_path().read_bytes() == before
 
 
 def test_add_refuses_the_same_folder_under_another_case_spelling(

@@ -97,9 +97,10 @@ def render_registry(stealth_sources: Iterable[RegisteredStealth]) -> str:
 def with_stealth(
     stealth_sources: Sequence[RegisteredStealth], added: RegisteredStealth
 ) -> tuple[RegisteredStealth, ...]:
-    if any(o.name == added.name for o in stealth_sources):
+    if (named := next((o for o in stealth_sources if o.name == added.name), None)) is not None:
         raise LoadoutError(
-            f"a stealth source named {added.name} is already registered; pass --name"
+            f"a stealth source named {added.name} is already registered at {named.folder}; "
+            "pass --name"
         )
     if (held := find_by_folder(stealth_sources, added.folder)) is not None:
         raise LoadoutError(

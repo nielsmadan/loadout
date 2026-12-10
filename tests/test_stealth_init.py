@@ -351,7 +351,8 @@ def test_registration_refusals_stop_init_before_it_writes(
     assert loadout.main(["stealth", "init", str(second), *argv]) == 3
 
     assert capsys.readouterr().err == (
-        "loadout: a stealth source named work is already registered; pass --name\n"
+        f"loadout: a stealth source named work is already registered at {first.resolve()}; "
+        "pass --name\n"
     )
     assert second.exists() is False
 

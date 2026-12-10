@@ -141,7 +141,17 @@ def cmd_stealth_add(directory: Path | None, name: str | None) -> int:
     folder = (directory or Path.cwd()).resolve()
     settings = load_stealth_manifest(folder).settings
     refuse_patterns_inside(settings, harness_homes().home, folder)
-    register_stealth(folder, stealth_name(folder, name))
+    chosen = stealth_name(folder, name)
+    held = find_by_folder(load_registry(stealth_path()), folder)
+    if held is not None and held.removing:
+        raise LoadoutError(
+            f"stealth source {held.name} at {held.folder} is being removed; "
+            f"run `loadout stealth remove {held.name}` first"
+        )
+    if held is not None and held.name == chosen:
+        print(f"stealth source {chosen} is already registered at {held.folder}")
+        return 0
+    register_stealth(folder, chosen)
     return 0
 
 
