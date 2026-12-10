@@ -190,8 +190,13 @@ pattern you wrote in that file yourself is never touched.
   again" is kept, after the stealth source's own rules, and `check` lists it so you can add it to the
   stealth source's `permissions.toml` or delete it.
 - **Every other output** is a file the stealth source owns whole. A file already at that path that
-  loadout never wrote is refused, and `sync --force` replaces it. The exclude block then hides
-  the replaced content from git, so take a copy first if you need it.
+  loadout never wrote is refused: port its text into the stealth source, or ask `/loadout` to, and
+  what is meant for one checkout into a stealth source that targets only that checkout. `sync --force`
+  replaces it, as it does an output you edited, after moving your version to `<file>.backup` and
+  printing its path. The backup is outside the exclude block, so `git status`
+  shows it until you deal with it. When `<file>.backup` already exists, `--force` refuses that file
+  and changes neither; the other files are written. `stealth remove --force` keeps an edited
+  output the same way before deleting it.
 - **`~/.claude.json`** holds Claude's MCP servers for a repository, at
   `projects.<repository>.mcpServers`. The stealth source writes and retires its own servers there and
   touches nothing else in the file. A server of the same name that you added with `claude mcp add`
@@ -210,8 +215,8 @@ This deletes what the stealth source wrote in every target, takes its lines out 
 removes its servers from `~/.claude.json`, and unregisters the folder. Folders its files emptied,
 such as `.codex/` or `.pi/`, go too; one still holding a file of yours stays. It works from the
 record, so it also works after the stealth folder or a target is gone. Files edited since sync wrote
-them are refused; `--force` discards the edits, and also forgets a target that cannot be
-reached, such as a repository on an unmounted volume. Without a terminal it needs `--yes`.
+them are refused; `--force` removes them, keeping each as `<file>.backup` as above, and also
+forgets a target that cannot be reached, such as a repository on an unmounted volume. Without a terminal it needs `--yes`.
 
 A repository that stops matching `targets` is retired on the next full `sync` in the same way.
 A repository that is gone, deleted or moved, has nothing left to retire where it was: `sync` and

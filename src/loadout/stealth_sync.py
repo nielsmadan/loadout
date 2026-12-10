@@ -3,6 +3,7 @@ from __future__ import annotations
 import functools
 import json
 import os
+import shutil
 import sys
 import tempfile
 import tomllib
@@ -65,6 +66,7 @@ from .stealth_plan import (
     RecordedAction,
     Refusal,
     TargetPlan,
+    backup_of,
     classify_recorded,
     folder_units,
     force_command,
@@ -329,7 +331,11 @@ def _planned(
     )
     claimed, leaves = _claims(context, root, render, paths)
     disk = DiskFacts(
-        documents=documents, document_bytes=raw, claimed=claimed, claimed_leaves=leaves
+        documents=documents,
+        document_bytes=raw,
+        claimed=claimed,
+        claimed_leaves=leaves,
+        has_backup=frozenset(path for path in paths if os.path.lexists(backup_of(path))),
     )
     plan = plan_target(
         target,
@@ -788,6 +794,12 @@ def _commit_leaves(
     return _store(record, _without_empty(updated, retired))
 
 
+def _back_up(path: Path) -> None:
+    with backup_of(path).open("xb") as handle:
+        handle.write(path.read_bytes())
+    shutil.copymode(path, backup_of(path))
+
+
 def _delete(
     root: Path,
     paths: Sequence[Path],
@@ -861,6 +873,7 @@ def _apply_steps(
     plan, root, name = item.plan, item.plan.root, context.stealth.name
     common = plan.ahead.common_dir
     done: list[Path] = []
+    backed: list[Path] = []
     try:
         write_repo_block(common, name, plan.block_before)
         if before is not None and before.block and before.block != name:
@@ -885,6 +898,9 @@ def _apply_steps(
         for path, output in whole.items():
             if not context.force and unaccepted_against_record({path: output}, recorded_files, {}):
                 raise _Changed(path)
+            if path in plan.backups:
+                _back_up(path)
+                backed.append(path)
             written.extend(write_outputs({path: output}))
             done.append(path)
         for path, output in documents.items():
@@ -895,6 +911,10 @@ def _apply_steps(
         deleting = {path: unit_of(root, path) for path in plan.deletes}
         held = tracked_units(root, tuple(dict.fromkeys(deleting.values())))
         deletes = tuple(path for path in plan.deletes if deleting[path] not in held)
+        for path in deletes:
+            if path in plan.backups:
+                _back_up(path)
+                backed.append(path)
         retired = _delete(root, deletes, plan.ahead, item.disk.document_bytes)
         done.extend(deletes)
         write_repo_block(common, name, plan.block_after)
@@ -904,7 +924,13 @@ def _apply_steps(
     untouched = frozenset(set(plan.writes) - set(writes))
     final = _final_entry(plan.record, before, untouched)
     record = _commit_target(record, root, final)
-    notes = tuple(tracked_note(unit) for unit in sorted(held))
+    notes = (
+        *(tracked_note(unit) for unit in sorted(held)),
+        *(
+            f"kept the previous {_rel(root, path)} as {_rel(root, backup_of(path))}"
+            for path in backed
+        ),
+    )
     applied = replace(
         plan,
         writes={path: writes[path] for path in (*written, *documents)},

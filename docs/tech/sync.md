@@ -290,7 +290,12 @@ Two exceptions to 0008 are bounded: `CLAUDE.local.md` may start with `@AGENTS.md
 ### The guard and claims
 
 A whole file is judged as above: against the record, and against the render. A file with no
-record at a stealth destination is `unknown`, refused until `--force`. A shared document is judged
+record at a stealth destination is `unknown`, refused until `--force`, and the refusal names where
+its text belongs. Under `--force`, a whole file that would be replaced or deleted while it holds
+content loadout did not write (`unknown`, or `hand-edited`) is first copied to `<file>.backup`
+(`stealth_plan.backup_of`, written with `O_EXCL`); the plan lists those as `backups`. A file whose
+`.backup` already exists is refused and kept out of the writes, deletes and new record, while the
+rest of the target proceeds. Shared documents are judged by key and have no backup. A shared document is judged
 key by key and rule by rule ([configuration](../user/reference/configuration.md#owned-documents)):
 `owned-key` and `owned-key-removed` are guard findings (exit 1, `--force` overwrites); a key the
 stealth source would write that holds a different value it did not write is `user-defined`, refused with

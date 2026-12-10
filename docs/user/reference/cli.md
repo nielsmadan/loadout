@@ -206,7 +206,8 @@ prints `PATH is gone; nothing there was retired. If you moved it, in its new loc
 FILES and the "loadout stealth NAME" block in .git/info/exclude, and take the stealth source's keys
 out of DOCUMENTS`, naming each file the stealth source wrote there and each shared document it
 added keys to, and still exits 0; a full `sync` that drops a vanished target says the same. A file
-edited since it was written is refused (exit 1) and `--force` retires it anyway; `--force` also forgets a target
+edited since it was written is refused (exit 1) and `--force` retires it anyway, after moving it to
+`FILE.backup` (a `FILE.backup` already there makes it refuse that file instead); `--force` also forgets a target
 that cannot be reached and strips its `~/.claude.json` servers. While a removal is unfinished the
 stealth source is marked `removing`: `sync` and `check` refuse it and `stealth list` says to run
 `stealth remove NAME` again. The removal also syncs every adopted clone the stealth source matches
@@ -264,7 +265,10 @@ combined run exits with the largest code of its parts.
 repository the working directory is in. Under `--global` it applies to the global source alone,
 and a stealth source's refusal says to run `loadout sync --stealth NAME --force`. `--force` replaces
 an owned output edited outside loadout and a pre-existing file at a whole-file destination, and
-restores an owned key or rule removed outside loadout. It does not take a path the team tracks,
+restores an owned key or rule removed outside loadout. A whole file it replaces is first moved to
+`FILE.backup`, and `note: … kept the previous FILE as FILE.backup` says so; when `FILE.backup`
+already exists, that file is refused (exit 1) and left as it is, and the rest of the target is
+written. It does not take a path the team tracks,
 a server the user defined, a path another owner records, a record written by a newer loadout, or
 a unit git would not ignore.
 

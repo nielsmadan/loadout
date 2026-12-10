@@ -658,6 +658,7 @@ def test_a_whole_file_edited_after_planning_is_not_overwritten(
     assert [(r.kind, r.path) for r in outcome.plans[0].refusals] == [
         ("guard", local),
         ("abort", None),
+        ("abort", None),
     ]
     assert local.read_text(encoding="utf-8").endswith("By hand.\n")
     assert "Edited." not in local.read_text(encoding="utf-8")

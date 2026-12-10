@@ -71,6 +71,7 @@ class DiskFacts:
     document_bytes: Mapping[Path, bytes | None]
     claimed: Mapping[Path, str]
     claimed_leaves: Mapping[JsonPath, str]
+    has_backup: frozenset[Path] = frozenset()
 
 
 @dataclass(frozen=True)
@@ -102,6 +103,7 @@ class TargetPlan:
     fate: TargetFate | None = None
     gone_files: tuple[Path, ...] = ()
     gone_documents: tuple[Path, ...] = ()
+    backups: tuple[Path, ...] = ()
 
 
 def _unmatched_action(
@@ -374,10 +376,16 @@ def _strip_document(
     )
 
 
+def backup_of(path: Path) -> Path:
+    return path.with_name(f"{path.name}.backup")
+
+
 def _file_guard(root: Path, found: Unaccepted) -> Refusal:
     rel = _rel(root, found.path)
     message = (
-        f"{rel} exists and loadout did not write it"
+        f"{rel} exists and loadout did not write it; to keep its text, port it into the stealth "
+        "source (or ask /loadout to), and what is meant for this checkout alone into a stealth "
+        "source that targets only it"
         if found.kind == "unknown"
         else f"{rel} was edited outside loadout"
         + ("; it is no longer rendered" if found.orphaned else "")
@@ -401,21 +409,40 @@ def _removal_abort(shown: set[str], unshown: set[str], command: str) -> tuple[st
 
 
 def _abort(
-    guards: tuple[tuple[Refusal, frozenset[str]], ...], name: str, *, retire_all: bool
+    guards: tuple[tuple[Refusal, frozenset[str]], ...],
+    name: str,
+    *,
+    retire_all: bool,
+    backs_up: bool,
 ) -> tuple[Refusal, ...]:
     shown = {k for refusal, kinds in guards if not withheld(list(refusal.diff)) for k in kinds}
     unshown = {k for refusal, kinds in guards if withheld(list(refusal.diff)) for k in kinds}
     command = force_command(name, retire_all=retire_all)
-    if retire_all:
-        return tuple(
-            Refusal("abort", 1, sentence) for sentence in _removal_abort(shown, unshown, command)
+    sentences = (
+        _removal_abort(shown, unshown, command)
+        if retire_all
+        else tuple(
+            sentence.replace("`loadout sync --force`", command)
+            for sentence in (
+                *stealth_seams.abort_sentences(shown),
+                *stealth_seams.abort_sentences(unshown, shown=False),
+            )
         )
+    )
+    kept = f"{command} first keeps each whole file it replaces or deletes as <file>.backup."
     return tuple(
-        Refusal("abort", 1, sentence.replace("`loadout sync --force`", command))
-        for sentence in (
-            *stealth_seams.abort_sentences(shown),
-            *stealth_seams.abort_sentences(unshown, shown=False),
-        )
+        Refusal("abort", 1, sentence) for sentence in (*sentences, *((kept,) if backs_up else ()))
+    )
+
+
+def _backup_refusal(root: Path, path: Path) -> Refusal:
+    rel = _rel(root, path)
+    return Refusal(
+        "guard",
+        1,
+        f"{rel}.backup already exists, so --force left {rel} as it is; move the backup away, "
+        "then run again",
+        path,
     )
 
 
@@ -708,20 +735,25 @@ def plan_target(  # noqa: PLR0913
     )
     guards = tuple(refusal for refusal, _ in guarded)
     if guards and not force:
-        whole = _wholesale(
-            root, entry, (*refusals, *guards, *_abort(guarded, name, retire_all=retire_all))
-        )
+        aborts = _abort(guarded, name, retire_all=retire_all, backs_up=bool(findings))
+        whole = _wholesale(root, entry, (*refusals, *guards, *aborts))
         return replace(whole, drift=drift, carried=carried, notes=notes)
 
+    forced = frozenset(found.path for found in findings) if force else frozenset()
+    blocked = forced & disk.has_backup
+    refusals = (*refusals, *(_backup_refusal(root, path) for path in sorted(blocked)))
+    writing = {path: output for path, output in split.whole.items() if path not in blocked}
     deletes = (
-        *sorted(split.orphan_files),
+        *sorted(path for path in split.orphan_files if path not in blocked),
         *(path for path, document in stripped.items() if document.delete),
     )
     present = (
         *(
             path
             for path in rendered
-            if path in split.whole or (path in documents and documents[path].record is not None)
+            if path in writing
+            or (path in blocked and path in entry.files)
+            or (path in documents and documents[path].record is not None)
         ),
         *split.orphan_files,
         *(path for path in split.orphan_docs if disk.documents[path] is not None),
@@ -736,8 +768,8 @@ def plan_target(  # noqa: PLR0913
     ahead, record = _records(
         target,
         entry,
-        split.held,
-        {path: _new_entry(path, output, sources) for path, output in split.whole.items()},
+        split.held | blocked,
+        {path: _new_entry(path, output, sources) for path, output in writing.items()},
         {
             path: document.record
             for path, document in documents.items()
@@ -748,7 +780,7 @@ def plan_target(  # noqa: PLR0913
         root=root,
         whole=False,
         writes={
-            **split.whole,
+            **writing,
             **{
                 path: document.write
                 for path, document in {**documents, **stripped}.items()
@@ -767,6 +799,7 @@ def plan_target(  # noqa: PLR0913
         carried=carried,
         notes=notes,
         code=max((refusal.code for refusal in refusals), default=0),
+        backups=tuple(sorted(forced - blocked)),
     )
 
 

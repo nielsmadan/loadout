@@ -347,7 +347,10 @@ message (or says `overlays.toml` cannot be read). Then use `loadout stealth`, `-
    `.devin/mcp_config.local.json`, `.devin/skills/`, `.factory/AGENTS.md`, `.factory/mcp.json`,
    `.factory/settings.local.json`, `.factory/skills/`, `opencode.json`, `.opencode/skills/`,
    `.pi/` and the servers under `projects.<repository>.mcpServers` in `~/.claude.json`. An edit
-   made there is refused or overwritten.
+   made there is refused or overwritten. A hand-written file already at one of those paths (an
+   `unknown` refusal) is ported: move its text into the stealth source, and notes for that one
+   checkout into a stealth source whose `targets` match only it. `sync --stealth <name> --force`
+   keeps the replaced file as `<file>.backup`; offer to delete the backup once its text is ported.
 3. A stealth source renders only instructions, `mcp` server definitions, permissions (with `settings`
    for Claude and Droid) and skills. Hooks, plugins, agents, module config and Codex defaults are
    refused with a reason; report that rather than looking for another route. `mcp = [...]` with

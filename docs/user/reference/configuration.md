@@ -1008,8 +1008,11 @@ else in the file is judged, written or retired:
   of the stealth source's `info/exclude` block, so `git status` shows what is left in it.
 
 Every other destination is a whole file the stealth source owns. If one already exists at that path and
-loadout never wrote it, `sync` refuses it as `unknown` (exit 1) and `sync --force` replaces it. The
-stealth source's lines in `.git/info/exclude` then hide the replaced content from git, so copy it first.
+loadout never wrote it, `sync` refuses it as `unknown` (exit 1) and names where its text belongs:
+in the stealth source, or, for notes about this one checkout, in a stealth source that targets only
+it. `sync --force` first moves the file to `<file>.backup` and says so, then writes the render;
+`git status` shows the backup. An existing `<file>.backup` makes `--force` refuse that file and
+leave both as they are; the other files are still written.
 
 ### `stealth.toml`
 

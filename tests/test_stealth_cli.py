@@ -579,6 +579,10 @@ def test_remove_of_a_hand_edited_output_stops_and_leaves_the_stealth_source_bein
         "Removal stopped — the '-' lines would be lost. "
         f"Run `loadout stealth remove {NAME} --force` to discard them."
     ) in err
+    assert (
+        f"`loadout stealth remove {NAME} --force` first keeps each whole file it replaces or "
+        "deletes as <file>.backup."
+    ) in err
     assert err.endswith(
         f"stealth {NAME}: not removed; the registration and record are kept — fix the "
         f"problems above, then run `loadout stealth remove {NAME}` again\n"
@@ -588,7 +592,151 @@ def test_remove_of_a_hand_edited_output_stops_and_leaves_the_stealth_source_bein
     assert f"being removed; run `loadout stealth remove {NAME}`" in capsys.readouterr().err
 
     assert loadout.main(["stealth", "remove", NAME, "--yes", "--force"]) == 0
+    backup = root / f"{LOCAL}.backup"
+    assert backup.read_text(encoding="utf-8") == edited
+    backup.unlink()
     _assert_removed(folder, [root], fake_home)
+
+
+def _backup_note(root: Path, name: str) -> str:
+    return f"note: stealth {NAME}: ~/{root.name}: kept the previous {name} as {name}.backup"
+
+
+def test_remove_force_keeps_an_edited_output_as_a_backup_git_shows(
+    fake_home: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _, (root,) = _stealth(fake_home, "a")
+    assert loadout.main(["sync", "--stealth", NAME]) == 0
+    edited = (root / LOCAL).read_bytes() + b"My notes.\n"
+    (root / LOCAL).write_bytes(edited)
+    capsys.readouterr()
+
+    assert loadout.main(["stealth", "remove", NAME, "--force", "--yes"]) == 0
+
+    assert not (root / LOCAL).exists()
+    assert (root / f"{LOCAL}.backup").read_bytes() == edited
+    assert _backup_note(root, LOCAL) in capsys.readouterr().out.splitlines()
+    assert "?? CLAUDE.local.md.backup" in _git(root, "status", "--short").splitlines()
+
+
+def test_sync_force_keeps_an_edited_output_as_a_backup_and_writes_the_render(
+    fake_home: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _, (root,) = _stealth(fake_home, "a")
+    assert loadout.main(["sync", "--stealth", NAME]) == 0
+    rendered = (root / LOCAL).read_bytes()
+    edited = rendered + b"My notes.\n"
+    (root / LOCAL).write_bytes(edited)
+    (root / LOCAL).chmod(0o600)
+    capsys.readouterr()
+
+    assert loadout.main(["sync", "--stealth", NAME, "--force"]) == 0
+
+    assert (root / LOCAL).read_bytes() == rendered
+    assert (root / f"{LOCAL}.backup").read_bytes() == edited
+    assert (root / f"{LOCAL}.backup").stat().st_mode & 0o777 == 0o600
+    assert _backup_note(root, LOCAL) in capsys.readouterr().out.splitlines()
+
+
+def test_a_stray_backup_beside_an_unedited_output_does_not_hold_its_retirement(
+    fake_home: Path,
+) -> None:
+    _, (root,) = _stealth(fake_home, "a")
+    assert loadout.main(["sync", "--stealth", NAME]) == 0
+    (root / f"{LOCAL}.backup").write_text("an older note\n", encoding="utf-8")
+
+    assert loadout.main(["stealth", "remove", NAME, "--yes"]) == 0
+
+    assert not (root / LOCAL).exists()
+    assert (root / f"{LOCAL}.backup").read_text(encoding="utf-8") == "an older note\n"
+
+
+def test_a_hand_written_file_is_refused_with_the_porting_route_and_force_keeps_it(
+    fake_home: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    folder = fake_home / "stealth" / NAME
+    shutil.copytree(STEALTH_FIXTURES, folder)
+    root = _repo(fake_home, "stealth-fixture-a")
+    mine = b"# My own notes\n\nNever squash merges.\n"
+    (root / LOCAL).write_bytes(mine)
+    assert loadout.main(["stealth", "add", str(folder)]) == 0
+    capsys.readouterr()
+
+    assert loadout.main(["sync", "--stealth", NAME]) == 1
+
+    assert (
+        f"stealth {NAME}: ~/stealth-fixture-a: refused: {LOCAL} exists and loadout did not write "
+        "it; to keep its text, port it into the stealth source (or ask /loadout to), and what "
+        "is meant for this checkout alone into a stealth source that targets only it"
+    ) in capsys.readouterr().err.splitlines()
+    assert (root / LOCAL).read_bytes() == mine
+
+    assert loadout.main(["sync", "--stealth", NAME, "--force"]) == 0
+
+    assert "# Personal" in (root / LOCAL).read_text(encoding="utf-8")
+    assert (root / f"{LOCAL}.backup").read_bytes() == mine
+    assert _backup_note(root, LOCAL) in capsys.readouterr().out.splitlines()
+
+
+def test_force_refuses_a_file_whose_backup_exists_and_still_writes_the_others(
+    fake_home: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    folder, (root,) = _stealth(fake_home, "a")
+    assert loadout.main(["sync", "--stealth", NAME]) == 0
+    edited = (root / LOCAL).read_bytes() + b"My notes.\n"
+    (root / LOCAL).write_bytes(edited)
+    earlier = b"an earlier backup\n"
+    (root / f"{LOCAL}.backup").write_bytes(earlier)
+    _edit_source(folder)
+    capsys.readouterr()
+
+    assert loadout.main(["sync", "--stealth", NAME, "--force"]) == 1
+
+    assert (root / LOCAL).read_bytes() == edited
+    assert (root / f"{LOCAL}.backup").read_bytes() == earlier
+    assert (
+        f"stealth {NAME}: ~/stealth-fixture-a: refused: {LOCAL}.backup already exists, so "
+        f"--force left {LOCAL} as it is; move the backup away, then run again"
+    ) in capsys.readouterr().err.splitlines()
+    assert "Edited." in (root / ".factory" / "AGENTS.md").read_text(encoding="utf-8")
+    assert not (root / ".factory" / "AGENTS.md.backup").exists()
+
+    (root / f"{LOCAL}.backup").unlink()
+    assert loadout.main(["sync", "--stealth", NAME, "--force"]) == 0
+    assert (root / f"{LOCAL}.backup").read_bytes() == edited
+    assert "Edited." in (root / LOCAL).read_text(encoding="utf-8")
+
+
+def test_a_dangling_backup_link_refuses_its_file_like_a_backup(
+    fake_home: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _, (root,) = _stealth(fake_home, "a")
+    assert loadout.main(["sync", "--stealth", NAME]) == 0
+    edited = (root / LOCAL).read_bytes() + b"My notes.\n"
+    (root / LOCAL).write_bytes(edited)
+    (root / f"{LOCAL}.backup").symlink_to(root / "nowhere")
+    capsys.readouterr()
+
+    assert loadout.main(["sync", "--stealth", NAME, "--force"]) == 1
+
+    assert (root / LOCAL).read_bytes() == edited
+    assert (
+        f"stealth {NAME}: ~/stealth-fixture-a: refused: {LOCAL}.backup already exists, so "
+        f"--force left {LOCAL} as it is; move the backup away, then run again"
+    ) in capsys.readouterr().err.splitlines()
+
+
+def test_force_over_unedited_outputs_keeps_no_backup(fake_home: Path) -> None:
+    folder, (root,) = _stealth(fake_home, "a")
+    assert loadout.main(["sync", "--stealth", NAME]) == 0
+    _edit_source(folder)
+
+    assert loadout.main(["sync", "--stealth", NAME, "--force"]) == 0
+
+    assert "Edited." in (root / LOCAL).read_text(encoding="utf-8")
+    assert not (root / f"{LOCAL}.backup").exists()
+    assert loadout.main(["stealth", "remove", NAME, "--force", "--yes"]) == 0
+    assert _files(root) == ["AGENTS.md"]
 
 
 def test_remove_of_a_server_edited_in_claude_json_names_the_remove_force_command(

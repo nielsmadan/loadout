@@ -262,11 +262,33 @@ def test_a_hand_edited_whole_file_refuses_the_target_until_forced(root: Path) ->
     guard = next(r for r in plan.refusals if r.path == root / LOCAL)
     assert guard.message == "CLAUDE.local.md was edited outside loadout"
     assert "-Use npm.\n" in guard.diff
-    assert plan.refusals[-1].message.startswith("Sync aborted")
+    assert plan.refusals[-2].message.startswith("Sync aborted")
+    assert plan.refusals[-1].message == (
+        "`loadout sync --stealth app --force` first keeps each whole file it replaces or "
+        "deletes as <file>.backup."
+    )
 
     forced = _plan(root, _render(root, {LOCAL: "# Local\n\nUse pnpm.\n"}), recorded, force=True)
     assert forced.whole is False
     assert forced.writes[root / LOCAL] == "# Local\n\nUse pnpm.\n"
+    assert forced.backups == (root / LOCAL,)
+
+    blocked = _plan(
+        root,
+        _render(root, {LOCAL: "# Local\n\nUse pnpm.\n"}),
+        recorded,
+        disk=replace(_disk(root), has_backup=frozenset({root / LOCAL})),
+        force=True,
+    )
+    assert (blocked.whole, blocked.code, blocked.backups) == (False, 1, ())
+    assert root / LOCAL not in blocked.writes
+    assert blocked.refusals[-1] == Refusal(
+        "guard",
+        1,
+        "CLAUDE.local.md.backup already exists, so --force left CLAUDE.local.md as it is; "
+        "move the backup away, then run again",
+        root / LOCAL,
+    )
 
 
 def test_shown_and_withheld_diffs_each_get_their_abort_sentence(root: Path) -> None:
@@ -285,13 +307,14 @@ def test_shown_and_withheld_diffs_each_get_their_abort_sentence(root: Path) -> N
     )
     plan = _plan(root, _render(root), recorded)
     assert (plan.whole, plan.code) == (True, 1)
-    shown, withheld = [r.message for r in plan.refusals if r.kind == "abort"]
+    shown, withheld, kept = [r.message for r in plan.refusals if r.kind == "abort"]
     assert shown == (
         "Sync aborted — the '-' lines would be lost. Port them into the source with "
         "/loadout, or run `loadout sync --stealth app --force` to discard them."
     )
     assert withheld.startswith("Sync aborted — a file whose diff is not shown")
     assert withheld.endswith("or run `loadout sync --stealth app --force` to discard it.")
+    assert kept.endswith("first keeps each whole file it replaces or deletes as <file>.backup.")
 
 
 def test_a_saved_approval_is_carried_without_drift(root: Path) -> None:
