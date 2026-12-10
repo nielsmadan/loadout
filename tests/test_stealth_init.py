@@ -8,7 +8,6 @@ from pathlib import Path
 import pytest
 
 import loadout
-from loadout import stealth_init
 from loadout.discovery import detected_global_harnesses
 from loadout.machine import config_dir, machine_config_path
 from loadout.stealth_registry import load_registry, stealth_path
@@ -64,7 +63,7 @@ def test_init_writes_a_minimal_manifest_and_registers_the_folder(
     folder = fake_home / "cfg" / "work"
 
     code = loadout.main(
-        ["stealth", "init", str(folder), "--targets", "~/work/app*", "--harness", "claude", "--yes"]
+        ["stealth", "init", str(folder), "--targets", "~/work/app*", "--harness", "claude"]
     )
 
     assert code == 0
@@ -98,7 +97,6 @@ def test_init_writes_every_target_and_harness_in_harness_order(fake_home: Path) 
             "codex",
             "--harness",
             "claude",
-            "--yes",
         ]
     )
 
@@ -123,7 +121,6 @@ def test_an_absolute_target_under_home_is_written_with_a_tilde(fake_home: Path) 
             f"{fake_home}/work/app*",
             "--harness",
             "codex",
-            "--yes",
         ]
     )
 
@@ -140,7 +137,7 @@ def test_a_folder_with_a_manifest_is_refused_and_left_byte_identical(
     (folder / "loadout.toml").write_bytes(original)
 
     code = loadout.main(
-        ["stealth", "init", str(folder), "--targets", "~/work/*", "--harness", "claude", "--yes"]
+        ["stealth", "init", str(folder), "--targets", "~/work/*", "--harness", "claude"]
     )
 
     assert code == 3
@@ -156,7 +153,7 @@ def test_a_folder_inside_a_target_is_refused_and_not_created(
     folder = root / "cfg"
 
     code = loadout.main(
-        ["stealth", "init", str(folder), "--targets", "~/work/*", "--harness", "claude", "--yes"]
+        ["stealth", "init", str(folder), "--targets", "~/work/*", "--harness", "claude"]
     )
 
     assert code == 3
@@ -170,7 +167,7 @@ def test_the_home_folder_is_refused_as_a_stealth_folder(
     fake_home: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     code = loadout.main(
-        ["stealth", "init", str(fake_home), "--targets", "~/work/*", "--harness", "claude", "--yes"]
+        ["stealth", "init", str(fake_home), "--targets", "~/work/*", "--harness", "claude"]
     )
 
     assert code == 3
@@ -184,7 +181,7 @@ def test_a_relative_target_is_refused_as_the_stealth_table_would_be(
     folder = fake_home / "cfg" / "work"
 
     code = loadout.main(
-        ["stealth", "init", str(folder), "--targets", "work/*", "--harness", "claude", "--yes"]
+        ["stealth", "init", str(folder), "--targets", "work/*", "--harness", "claude"]
     )
 
     assert code == 3
@@ -200,7 +197,7 @@ def test_missing_targets_exits_2_with_an_example(
 ) -> None:
     folder = fake_home / "cfg" / "work"
 
-    assert loadout.main(["stealth", "init", str(folder), "--yes"]) == 2
+    assert loadout.main(["stealth", "init", str(folder)]) == 2
 
     assert capsys.readouterr().err == (
         "loadout: stealth init needs --targets, once for each pattern; for example: "
@@ -209,52 +206,37 @@ def test_missing_targets_exits_2_with_an_example(
     assert _registered() == {}
 
 
-def test_without_a_terminal_it_needs_yes_and_writes_nothing(
-    fake_home: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    folder = fake_home / "cfg" / "work"
-
-    code = loadout.main(
-        ["stealth", "init", str(folder), "--targets", "~/work/*", "--harness", "claude"]
-    )
-
-    assert code == 2
-    assert capsys.readouterr().err == (
-        "loadout: stealth init needs --yes when input is not interactive\n"
-    )
-    assert _registered() == {}
-    assert (fake_home / "cfg").is_dir() is False
-
-
-@pytest.mark.parametrize(("answer", "registered"), [("n", {}), ("y", {"work": "cfg/work"})])
-def test_at_a_terminal_it_asks_before_writing(
-    fake_home: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-    answer: str,
-    registered: dict[str, str],
+def test_init_registers_without_asking(
+    fake_home: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     folder = fake_home / "cfg" / "work"
     prompts: list[str] = []
-    monkeypatch.setattr(stealth_init, "interactive", lambda: True)
-    monkeypatch.setattr("builtins.input", lambda prompt: prompts.append(prompt) or answer)
+    monkeypatch.setattr("builtins.input", lambda prompt: prompts.append(prompt) or "n")
 
     code = loadout.main(
         ["stealth", "init", str(folder), "--targets", "~/work/*", "--harness", "claude"]
     )
 
     assert code == 0
-    assert prompts == [
-        (
-            f"create {folder.resolve()}/loadout.toml and register stealth source work, which "
-            "writes into every checkout its targets match? [y/N] "
-        )
-    ]
-    assert _registered() == {
-        name: (fake_home / path).resolve() for name, path in registered.items()
-    }
-    assert (folder / "loadout.toml").is_file() is (answer == "y")
-    assert ("declined; no changes made" in capsys.readouterr().out) is (answer == "n")
+    assert prompts == []
+    assert _registered() == {"work": folder.resolve()}
+    out = capsys.readouterr().out
+    assert "stealth work: targets matching now:" in out
+    assert "then: loadout sync --stealth work" in out
+
+
+def test_init_refuses_yes_as_an_unknown_argument(
+    fake_home: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    folder = fake_home / "cfg" / "work"
+
+    code = loadout.main(
+        ["stealth", "init", str(folder), "--targets", "~/work/*", "--harness", "claude", "--yes"]
+    )
+
+    assert code == 2
+    assert "unrecognized arguments: --yes" in capsys.readouterr().err
+    assert _registered() == {}
 
 
 def test_a_0_10_0_overlay_registry_refuses_init_with_the_stealth_add_message(
@@ -266,7 +248,7 @@ def test_a_0_10_0_overlay_registry_refuses_init_with_the_stealth_add_message(
     folder = fake_home / "cfg" / "work"
 
     code = loadout.main(
-        ["stealth", "init", str(folder), "--targets", "~/work/*", "--harness", "claude", "--yes"]
+        ["stealth", "init", str(folder), "--targets", "~/work/*", "--harness", "claude"]
     )
 
     assert code == 3
@@ -283,7 +265,7 @@ def test_a_flagged_harness_wins_over_a_detected_one(fake_home: Path) -> None:
     folder = fake_home / "cfg" / "work"
 
     code = loadout.main(
-        ["stealth", "init", str(folder), "--targets", "~/work/*", "--harness", "codex", "--yes"]
+        ["stealth", "init", str(folder), "--targets", "~/work/*", "--harness", "codex"]
     )
 
     assert code == 0
@@ -294,7 +276,7 @@ def test_without_a_flag_a_detected_harness_is_written(fake_home: Path) -> None:
     _detect_claude(fake_home)
     folder = fake_home / "cfg" / "work"
 
-    assert loadout.main(["stealth", "init", str(folder), "--targets", "~/work/*", "--yes"]) == 0
+    assert loadout.main(["stealth", "init", str(folder), "--targets", "~/work/*"]) == 0
 
     assert _manifest(folder).endswith('path = "."\n\n[claude]\n')
 
@@ -309,7 +291,7 @@ def test_machine_defaults_win_over_detection(fake_home: Path) -> None:
     )
     folder = fake_home / "cfg" / "work"
 
-    assert loadout.main(["stealth", "init", str(folder), "--targets", "~/work/*", "--yes"]) == 0
+    assert loadout.main(["stealth", "init", str(folder), "--targets", "~/work/*"]) == 0
 
     assert _manifest(folder).endswith('path = "."\n\n[droid]\n[pi]\n')
 
@@ -319,7 +301,7 @@ def test_no_harness_configured_or_detected_exits_2(
 ) -> None:
     folder = fake_home / "cfg" / "work"
 
-    assert loadout.main(["stealth", "init", str(folder), "--targets", "~/work/*", "--yes"]) == 2
+    assert loadout.main(["stealth", "init", str(folder), "--targets", "~/work/*"]) == 2
 
     assert "pass --harness NAME, once for each" in capsys.readouterr().err
     assert folder.exists() is False
@@ -338,7 +320,6 @@ def test_init_then_sync_renders_an_added_server_into_the_target(fake_home: Path)
                 "~/work/app*",
                 "--harness",
                 "claude",
-                "--yes",
             ]
         )
         == 0
@@ -362,7 +343,7 @@ def test_registration_refusals_stop_init_before_it_writes(
     fake_home: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     first = fake_home / "cfg" / "work"
-    argv = ["--targets", "~/work/*", "--harness", "claude", "--yes"]
+    argv = ["--targets", "~/work/*", "--harness", "claude"]
     assert loadout.main(["stealth", "init", str(first), *argv]) == 0
     second = fake_home / "other" / "work"
     capsys.readouterr()
@@ -390,7 +371,7 @@ def test_a_failed_registration_removes_every_folder_init_created(
     folder = fake_home / "cfg" / "q1" / "q2" / "q3"
 
     code = loadout.main(
-        ["stealth", "init", str(folder), "--targets", "~/work/*", "--harness", "claude", "--yes"]
+        ["stealth", "init", str(folder), "--targets", "~/work/*", "--harness", "claude"]
     )
 
     assert code == 3
@@ -412,7 +393,6 @@ def test_a_failed_registration_keeps_the_folders_that_already_existed(
             "~/work/*",
             "--harness",
             "claude",
-            "--yes",
         ]
     )
 
@@ -435,7 +415,6 @@ def test_a_target_with_a_control_character_is_refused_before_anything_is_written
             "~/work/a\x7fb",
             "--harness",
             "claude",
-            "--yes",
         ]
     )
 
@@ -472,7 +451,7 @@ def test_init_refuses_a_pattern_that_can_only_match_inside_the_folder(
     folder = fake_home / "cfg" / "z"
 
     code = loadout.main(
-        ["stealth", "init", str(folder), "--targets", pattern, "--harness", "claude", "--yes"]
+        ["stealth", "init", str(folder), "--targets", pattern, "--harness", "claude"]
     )
 
     assert code == 3
@@ -507,7 +486,7 @@ def test_a_pattern_whose_wildcard_reaches_above_the_folder_is_accepted(fake_home
     folder = fake_home / "cfg" / "z"
 
     code = loadout.main(
-        ["stealth", "init", str(folder), "--targets", "~/cfg/*", "--harness", "claude", "--yes"]
+        ["stealth", "init", str(folder), "--targets", "~/cfg/*", "--harness", "claude"]
     )
 
     assert code == 0
@@ -519,7 +498,7 @@ def test_a_typo_in_the_permissions_table_stops_check_after_init(
 ) -> None:
     _repo(fake_home, "app1")
     folder = fake_home / "cfg" / "work"
-    argv = ["--targets", "~/work/app*", "--harness", "claude", "--yes"]
+    argv = ["--targets", "~/work/app*", "--harness", "claude"]
     assert loadout.main(["stealth", "init", str(folder), *argv]) == 0
     (folder / "permissions.toml").write_text('[shel]\ndeny = ["git push"]\n', encoding="utf-8")
     capsys.readouterr()

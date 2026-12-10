@@ -296,11 +296,6 @@ def _add_stealth(subparsers: Any) -> None:
         default=None,
         help="harness to declare (repeatable); otherwise use machine defaults, then detection",
     )
-    init.add_argument(
-        "--yes",
-        action="store_true",
-        help="register without a prompt; required when input is not a terminal",
-    )
     add = commands.add_parser(
         "add",
         help="register a stealth source folder",
@@ -587,7 +582,6 @@ def _dispatch_stealth(args: argparse.Namespace) -> int:
             args.targets,
             name=args.name,
             harnesses=args.harnesses,
-            yes=args.yes,
         )
     if args.stealth_command == "add":
         return cmd_stealth_add(args.directory, args.name)

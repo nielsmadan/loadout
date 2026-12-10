@@ -34,8 +34,8 @@ loadout stealth init ~/agent-config/work --targets "~/work/app*" --targets "~/wo
 ```
 
 It lists the checkouts the patterns match now, and those it would skip with the reason, then
-asks before registering, since a registered folder writes into every match (pass `--yes` where
-there is no terminal). It declares the harnesses given with `--harness`, or else the `harnesses`
+registers the folder without asking. Nothing is written into a match until you sync, so check the
+list and preview with `loadout check --stealth work` first. It declares the harnesses given with `--harness`, or else the `harnesses`
 in your [machine config](../reference/configuration.md#machine-configuration), or else the harnesses it
 finds configured. It writes nothing else and does not sync.
 With Claude and Codex configured, it writes:

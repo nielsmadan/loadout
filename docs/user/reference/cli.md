@@ -164,7 +164,7 @@ message on stderr as a warning; see
 [upgrading from 0.10.0](../guides/stealth.md#upgrading-from-0100).
 
 ```sh
-loadout stealth init ~/agent-config/work --targets "~/work/app*" --yes
+loadout stealth init ~/agent-config/work --targets "~/work/app*"
 loadout stealth add ~/agent-config/work
 loadout stealth add --name work-api
 loadout stealth list
@@ -175,7 +175,7 @@ loadout stealth remove work --yes
 
 | Command | Result |
 | --- | --- |
-| `stealth init [DIRECTORY] --targets PATTERN... [--name NAME] [--harness NAME]... [--yes]` | Start a stealth source: write a minimal `loadout.toml` in `DIRECTORY` (default the current directory, created if missing), then register it as `stealth add` does; see below |
+| `stealth init [DIRECTORY] --targets PATTERN... [--name NAME] [--harness NAME]...` | Start a stealth source: write a minimal `loadout.toml` in `DIRECTORY` (default the current directory, created if missing), then register it as `stealth add` does; see below |
 | `stealth add [DIRECTORY] [--name NAME]` | Register the stealth source in `DIRECTORY` (default the current directory) under `NAME` (default the folder's name in lowercase; lowercase letters, digits and hyphens, at most 63 characters; any other name is a usage error, exit 2). It loads the manifest first, so a manifest error stops it. It refuses this machine's registered global source, a name or a folder already registered (under any spelling of its path, such as another case on macOS), and a folder whose earlier record is held under another name |
 | `stealth list` | One line per stealth source: its name, folder and `targets` patterns. A record that no registration names is listed with the command that removes it |
 | `stealth remove NAME [--force] [--yes]` | Retire everything the stealth source wrote, then delete its record and registration; see below |
@@ -194,9 +194,9 @@ character, or a byte that is not UTF-8, is invalid. `stealth init` and `stealth 
 part before its first wildcard: a pattern that can only match inside the stealth folder, such as
 `~/agent-config/work/app*` for the folder `~/agent-config/work`, is refused. Which checkouts
 match, and whether one holds the stealth folder, is checked again on every `sync` and `check`. It then lists the checkouts the patterns match now and
-those it would skip, with the reason, asks `create DIRECTORY/loadout.toml and register stealth
-source NAME, which writes into every checkout its targets match? [y/N]`, and prints the next
-steps. Without a terminal it needs `--yes` and otherwise exits 2. It does not sync.
+those it would skip, with the reason, registers the folder without asking, and prints the next
+steps: `check --stealth NAME` to preview, then `sync --stealth NAME`. It does not sync, so nothing
+is written into a target until you do. It takes no `--yes` (exit 2).
 
 `stealth remove` asks `remove stealth source NAME and retire its N recorded outputs? [y/N]`; declining
 exits 0 with `declined; no changes made`. Without a terminal it needs `--yes` and otherwise

@@ -11,7 +11,6 @@ from .harnesses import KNOWN_HARNESSES
 from .machine import load_machine_config, machine_config_path
 from .manifest import MANIFEST_NAME
 from .stealth_commands import (
-    interactive,
     refuse_overlay_registry,
     refuse_registration,
     register_stealth,
@@ -31,7 +30,6 @@ from .stealth_targets import (
 
 GUIDE = "https://loadoutai.dev/guides/stealth/#write-a-stealth-source"
 TARGETS_EXAMPLE = 'loadout stealth init --targets "~/work/app*"'
-_YES = frozenset({"y", "yes"})
 
 
 def spelled_target(pattern: str) -> str:
@@ -105,19 +103,6 @@ def _next_steps(name: str, folder: Path) -> None:
     print(f"then: loadout sync --stealth {name}")
 
 
-def _confirmed(name: str, folder: Path, yes: bool) -> bool:
-    if yes:
-        return True
-    try:
-        answer = input(
-            f"create {folder / MANIFEST_NAME} and register stealth source {name}, which writes "
-            "into every checkout its targets match? [y/N] "
-        )
-    except (EOFError, OSError) as error:
-        raise UsageError("stealth init needs --yes when input is not interactive") from error
-    return answer.strip().lower() in _YES
-
-
 def missing_folders(folder: Path) -> tuple[Path, ...]:
     return tuple(ancestor for ancestor in (folder, *folder.parents) if not ancestor.exists())
 
@@ -151,7 +136,6 @@ def cmd_stealth_init(
     *,
     name: str | None,
     harnesses: Sequence[str] | None,
-    yes: bool,
 ) -> int:
     if not targets:
         raise UsageError(
@@ -177,12 +161,7 @@ def cmd_stealth_init(
     expansion = expand_targets(settings, homes, folder)
     _refuse_matches(folder, expansion)
     refuse_registration(folder, chosen)
-    if not yes and not interactive():
-        raise UsageError("stealth init needs --yes when input is not interactive")
     _report(chosen, expansion)
-    if not _confirmed(chosen, folder, yes):
-        print("declined; no changes made")
-        return 0
     _write(folder, manifest_text(spelled, chosen, resolved), chosen)
     _next_steps(chosen, folder)
     return 0
