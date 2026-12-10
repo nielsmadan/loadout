@@ -470,11 +470,11 @@ def test_an_approval_saved_just_before_a_created_document_is_deleted_is_kept(
     real = stealth_sync._delete
     saved: list[Path] = []
 
-    def approve_then_delete(paths: Any, entry: Any, expected: Any) -> list[Path]:
+    def approve_then_delete(root: Path, paths: Any, entry: Any, expected: Any) -> list[Path]:
         if settings in paths and not saved:
             saved.append(settings)
             _approve(settings, APPROVAL)
-        return real(paths, entry, expected)
+        return real(root, paths, entry, expected)
 
     monkeypatch.setattr(stealth_sync, "_delete", approve_then_delete)
 

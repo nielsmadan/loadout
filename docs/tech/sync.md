@@ -343,6 +343,11 @@ recorded target that no longer matches and cannot be examined is reported as ski
   file, as the current one is the current one, and its leaves are re-recorded under that spelling.
 - **`stealth remove` retires everything** from the record alone, and the stealth-folder file only
   after every recorded target was retired or dropped.
+- **Retirement removes the folders it emptied.** After deleting a file in a target, or in an
+  adopted clone's personal tier, it removes each parent folder left empty, walking up and stopping
+  at the first folder that still holds something and below the target's root, so a folder such as
+  `.codex/` holding a file loadout never wrote stays. It never removes the root, `.git` or the
+  home folder (`retirement.prune_emptied`). Global retirement prunes only an emptied skill folder.
 - **A target that has adopted loadout gets only its Claude servers.** A target that holds
   `loadout/config.toml` renders only its `~/.claude.json` servers, and the files recorded there retire
   through the normal plan, in a scoped run too, with the note `adopted loadout; the stealth source
@@ -552,10 +557,6 @@ no personal tier, so it writes no block. It lists the units only the
 - **Adding and then removing the `info/exclude` block restores the file byte for byte only when
   the file ends with exactly one newline.** More trailing blank lines lose one, and a file with
   no final newline gains one.
-- **Retirement leaves empty folders behind.** Removing a stealth source, or retiring its outputs,
-  deletes the files it wrote but not a folder such as `.codex/`, `.factory/` or `.pi/` that the
-  first write created. The record does not say which folders loadout created, and an empty folder
-  shows nothing in `git status`.
 - **A branch switch can replace a stealth file.** If a local branch tracks one of its paths,
   checking it out replaces the stealth source's copy and drops edits made to it; `check` names the
   branch. The next `sync` writes the copy again, unless the team now tracks the path, which it

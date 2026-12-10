@@ -46,7 +46,7 @@ from .manifest import mcp_slice_harnesses
 from .native_documents import jsonc_to_json
 from .overlay_leftovers import check_exclude
 from .personal import adopted_facts, adopted_target
-from .retirement import retire
+from .retirement import prune_emptied, retire
 from .stealth_documents import OwnedJson
 from .stealth_git import (
     covered_by,
@@ -777,15 +777,19 @@ def _commit_leaves(
 
 
 def _delete(
-    paths: Sequence[Path], entry: TargetRecord, expected: Mapping[Path, bytes | None]
+    root: Path,
+    paths: Sequence[Path],
+    entry: TargetRecord,
+    expected: Mapping[Path, bytes | None],
 ) -> list[Path]:
     files = {path: entry.files[path] for path in paths if path in entry.files}
-    retired = retire(files, entry.files)
+    retired = retire(files, entry.files, within=root)
     documents = [path for path in paths if path not in entry.files and path.is_file()]
     for path in documents:
         if _read_bytes(path) != expected.get(path):
             raise _Changed(path)
         path.unlink()
+        prune_emptied(path, within=root)
     return [*retired, *documents]
 
 
@@ -879,7 +883,7 @@ def _apply_steps(
         deleting = {path: unit_of(root, path) for path in plan.deletes}
         held = tracked_units(root, tuple(dict.fromkeys(deleting.values())))
         deletes = tuple(path for path in plan.deletes if deleting[path] not in held)
-        retired = _delete(deletes, plan.ahead, item.disk.document_bytes)
+        retired = _delete(root, deletes, plan.ahead, item.disk.document_bytes)
         done.extend(deletes)
         write_repo_block(common, name, plan.block_after)
     except (LoadoutError, OSError, _Changed) as error:

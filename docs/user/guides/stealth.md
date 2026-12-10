@@ -207,8 +207,8 @@ loadout stealth remove work
 ```
 
 This deletes what the stealth source wrote in every target, takes its lines out of each exclude file,
-removes its servers from `~/.claude.json`, and unregisters the folder. Folders that held its
-files, such as `.claude/` or `.codex/`, stay in the target even when empty. It works from the
+removes its servers from `~/.claude.json`, and unregisters the folder. Folders its files emptied,
+such as `.codex/` or `.pi/`, go too; one still holding a file of yours stays. It works from the
 record, so it also works after the stealth folder or a target is gone. Files edited since sync wrote
 them are refused; `--force` discards the edits, and also forgets a target that cannot be
 reached, such as a repository on an unmounted volume. Without a terminal it needs `--yes`.

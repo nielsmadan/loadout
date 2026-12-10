@@ -241,7 +241,7 @@ def judge_strip(
     return judge_document(existing, OwnedJson(keys=(), rules=()), recorded)
 
 
-def _prune_emptied(
+def _drop_emptied_tables(
     document: dict[str, Any], original: Mapping[str, Any], path: JsonPath
 ) -> dict[str, Any]:
     for depth in range(len(path), 0, -1):
@@ -264,7 +264,7 @@ def strip_owned(existing: Mapping[str, Any], recorded: DocumentRecord) -> dict[s
     for path in dict.fromkeys([*recorded.owned_keys, *pending]):
         present, _ = lookup(document, path)
         if present:
-            document = _prune_emptied(without_path(document, path), existing, path[:-1])
+            document = _drop_emptied_tables(without_path(document, path), existing, path[:-1])
     rules = {
         path: (*recorded.owned_rules.get(path, ()), *recorded.pending_rules.get(path, ()))
         for path in dict.fromkeys([*recorded.owned_rules, *recorded.pending_rules])
@@ -274,11 +274,11 @@ def strip_owned(existing: Mapping[str, Any], recorded: DocumentRecord) -> dict[s
         if not present or disk is None:
             continue
         if not entries and not disk:
-            document = _prune_emptied(without_path(document, path), existing, path[:-1])
+            document = _drop_emptied_tables(without_path(document, path), existing, path[:-1])
             continue
         kept = [entry for entry in disk if entry not in entries]
         if kept != disk:
-            document = _prune_emptied(with_path(document, path, kept), existing, path)
+            document = _drop_emptied_tables(with_path(document, path, kept), existing, path)
     if recorded.created and not document:
         return None
     return document

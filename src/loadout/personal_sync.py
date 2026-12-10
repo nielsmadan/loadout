@@ -18,7 +18,7 @@ from .guarded_write import ChangedDuringSync, write_if_unchanged
 from .output import Merged, Output
 from .personal_plan import PersonalView, owner, team_claimed, team_only, unparsable_refusal
 from .project import gitignore_entries
-from .retirement import retire
+from .retirement import prune_emptied, retire
 from .state import SyncState
 from .stealth_git import identity
 from .surgery import apply
@@ -432,10 +432,13 @@ def retire_tier(root: Path) -> Retired:
         found.orphans,
         found.kept,
     )
-    retired = retire({path: entry for path, entry in orphans.items() if path not in kept}, written)
+    retired = retire(
+        {path: entry for path, entry in orphans.items() if path not in kept}, written, within=root
+    )
     emptied = empty_created(record.created - kept - left)
     for path in emptied:
         path.unlink()
+        prune_emptied(path, within=root)
     if record.common_dir is not None:
         write_personal_block(record.common_dir, root, lambda _: ())
     unignored = drop_team_lines(root, {}, {})

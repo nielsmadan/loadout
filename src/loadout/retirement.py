@@ -8,6 +8,7 @@ Whether it is still loadout's own output is the guard's question, answered once 
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
+from collections.abc import Set as AbstractSet
 from pathlib import Path
 
 from .files import (
@@ -69,17 +70,20 @@ def orphan_drift(orphans: Mapping[Path, WrittenEntry]) -> list[Drift]:
     return drift
 
 
-def retire(orphans: Mapping[Path, WrittenEntry], recorded: Iterable[Path]) -> list[Path]:
+def retire(
+    orphans: Mapping[Path, WrittenEntry], recorded: Iterable[Path], *, within: Path | None = None
+) -> list[Path]:
     """Delete each orphaned file, or strip loadout's keys from a shared one.
 
-    Returns the paths changed on disk. An orphan already gone needs only its folder pruned.
+    Returns the paths changed on disk. An orphan already gone needs only its folders pruned.
+    With `within`, every folder a deletion emptied below that root goes, not only skill folders.
     """
     skill_folders = {path.parent for path in recorded if path.name == SKILL_DOCUMENT}
     retired: list[Path] = []
     for path, entry in sorted(orphans.items()):
         if not path.is_file():
             # Deleted by a sync stopped before it pruned, or by hand: prune what it emptied.
-            _prune_skill_folder(path, skill_folders)
+            prune_emptied(path, skill_folders=skill_folders, within=within)
             continue
         with harness_lock(path):
             if entry.kind == "merged":
@@ -92,23 +96,30 @@ def retire(orphans: Mapping[Path, WrittenEntry], recorded: Iterable[Path]) -> li
                 atomic_write(path, remaining)
             else:
                 path.unlink()
-                _prune_skill_folder(path, skill_folders)
+                prune_emptied(path, skill_folders=skill_folders, within=within)
         retired.append(path)
     return retired
 
 
-def _prune_skill_folder(path: Path, skill_folders: set[Path]) -> None:
-    """Remove directories the deletion emptied, up to and including the skill folder.
+def prune_emptied(
+    path: Path, *, skill_folders: AbstractSet[Path] = frozenset(), within: Path | None = None
+) -> None:
+    """Remove the folders deleting `path` emptied, walking up.
 
-    A folder still holding a file loadout never wrote is not empty, so it stays.
+    The walk stops at the first folder still holding something, at the skill folder `path` sits
+    in, or, with `within`, just below that root. It never removes `.git` or the home folder.
     """
-    folder = next((parent for parent in path.parents if parent in skill_folders), None)
-    if folder is None:
+    last = next((parent for parent in path.parents if parent in skill_folders), None)
+    if within is not None and path.parent != within and path.is_relative_to(within):
+        last = within / path.relative_to(within).parts[0]
+    if last is None:
         return
     for directory in path.parents:
+        if directory.name == ".git" or Path.home().is_relative_to(directory):
+            return
         try:
             directory.rmdir()
         except OSError:
             return
-        if directory == folder:
+        if directory == last:
             return

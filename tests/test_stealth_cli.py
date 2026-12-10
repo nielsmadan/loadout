@@ -422,6 +422,50 @@ def test_remove_retires_every_output_and_unregisters(
     _assert_removed(folder, roots, fake_home)
 
 
+def _entries(root: Path) -> list[str]:
+    return sorted(
+        path.relative_to(root).as_posix()
+        for path in root.rglob("*")
+        if ".git" not in path.relative_to(root).parts
+    )
+
+
+def test_remove_takes_away_the_folders_its_files_emptied(fake_home: Path) -> None:
+    _, (root,) = _stealth(fake_home, "a")
+    assert loadout.main(["sync", "--stealth", NAME]) == 0
+    assert {".codex", ".factory", ".pi"} <= set(_entries(root))
+
+    assert loadout.main(["stealth", "remove", NAME, "--yes"]) == 0
+
+    assert _entries(root) == ["AGENTS.md"]
+    assert (root / ".git" / "HEAD").is_file()
+
+
+def test_remove_keeps_a_folder_holding_a_file_loadout_never_wrote(fake_home: Path) -> None:
+    _, (root,) = _stealth(fake_home, "a")
+    assert loadout.main(["sync", "--stealth", NAME]) == 0
+    notes = root / ".codex" / "rules" / "notes.txt"
+    notes.write_text("mine\n", encoding="utf-8")
+
+    assert loadout.main(["stealth", "remove", NAME, "--yes"]) == 0
+
+    assert _entries(root) == [".codex", ".codex/rules", ".codex/rules/notes.txt", "AGENTS.md"]
+    assert notes.read_text(encoding="utf-8") == "mine\n"
+
+
+def test_narrowing_the_targets_takes_away_the_folders_the_retired_files_emptied(
+    fake_home: Path,
+) -> None:
+    folder, (kept, dropped) = _stealth(fake_home, "a", "b")
+    assert loadout.main(["sync", "--stealth", NAME]) == 0
+    _retarget(folder, "~/stealth-fixture-a")
+
+    assert loadout.main(["sync", "--stealth", NAME]) == 0
+
+    assert _entries(dropped) == ["AGENTS.md"]
+    assert {".codex", ".factory", ".pi"} <= set(_entries(kept))
+
+
 def test_a_deleted_target_is_reported_as_gone_and_its_servers_retired(
     fake_home: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -1466,7 +1510,8 @@ def test_stealth_remove_retires_the_personal_tier_of_a_clone_that_stopped_being_
 
     assert f"retired {LOCAL}" in capsys.readouterr().out
     assert [path for path in personal if path.exists()] == []
-    assert not (second / ".claude" / "skills" / "probe").exists()
+    assert not (second / ".claude" / "skills").exists()
+    assert (second / ".claude" / "settings.json").is_file()
     assert (second / "CLAUDE.md").is_file()
     assert _personal_block(second) == ()
     record = read_personal(second)

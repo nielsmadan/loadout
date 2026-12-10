@@ -147,7 +147,11 @@ class Recorder:
         self.calls.append(("document", path))
 
     def delete(
-        self, paths: Sequence[Path], entry: TargetRecord, expected: Mapping[Path, bytes | None]
+        self,
+        root: Path,
+        paths: Sequence[Path],
+        entry: TargetRecord,
+        expected: Mapping[Path, bytes | None],
     ) -> list[Path]:
         self.calls.append(("delete", tuple(paths)))
         return list(paths)

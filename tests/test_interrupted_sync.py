@@ -104,12 +104,12 @@ def test_an_interrupt_while_retiring_is_finished_by_the_next_sync(
     for name in ("SKILL.md", "ref.md"):
         (project / "loadout/skills/old" / name).unlink()
     (project / "loadout/skills/old").rmdir()
-    original = retirement._prune_skill_folder
-    monkeypatch.setattr(retirement, "_prune_skill_folder", _interrupt_on(2, original))
+    original = retirement.prune_emptied
+    monkeypatch.setattr(retirement, "prune_emptied", _interrupt_on(2, original))
 
     assert loadout.main(["sync", "--root", str(project)]) == 130
     assert capsys.readouterr().err == STOPPED
-    monkeypatch.setattr(retirement, "_prune_skill_folder", original)
+    monkeypatch.setattr(retirement, "prune_emptied", original)
 
     assert sorted(p.name for p in (project / ".claude/skills").iterdir()) == ["old"]
     _finishes(project, capsys)

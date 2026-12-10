@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 import loadout
-from loadout import sync
+from loadout import retirement, sync
 from loadout.written import read_written, record_written, text_entry, written_state_path
 from registration import register
 
@@ -343,3 +343,22 @@ def test_an_orphan_sync_left_alone_costs_no_variant_render(
     assert sync.unaccepted_outputs(sync.sync_state(root), {}) == []
 
     assert renders == []
+
+
+def test_pruning_stops_below_a_git_folder_it_emptied(tmp_path: Path) -> None:
+    inside = tmp_path / ".git" / "loadout"
+    inside.mkdir(parents=True)
+
+    retirement.prune_emptied(inside / "gone.md", within=tmp_path)
+
+    assert sorted(p.relative_to(tmp_path).as_posix() for p in tmp_path.rglob("*")) == [".git"]
+
+
+def test_pruning_stops_at_the_home_folder(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+
+    retirement.prune_emptied(home / "gone.md", within=tmp_path)
+
+    assert home.is_dir()
