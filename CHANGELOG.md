@@ -4,6 +4,10 @@ All notable user-facing changes to loadout. From 1.0 it follows
 [Semantic Versioning](https://semver.org): breaking changes land only in a major release and
 are called out under **Breaking changes**.
 
+`curtains` writes each release's section from its commit messages when the release is cut.
+Don't edit this file by hand or add an `Unreleased` section; `curtains` refuses to release while
+one is present.
+
 ## 0.14.0 - 2026-12-04
 
 ### Features
