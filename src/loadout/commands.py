@@ -996,7 +996,7 @@ def _make_vendored(root: Path, name: str, *, yes: bool = False) -> int:
     local = vendored_path(root, name)
     if found.path.is_file():
         if vendor_catalog(root, name, found, yes=yes):
-            print(f"vendored {name}; run `loadout sync` to regenerate project outputs")
+            print(f"vendored {name}")
         return 0
     copy_tree(found.path, local)
     declare(root, name)
@@ -1058,7 +1058,7 @@ def cmd_kit_sync(root: Path, name: str, *, yes: bool = False) -> int:
     local = vendored_path(root, name)
     if local.is_file():
         if vendor_catalog(root, name, resolve_upstream_kit(name), update=True, yes=yes):
-            print(f"updated {name}; run `loadout sync` to regenerate project outputs")
+            print(f"updated {name}")
         return 0
     if not local.is_dir() and name not in config.kits:
         raise LoadoutError(

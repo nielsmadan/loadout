@@ -12,6 +12,10 @@ class UsageError(LoadoutError):
     pass
 
 
+class Declined(Exception):
+    """The user answered no to a prompt; nothing was changed, and that is not an error."""
+
+
 class Interrupted(LoadoutError):
     """Ctrl-C, reported with what it left: the message says what was and was not changed."""
 

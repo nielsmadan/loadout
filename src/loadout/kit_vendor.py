@@ -10,7 +10,7 @@ from typing import Literal
 
 from .atomic import atomic_install, read_file
 from .diffs import diff_lines
-from .errors import LoadoutError, UsageError
+from .errors import Declined, LoadoutError, UsageError
 from .kit_catalog import load_catalog, load_catalogs, sibling_manifests
 from .kits import (
     copy_tree,
@@ -231,7 +231,7 @@ def vendor_catalog(
         return False
     if not _confirm(root, changes, affected, yes=yes):
         print("declined; no changes made")
-        return False
+        raise Declined
     if (
         any(read_file(path) != content for path, content in before.items())
         or any(tree_hash(path) != digest for path, digest in hashes.items())

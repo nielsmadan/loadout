@@ -216,7 +216,8 @@ reaches Claude and not them still reaches them; sync notes it. A `[skills.<name>
 renames a skill, and `[servers.<name>] name = "<new>"` renames an MCP server, in a global manifest, a
 project `config.toml` or a stealth manifest. Kits are
 listed by name; use `loadout kit add <name> --linked`, `--vendored`, or
-`kit sync <name>` when that command exactly expresses the request. A kit edited in a global
+`kit sync <name>` when that command exactly expresses the request. Both sync afterwards and exit
+with the sync's code; `--no-sync` only edits the configuration. A kit edited in a global
 source reaches every project on this machine that uses it on `loadout sync --global`, which also
 updates their unedited vendored copies and syncs each one; report the projects it wrote into. An
 edit to a vendored copy stays in its project unless the user answers `loadout sync`'s push offer

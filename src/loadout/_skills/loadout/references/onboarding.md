@@ -26,7 +26,7 @@ the diff and approval covers overwriting. Do not tell the user to run `sync` aft
 after changing the source.
 
 After project init, offer a bundled kit: `loadout kit add frontend --vendored` (or
-`backend`), then `loadout sync`. These packaged kits work offline and provide short
+`backend`), which syncs the project too. These packaged kits work offline and provide short
 instruction seeds with empty categories, vendored with content-hash provenance. Global scope
 cannot activate them. Kit instructions, permissions, skills and MCP servers compose through
 the project's standard slices. Once a kit is added, compare its guidance with the project's

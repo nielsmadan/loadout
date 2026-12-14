@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import shlex
 import sys
 import traceback
 from collections.abc import Callable, Sequence
@@ -27,7 +28,7 @@ from .completions import (
 from .destinations import resolve_destination
 from .discovery import manifest_root, project_root
 from .emit import refuse_unregistered_global
-from .errors import Interrupted, LoadoutError, UsageError, write_denied
+from .errors import Declined, Interrupted, LoadoutError, UsageError, write_denied
 from .git_hook_commands import run_hook
 from .git_hooks import EVENTS, install_hooks, status_hooks, uninstall_hooks
 from .harnesses import KNOWN_HARNESSES
@@ -39,6 +40,7 @@ from .project import project_config_path
 from .skill_copy import cmd_skill_copy
 from .staged import check_staged
 from .stealth_commands import (
+    Selection,
     cmd_check_selection,
     cmd_stealth_add,
     cmd_stealth_list,
@@ -46,6 +48,7 @@ from .stealth_commands import (
     cmd_sync_selection,
     registered_stealth_at,
     resolve_selection,
+    stealth_selection,
     stealth_written_files,
 )
 from .stealth_init import cmd_stealth_init
@@ -65,7 +68,12 @@ class _Parser(argparse.ArgumentParser):
         raise _ArgumentError(self.format_usage(), message)
 
 
-KIT_ROOT_HELP = "project root: the folder holding loadout/ (default: cwd)"
+KIT_ROOT_HELP = (
+    "a folder in the project, or in a registered stealth folder; the command walks up to the "
+    "nearest manifest (default: cwd)"
+)
+
+NO_SYNC_HELP = "do not sync afterwards; `loadout sync` applies the change later"
 
 KIT_HELP = (
     "A kit stays linked to its source: every sync picks up its current contents unless you "
@@ -89,8 +97,8 @@ def build_parser() -> argparse.ArgumentParser:
         *,
         allow_global: bool = False,
         stealth_help: str | None = None,
-        help_text: str = "source root: the folder holding loadout.toml, a project root holding "
-        "loadout/, a stealth folder, or a repository a stealth source targets (default: cwd)",
+        help_text: str = "a folder in a source, a project, a stealth folder, or a repository a "
+        "stealth source targets; sync and check walk up to the nearest manifest (default: cwd)",
     ) -> None:
         if allow_global:
             stealth_help = "the registered stealth source NAME, for every target it matches"
@@ -208,7 +216,8 @@ def _add_kit(subparsers: Any, add_root: Callable[..., None]) -> None:
     )
     kit_subparsers = kit.add_subparsers(dest="kit_command")
     add_kit = kit_subparsers.add_parser(
-        "add", help="choose a kit and how a project uses it, or link it into a stealth source"
+        "add",
+        help="choose a kit and how a project uses it, or link it into a stealth source, then sync",
     )
     add_kit.add_argument("name", nargs="?", help="kit name; choose interactively when omitted")
     add_mode = add_kit.add_mutually_exclusive_group()
@@ -236,9 +245,10 @@ def _add_kit(subparsers: Any, add_root: Callable[..., None]) -> None:
         action="store_true",
         help="apply a change to shared kit parts without a prompt",
     )
+    add_kit.add_argument("--no-sync", action="store_true", help=NO_SYNC_HELP)
     for sub_name, sub_help in (
-        ("list", "show each of this project's kits, its mode and how it resolves"),
-        ("sync", "update the vendored copy from its source"),
+        ("list", "show each kit of a project or stealth source and how it resolves"),
+        ("sync", "update the vendored copy from its source, then sync"),
     ):
         kit_sub = kit_subparsers.add_parser(sub_name, help=sub_help)
         add_root(
@@ -257,6 +267,7 @@ def _add_kit(subparsers: Any, add_root: Callable[..., None]) -> None:
                 action="store_true",
                 help="apply a change to shared kit parts without a prompt",
             )
+            kit_sub.add_argument("--no-sync", action="store_true", help=NO_SYNC_HELP)
 
 
 def _add_stealth(subparsers: Any) -> None:
@@ -427,6 +438,43 @@ def _resolve_global(profile: str | None) -> tuple[Path, str]:
     return config.source, profile_for(config.source, profile, config)
 
 
+def _sync_command(target: Path | str) -> str:
+    if isinstance(target, str):
+        return f"loadout sync --stealth {target}"
+    if target == _nearest_manifest(Path.cwd().resolve()):
+        return "loadout sync"
+    return f"loadout sync --root {shlex.quote(str(target))}"
+
+
+def _kit_selection(target: Path | str) -> Selection:
+    if isinstance(target, str):
+        return stealth_selection(target)
+    return resolve_selection(
+        target,
+        use_global=False,
+        stealth=None,
+        profile=None,
+        force=False,
+        staged=False,
+        resolve=lambda: (target, resolve_profile(target, None)),
+    )
+
+
+def _then_sync(edit: Callable[[], int], target: Path | str, *, no_sync: bool) -> int:
+    """Run a kit command that edits the configuration of `target`, a project root or a stealth
+    source's name, then sync it; a declined prompt changed nothing, so nothing syncs."""
+    try:
+        code = edit()
+    except Declined:
+        return 0
+    if code:
+        return code
+    if no_sync:
+        print(f"not synced (--no-sync); `{_sync_command(target)}` applies it")
+        return 0
+    return cmd_sync_selection(_kit_selection(target), force=False)
+
+
 KIT_OUTSIDE_PROJECT = (
     "kit commands manage a project's kits, or a stealth source's with `--stealth NAME`; "
     "to author one, add a `kits/<name>/` folder or `kits/<name>.toml` manifest to your "
@@ -448,7 +496,11 @@ def _dispatch_stealth_kit(args: argparse.Namespace, stealth: str) -> int:
             "a stealth source links its kits and keeps no vendored copy, so `kit sync` has "
             f"nothing to update; `loadout sync --stealth {stealth}` picks up their contents"
         )
-    return cmd_stealth_kit_add(stealth, args.name, args.kit_mode)
+    return _then_sync(
+        lambda: cmd_stealth_kit_add(stealth, args.name, args.kit_mode),
+        stealth,
+        no_sync=args.no_sync,
+    )
 
 
 def _dispatch_kit(args: argparse.Namespace) -> int:
@@ -464,9 +516,11 @@ def _dispatch_kit(args: argparse.Namespace) -> int:
     refuse_unregistered_global(root)
     if args.kit_command == "list":
         return cmd_kit_list(root)
-    if args.kit_command == "add":
-        return cmd_kit_add(root, args.name, args.kit_mode, yes=args.yes)
-    return cmd_kit_sync(root, args.name, yes=args.yes)
+    edits: dict[str, Callable[[], int]] = {
+        "add": lambda: cmd_kit_add(root, args.name, args.kit_mode, yes=args.yes),
+        "sync": lambda: cmd_kit_sync(root, args.name, yes=args.yes),
+    }
+    return _then_sync(edits[args.kit_command], root, no_sync=args.no_sync)
 
 
 def _add_init_choices(init: argparse.ArgumentParser) -> None:

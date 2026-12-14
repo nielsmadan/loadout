@@ -29,7 +29,7 @@ def _setup(home: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, Path]:
     return folder, target
 
 
-def test_kit_add_links_a_kit_and_sync_renders_it(
+def test_kit_add_links_a_kit_and_syncs_every_target(
     fake_home: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     folder, target = _setup(fake_home, monkeypatch)
@@ -46,7 +46,6 @@ def test_kit_add_links_a_kit_and_sync_renders_it(
     out = capsys.readouterr().out
     assert "linked mobile-app in ~/stealth/fixture/loadout.toml" in out
     assert "resolves from source ac:" in out
-    assert loadout.main(["sync", "--stealth", NAME]) == 0
     assert "Kit mobile rules." in (target / "CLAUDE.local.md").read_text(encoding="utf-8")
     assert "Kit review body." in (target / KIT_SKILL).read_text(encoding="utf-8")
     assert loadout.main(["check", "--stealth", NAME]) == 0
@@ -259,7 +258,7 @@ def test_kit_add_names_copies_the_kit_already_supplies(
     personal.write_bytes((kits / "instructions" / "mobile.md").read_bytes())
     capsys.readouterr()
 
-    assert loadout.main(["kit", "add", "mobile-app", "--stealth", NAME]) == 0
+    assert loadout.main(["kit", "add", "mobile-app", "--stealth", NAME, "--no-sync"]) == 0
 
     notes = [line for line in capsys.readouterr().out.splitlines() if line.startswith("note: ")]
     assert notes == [

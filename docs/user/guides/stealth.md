@@ -107,11 +107,11 @@ instructions, skills, MCP servers and permissions don't have to be copied into t
 
 ```sh
 loadout kit add react-native --stealth work
-loadout sync --stealth work
 ```
 
 Inside the stealth folder `--stealth work` can be left out. `kit add` writes the name into the
-`[stealth]` table:
+`[stealth]` table, then syncs every target, as `loadout sync --stealth work` would (`--no-sync`
+skips that):
 
 ```toml
 [stealth]

@@ -57,7 +57,6 @@ Catalog presence never activates global output. A project must select the manife
 ```sh
 loadout kit add nextjs --vendored
 loadout kit add react-native --vendored
-loadout sync
 ```
 
 Use `kit add <name> --linked` to resolve from the machine source on each render.
@@ -90,7 +89,9 @@ reference is gone. Other skills' surviving references keep it in the vendored ca
 
 The update renders a prospective copy before writing, rechecks local bytes, modes and
 referenced file membership after confirmation, and rolls back applied files on a caught
-write failure. It does not merge local edits. Normal `loadout sync` remains a separate step.
+write failure. It does not merge local edits. The command then syncs the project
+(`cli.py:_then_sync`) unless `--no-sync` is given; a declined prompt raises `errors.Declined`,
+which `_then_sync` takes as "nothing changed" and does not sync.
 
 ## What a kit is
 

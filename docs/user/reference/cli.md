@@ -587,6 +587,13 @@ as `kits/<name>.toml` manifests or `kits/<name>/` directories. In a repository o
 sources target, name the stealth source with `--stealth`, since several can target it.
 Bare `kit add` in a project lists the kits your sources offer.
 
+`kit add` and `kit sync` sync afterwards: in a project, the project as `loadout sync` there would;
+with `--stealth NAME` or in a stealth folder, every target of that stealth source, as
+`loadout sync --stealth NAME`. `--no-sync` only edits the configuration and prints the command
+that applies it, with `--root` when the project is not the one the current folder is in. Declining
+`kit sync`'s shared-parts prompt changes nothing and syncs nothing. When the sync stops, on an edited output or a refusal, the kit stays recorded
+and the command prints the sync's refusal and exits with its code, as `loadout sync` does.
+
 `kit add` and `kit list` also take `--stealth NAME`, from anywhere, which cannot be combined with
 `--root`:
 
@@ -615,6 +622,7 @@ vendored copy to confirm a change to. `kit sync
 | `sync NAME` | Update an unchanged vendored copy from the available upstream source; `sync` at the global source does this for every project, see [kit changes across projects](#kit-changes-across-projects) |
 | `list` | Show the project's kits, each one's mode, and where it resolves |
 | `add NAME --stealth NAME` | Link the kit into the registered stealth source's `[stealth]` table |
+| `add`, `sync` with `--no-sync` | Edit the configuration only; do not sync afterwards |
 | `list --stealth NAME` | Show the stealth source's linked kits and where each resolves |
 
 Adding a kit the project already lists changes its mode in either direction. `--linked` deletes

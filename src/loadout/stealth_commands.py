@@ -313,6 +313,11 @@ def _local(
     return _stealth_only(targeting, profile, force)
 
 
+def stealth_selection(name: str, *, force: bool = False) -> Selection:
+    refuse_overlay_registry()
+    return Selection(None, None, None, ((registered_by_name(name), None),), force)
+
+
 def resolve_selection(  # noqa: PLR0913
     root: Path,
     *,
@@ -330,8 +335,7 @@ def resolve_selection(  # noqa: PLR0913
     if stealth is not None:
         if profile is not None:
             raise UsageError(PROFILE_REFUSAL)
-        refuse_overlay_registry()
-        return Selection(None, None, None, ((registered_by_name(stealth), None),), force)
+        return stealth_selection(stealth, force=force)
     if use_global:
         try:
             refuse_overlay_registry()

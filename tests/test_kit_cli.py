@@ -45,13 +45,13 @@ def test_add_linked_lists_without_copying_anything(
     bare_project: Path, fake_home: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _upstream(fake_home, monkeypatch, "web", '[shell]\nallow = ["vite"]\n')
-    assert main(["kit", "add", "web", "--linked", "--root", str(bare_project)]) == 0
+    assert main(["kit", "add", "--no-sync", "web", "--linked", "--root", str(bare_project)]) == 0
     assert load_project_config(_config(bare_project)).kits == ("web",)
     assert not (bare_project / "loadout" / "kits").exists()
 
 
 def test_add_refuses_a_name_that_does_not_resolve(bare_project: Path) -> None:
-    assert main(["kit", "add", "web", "--linked", "--root", str(bare_project)]) == 3
+    assert main(["kit", "add", "--no-sync", "web", "--linked", "--root", str(bare_project)]) == 3
     assert load_project_config(_config(bare_project)).kits == ()
 
 
@@ -59,7 +59,7 @@ def test_add_vendored_copies_the_tree_and_records_the_hash(
     bare_project: Path, fake_home: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _upstream(fake_home, monkeypatch, "web", '[shell]\nallow = ["vite"]\n')
-    assert main(["kit", "add", "web", "--vendored", "--root", str(bare_project)]) == 0
+    assert main(["kit", "add", "--no-sync", "web", "--vendored", "--root", str(bare_project)]) == 0
 
     vendored = bare_project / "loadout" / "kits" / "web"
     assert (vendored / "permissions.toml").read_text(encoding="utf-8") == (
@@ -74,8 +74,8 @@ def test_add_vendored_refuses_when_a_copy_is_already_there(
     bare_project: Path, fake_home: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _upstream(fake_home, monkeypatch, "web", '[shell]\nallow = ["vite"]\n')
-    main(["kit", "add", "web", "--vendored", "--root", str(bare_project)])
-    assert main(["kit", "add", "web", "--vendored", "--root", str(bare_project)]) == 3
+    main(["kit", "add", "--no-sync", "web", "--vendored", "--root", str(bare_project)])
+    assert main(["kit", "add", "--no-sync", "web", "--vendored", "--root", str(bare_project)]) == 3
 
 
 def test_vendor_is_not_a_command(bare_project: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -87,7 +87,7 @@ def test_bare_add_refuses_without_a_tty(
     bare_project: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     monkeypatch.setattr(sys.stdin, "isatty", lambda: False)
-    assert main(["kit", "add", "--root", str(bare_project)]) == 2
+    assert main(["kit", "add", "--no-sync", "--root", str(bare_project)]) == 2
     assert "needs a name" in capsys.readouterr().err
 
 
@@ -96,7 +96,7 @@ def test_named_add_without_mode_refuses_without_a_tty(
 ) -> None:
     monkeypatch.setattr(sys.stdin, "isatty", lambda: False)
     _upstream(fake_home, monkeypatch, "web", '[shell]\nallow = ["vite"]\n')
-    assert main(["kit", "add", "web", "--root", str(bare_project)]) == 2
+    assert main(["kit", "add", "--no-sync", "web", "--root", str(bare_project)]) == 2
     assert load_project_config(_config(bare_project)).kits == ()
 
 
@@ -112,7 +112,7 @@ def test_bare_add_lists_available_kits_and_takes_a_linked_choice(
     monkeypatch.setattr(sys.stdin, "isatty", lambda: True)
     answers = iter(("1", "linked"))
     monkeypatch.setattr("builtins.input", lambda _: next(answers))
-    assert main(["kit", "add", "--root", str(bare_project)]) == 0
+    assert main(["kit", "add", "--no-sync", "--root", str(bare_project)]) == 0
     out = capsys.readouterr().out
     assert "Available kits" in out
     assert "web  (ac)" in out
@@ -132,7 +132,7 @@ def test_bare_add_can_take_a_vendored_choice(
     monkeypatch.setattr(sys.stdin, "isatty", lambda: True)
     answers = iter(("1", "vendored"))
     monkeypatch.setattr("builtins.input", lambda _: next(answers))
-    assert main(["kit", "add", "--root", str(bare_project)]) == 0
+    assert main(["kit", "add", "--no-sync", "--root", str(bare_project)]) == 0
     vendored = bare_project / "loadout" / "kits" / "web"
     assert vendored.is_dir()
     assert load_project_config(_config(bare_project)).vendored_hash("web") == tree_hash(vendored)
@@ -160,7 +160,7 @@ def test_bare_add_needs_an_explicit_choice(
     replies = iter(answers)
     monkeypatch.setattr("builtins.input", lambda _: next(replies))
 
-    assert main(["kit", "add", "--root", str(bare_project)]) == 2
+    assert main(["kit", "add", "--no-sync", "--root", str(bare_project)]) == 2
 
     assert message in capsys.readouterr().err
     assert load_project_config(_config(bare_project)).kits == ()
@@ -170,8 +170,8 @@ def test_add_changes_a_linked_kit_to_vendored(
     bare_project: Path, fake_home: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _upstream(fake_home, monkeypatch, "web", '[shell]\nallow = ["vite"]\n')
-    assert main(["kit", "add", "web", "--linked", "--root", str(bare_project)]) == 0
-    assert main(["kit", "add", "web", "--vendored", "--root", str(bare_project)]) == 0
+    assert main(["kit", "add", "--no-sync", "web", "--linked", "--root", str(bare_project)]) == 0
+    assert main(["kit", "add", "--no-sync", "web", "--vendored", "--root", str(bare_project)]) == 0
     vendored = bare_project / "loadout" / "kits" / "web"
     assert (vendored / "permissions.toml").is_file()
     config = load_project_config(_config(bare_project))
@@ -186,9 +186,9 @@ def test_add_changes_a_vendored_kit_to_linked(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     _upstream(fake_home, monkeypatch, "web", '[shell]\nallow = ["vite"]\n')
-    assert main(["kit", "add", "web", "--vendored", "--root", str(bare_project)]) == 0
+    assert main(["kit", "add", "--no-sync", "web", "--vendored", "--root", str(bare_project)]) == 0
     capsys.readouterr()
-    assert main(["kit", "add", "web", "--linked", "--root", str(bare_project)]) == 0
+    assert main(["kit", "add", "--no-sync", "web", "--linked", "--root", str(bare_project)]) == 0
     assert "changed web to linked" in capsys.readouterr().out
     assert not (bare_project / "loadout" / "kits" / "web").exists()
     config = load_project_config(_config(bare_project))
@@ -213,7 +213,7 @@ EDITED_DIFF = (
 
 def _edited_vendored_web(project: Path, fake_home: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     _upstream(fake_home, monkeypatch, "web", '[shell]\nallow = ["vite"]\n')
-    assert main(["kit", "add", "web", "--vendored", "--root", str(project)]) == 0
+    assert main(["kit", "add", "--no-sync", "web", "--vendored", "--root", str(project)]) == 0
     edited = project / "loadout" / "kits" / "web" / "permissions.toml"
     edited.write_text('[shell]\nallow = ["vite", "mine"]\n', encoding="utf-8")
     return edited
@@ -238,7 +238,7 @@ def test_add_linked_refuses_an_edited_vendored_copy_and_keeps_the_edits(
     monkeypatch.setattr("builtins.input", lambda _: "y")
     capsys.readouterr()
 
-    argv = ["kit", "add", "web", "--linked", *extra, "--root", str(bare_project)]
+    argv = ["kit", "add", "--no-sync", "web", "--linked", *extra, "--root", str(bare_project)]
     assert main(argv) == 1
 
     assert capsys.readouterr().err == (
@@ -263,7 +263,7 @@ def test_add_linked_refuses_an_unprovenanced_copy_that_differs_from_its_source(
     unrecord_hash(bare_project, "web")
     capsys.readouterr()
 
-    assert main(["kit", "add", "web", "--linked", "--root", str(bare_project)]) == 1
+    assert main(["kit", "add", "--no-sync", "web", "--linked", "--root", str(bare_project)]) == 1
 
     assert capsys.readouterr().err == (
         "WARNING: the vendored copy of web has no recorded provenance\n"
@@ -278,10 +278,10 @@ def test_add_linked_switches_an_unprovenanced_copy_that_matches_its_source(
     bare_project: Path, fake_home: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _upstream(fake_home, monkeypatch, "web", '[shell]\nallow = ["vite"]\n')
-    assert main(["kit", "add", "web", "--vendored", "--root", str(bare_project)]) == 0
+    assert main(["kit", "add", "--no-sync", "web", "--vendored", "--root", str(bare_project)]) == 0
     unrecord_hash(bare_project, "web")
 
-    assert main(["kit", "add", "web", "--linked", "--root", str(bare_project)]) == 0
+    assert main(["kit", "add", "--no-sync", "web", "--linked", "--root", str(bare_project)]) == 0
 
     assert resolve_kit("web", bare_project).source == "ac"
     assert load_project_config(_config(bare_project)).kits == ("web",)
@@ -291,10 +291,10 @@ def test_the_discard_route_the_linked_refusal_names_links_the_kit(
     bare_project: Path, fake_home: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     edited = _edited_vendored_web(bare_project, fake_home, monkeypatch)
-    assert main(["kit", "add", "web", "--linked", "--root", str(bare_project)]) == 1
+    assert main(["kit", "add", "--no-sync", "web", "--linked", "--root", str(bare_project)]) == 1
 
     shutil.rmtree(edited.parent)
-    assert main(["kit", "add", "web", "--linked", "--root", str(bare_project)]) == 0
+    assert main(["kit", "add", "--no-sync", "web", "--linked", "--root", str(bare_project)]) == 0
 
     assert resolve_kit("web", bare_project).source == "ac"
     config = load_project_config(_config(bare_project))
@@ -309,7 +309,7 @@ def test_list_reports_a_vendored_kit_as_clean(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     _upstream(fake_home, monkeypatch, "web", '[shell]\nallow = ["vite"]\n')
-    main(["kit", "add", "web", "--vendored", "--root", str(bare_project)])
+    main(["kit", "add", "--no-sync", "web", "--vendored", "--root", str(bare_project)])
     capsys.readouterr()
     assert main(["kit", "list", "--root", str(bare_project)]) == 0
     out = capsys.readouterr().out
@@ -324,7 +324,7 @@ def test_list_reports_a_modified_vendored_kit(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     _upstream(fake_home, monkeypatch, "web", '[shell]\nallow = ["vite"]\n')
-    main(["kit", "add", "web", "--vendored", "--root", str(bare_project)])
+    main(["kit", "add", "--no-sync", "web", "--vendored", "--root", str(bare_project)])
     (bare_project / "loadout" / "kits" / "web" / "permissions.toml").write_text(
         '[shell]\nallow = ["mine"]\n', encoding="utf-8"
     )
@@ -340,7 +340,7 @@ def test_list_reports_a_linked_kit_and_the_source_it_came_from(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     _upstream(fake_home, monkeypatch, "web", '[shell]\nallow = ["vite"]\n')
-    main(["kit", "add", "web", "--linked", "--root", str(bare_project)])
+    main(["kit", "add", "--no-sync", "web", "--linked", "--root", str(bare_project)])
     capsys.readouterr()
     assert main(["kit", "list", "--root", str(bare_project)]) == 0
     out = capsys.readouterr().out
@@ -367,11 +367,11 @@ def test_sync_updates_an_unmodified_copy(
     bare_project: Path, fake_home: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     upstream = _upstream(fake_home, monkeypatch, "web", '[shell]\nallow = ["vite"]\n')
-    main(["kit", "add", "web", "--vendored", "--root", str(bare_project)])
+    main(["kit", "add", "--no-sync", "web", "--vendored", "--root", str(bare_project)])
     (upstream / "permissions.toml").write_text(
         '[shell]\nallow = ["vite", "esbuild"]\n', encoding="utf-8"
     )
-    assert main(["kit", "sync", "web", "--root", str(bare_project)]) == 0
+    assert main(["kit", "sync", "--no-sync", "web", "--root", str(bare_project)]) == 0
     vendored = bare_project / "loadout" / "kits" / "web" / "permissions.toml"
     assert "esbuild" in vendored.read_text(encoding="utf-8")
 
@@ -380,9 +380,9 @@ def test_sync_rerecords_the_hash_so_the_copy_stays_clean(
     bare_project: Path, fake_home: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     upstream = _upstream(fake_home, monkeypatch, "web", '[shell]\nallow = ["vite"]\n')
-    main(["kit", "add", "web", "--vendored", "--root", str(bare_project)])
+    main(["kit", "add", "--no-sync", "web", "--vendored", "--root", str(bare_project)])
     (upstream / "permissions.toml").write_text('[shell]\nallow = ["esbuild"]\n', encoding="utf-8")
-    main(["kit", "sync", "web", "--root", str(bare_project)])
+    main(["kit", "sync", "--no-sync", "web", "--root", str(bare_project)])
     config = load_project_config(_config(bare_project))
     assert config.vendored_hash("web") == tree_hash(bare_project / "loadout" / "kits" / "web")
 
@@ -391,10 +391,10 @@ def test_sync_carries_a_file_the_upstream_added(
     bare_project: Path, fake_home: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     upstream = _upstream(fake_home, monkeypatch, "web", '[shell]\nallow = ["vite"]\n')
-    main(["kit", "add", "web", "--vendored", "--root", str(bare_project)])
+    main(["kit", "add", "--no-sync", "web", "--vendored", "--root", str(bare_project)])
     (upstream / "skills" / "s").mkdir(parents=True)
     (upstream / "skills" / "s" / "SKILL.md").write_text("---\nname: s\n---\n", encoding="utf-8")
-    assert main(["kit", "sync", "web", "--root", str(bare_project)]) == 0
+    assert main(["kit", "sync", "--no-sync", "web", "--root", str(bare_project)]) == 0
     assert (bare_project / "loadout" / "kits" / "web" / "skills" / "s" / "SKILL.md").is_file()
 
 
@@ -403,9 +403,9 @@ def test_sync_drops_a_file_the_upstream_removed(
 ) -> None:
     upstream = _upstream(fake_home, monkeypatch, "web", '[shell]\nallow = ["vite"]\n')
     (upstream / "extra.toml").write_text("[shell]\n", encoding="utf-8")
-    main(["kit", "add", "web", "--vendored", "--root", str(bare_project)])
+    main(["kit", "add", "--no-sync", "web", "--vendored", "--root", str(bare_project)])
     (upstream / "extra.toml").unlink()
-    assert main(["kit", "sync", "web", "--root", str(bare_project)]) == 0
+    assert main(["kit", "sync", "--no-sync", "web", "--root", str(bare_project)]) == 0
     assert not (bare_project / "loadout" / "kits" / "web" / "extra.toml").exists()
 
 
@@ -413,11 +413,11 @@ def test_sync_refuses_a_modified_copy_and_changes_nothing(
     bare_project: Path, fake_home: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     upstream = _upstream(fake_home, monkeypatch, "web", '[shell]\nallow = ["vite"]\n')
-    main(["kit", "add", "web", "--vendored", "--root", str(bare_project)])
+    main(["kit", "add", "--no-sync", "web", "--vendored", "--root", str(bare_project)])
     vendored = bare_project / "loadout" / "kits" / "web" / "permissions.toml"
     vendored.write_text('[shell]\nallow = ["vite", "mine"]\n', encoding="utf-8")
     (upstream / "permissions.toml").write_text('[shell]\nallow = ["esbuild"]\n', encoding="utf-8")
-    assert main(["kit", "sync", "web", "--root", str(bare_project)]) == 1
+    assert main(["kit", "sync", "--no-sync", "web", "--root", str(bare_project)]) == 1
     assert vendored.read_text(encoding="utf-8") == '[shell]\nallow = ["vite", "mine"]\n'
 
 
@@ -428,13 +428,13 @@ def test_sync_shows_the_diff_it_refused_to_apply(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     upstream = _upstream(fake_home, monkeypatch, "web", '[shell]\nallow = ["vite"]\n')
-    main(["kit", "add", "web", "--vendored", "--root", str(bare_project)])
+    main(["kit", "add", "--no-sync", "web", "--vendored", "--root", str(bare_project)])
     (bare_project / "loadout" / "kits" / "web" / "permissions.toml").write_text(
         '[shell]\nallow = ["mine"]\n', encoding="utf-8"
     )
     (upstream / "permissions.toml").write_text('[shell]\nallow = ["esbuild"]\n', encoding="utf-8")
     capsys.readouterr()
-    main(["kit", "sync", "web", "--root", str(bare_project)])
+    main(["kit", "sync", "--no-sync", "web", "--root", str(bare_project)])
     err = capsys.readouterr().err
     assert "mine" in err
     assert "esbuild" in err
@@ -447,9 +447,9 @@ def test_sync_reports_an_already_current_copy(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     _upstream(fake_home, monkeypatch, "web", '[shell]\nallow = ["vite"]\n')
-    main(["kit", "add", "web", "--vendored", "--root", str(bare_project)])
+    main(["kit", "add", "--no-sync", "web", "--vendored", "--root", str(bare_project)])
     capsys.readouterr()
-    assert main(["kit", "sync", "web", "--root", str(bare_project)]) == 0
+    assert main(["kit", "sync", "--no-sync", "web", "--root", str(bare_project)]) == 0
     assert "up to date" in capsys.readouterr().out
 
 
@@ -457,8 +457,8 @@ def test_sync_refuses_a_kit_that_is_not_vendored(
     bare_project: Path, fake_home: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _upstream(fake_home, monkeypatch, "web", '[shell]\nallow = ["vite"]\n')
-    main(["kit", "add", "web", "--linked", "--root", str(bare_project)])
-    assert main(["kit", "sync", "web", "--root", str(bare_project)]) == 3
+    main(["kit", "add", "--no-sync", "web", "--linked", "--root", str(bare_project)])
+    assert main(["kit", "sync", "--no-sync", "web", "--root", str(bare_project)]) == 3
 
 
 def test_check_notes_a_modified_vendored_kit_without_failing(
@@ -469,7 +469,7 @@ def test_check_notes_a_modified_vendored_kit_without_failing(
 ) -> None:
     """A vendored copy is source, so editing it is not drift — see ADR 0014."""
     _upstream(fake_home, monkeypatch, "web", '[shell]\nallow = ["vite"]\n')
-    main(["kit", "add", "web", "--vendored", "--root", str(bare_project)])
+    main(["kit", "add", "--no-sync", "web", "--vendored", "--root", str(bare_project)])
     (bare_project / "loadout" / "kits" / "web" / "permissions.toml").write_text(
         '[shell]\nallow = ["mine"]\n', encoding="utf-8"
     )
@@ -486,7 +486,7 @@ def test_check_is_silent_about_a_clean_vendored_kit(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     _upstream(fake_home, monkeypatch, "web", '[shell]\nallow = ["vite"]\n')
-    main(["kit", "add", "web", "--vendored", "--root", str(bare_project)])
+    main(["kit", "add", "--no-sync", "web", "--vendored", "--root", str(bare_project)])
     main(["sync", "--root", str(bare_project), "--force"])
     capsys.readouterr()
     assert main(["check", "--root", str(bare_project)]) == 0
@@ -498,7 +498,7 @@ def test_check_still_fails_on_real_drift_alongside_a_diverged_kit(
 ) -> None:
     """The note must not swallow the exit code check exists to produce."""
     _upstream(fake_home, monkeypatch, "web", '[shell]\nallow = ["vite"]\n')
-    main(["kit", "add", "web", "--vendored", "--root", str(bare_project)])
+    main(["kit", "add", "--no-sync", "web", "--vendored", "--root", str(bare_project)])
     main(["sync", "--root", str(bare_project), "--force"])
     (bare_project / "loadout" / "kits" / "web" / "permissions.toml").write_text(
         '[shell]\nallow = ["mine"]\n', encoding="utf-8"
@@ -534,13 +534,13 @@ def test_sync_refuses_a_copy_with_no_recorded_provenance_and_changes_nothing(
     copied anyway would satisfy an exit-code check on its own.
     """
     upstream = _upstream(fake_home, monkeypatch, "web", '[shell]\nallow = ["vite"]\n')
-    main(["kit", "add", "web", "--vendored", "--root", str(bare_project)])
+    main(["kit", "add", "--no-sync", "web", "--vendored", "--root", str(bare_project)])
     vendored = bare_project / "loadout" / "kits" / "web" / "permissions.toml"
     vendored.write_text('[shell]\nallow = ["vite", "mine"]\n', encoding="utf-8")
     (upstream / "permissions.toml").write_text('[shell]\nallow = ["esbuild"]\n', encoding="utf-8")
     _strip_provenance(bare_project)
 
-    assert main(["kit", "sync", "web", "--root", str(bare_project)]) == 1
+    assert main(["kit", "sync", "--no-sync", "web", "--root", str(bare_project)]) == 1
 
     survived = vendored.read_text(encoding="utf-8")
     assert survived == '[shell]\nallow = ["vite", "mine"]\n'
@@ -557,13 +557,13 @@ def test_sync_still_self_heals_a_clean_copy_with_no_recorded_provenance(
     not reach a clean copy — it re-records the hash instead, which is the only way
     a repo in this state gets its provenance back."""
     _upstream(fake_home, monkeypatch, "web", '[shell]\nallow = ["vite"]\n')
-    main(["kit", "add", "web", "--vendored", "--root", str(bare_project)])
+    main(["kit", "add", "--no-sync", "web", "--vendored", "--root", str(bare_project)])
     vendored = bare_project / "loadout" / "kits" / "web"
     _strip_provenance(bare_project)
     assert load_project_config(_config(bare_project)).vendored_hash("web") is None
     capsys.readouterr()
 
-    assert main(["kit", "sync", "web", "--root", str(bare_project)]) == 0
+    assert main(["kit", "sync", "--no-sync", "web", "--root", str(bare_project)]) == 0
 
     assert "up to date" in capsys.readouterr().out
     assert load_project_config(_config(bare_project)).vendored_hash("web") == tree_hash(vendored)
@@ -579,7 +579,7 @@ def test_check_reports_a_vendored_copy_with_no_recorded_provenance(
     missing hash read there as "no divergence" and check said nothing at all.
     Reported and not failed, for ADR 0014's reason: a vendored copy is source."""
     _upstream(fake_home, monkeypatch, "web", '[shell]\nallow = ["vite"]\n')
-    main(["kit", "add", "web", "--vendored", "--root", str(bare_project)])
+    main(["kit", "add", "--no-sync", "web", "--vendored", "--root", str(bare_project)])
     main(["sync", "--root", str(bare_project), "--force"])
     _strip_provenance(bare_project)
     capsys.readouterr()
@@ -604,7 +604,7 @@ def test_kit_add_refuses_an_unloadable_project_config_before_mutation(
     config.write_text('harnesses = ["claude"]\npresets = false\nartifacts = "artifacts.toml"\n')
     before = config.read_bytes()
 
-    assert main(["kit", "add", "frontend", "--" + mode, "--root", str(tmp_path)]) == 3
+    assert main(["kit", "add", "--no-sync", "frontend", "--" + mode, "--root", str(tmp_path)]) == 3
 
     assert config.read_bytes() == before
     assert not (source / "kits").exists()
@@ -622,7 +622,7 @@ def test_kit_add_refuses_an_unloadable_global_source_before_mutation(
     (tree.parents[2] / "loadout.toml").write_text('[[source]]\nname = "ac"\npath = "loadout"\n')
     before = project_config_path(tmp_path).read_bytes()
 
-    assert main(["kit", "add", "frontend", "--" + mode, "--root", str(tmp_path)]) == 3
+    assert main(["kit", "add", "--no-sync", "frontend", "--" + mode, "--root", str(tmp_path)]) == 3
 
     assert project_config_path(tmp_path).read_bytes() == before
     assert not vendored_path(tmp_path, "frontend").exists()
@@ -633,7 +633,9 @@ def test_an_unknown_kit_names_every_one_that_resolves(
 ) -> None:
     _upstream(fake_home, monkeypatch, "company", '[shell]\nallow = ["x"]\n')
 
-    assert main(["kit", "add", "nosuch", "--vendored", "--root", str(bare_project)]) == 3
+    assert (
+        main(["kit", "add", "--no-sync", "nosuch", "--vendored", "--root", str(bare_project)]) == 3
+    )
 
     assert capsys.readouterr().err.strip() == (
         "loadout: kit 'nosuch' not found. Available: backend, company, frontend. "
@@ -646,7 +648,9 @@ def test_without_a_global_source_the_message_says_so(
 ) -> None:
     monkeypatch.setenv("XDG_CONFIG_HOME", str(fake_home / "no-config"))
 
-    assert main(["kit", "add", "nosuch", "--vendored", "--root", str(bare_project)]) == 3
+    assert (
+        main(["kit", "add", "--no-sync", "nosuch", "--vendored", "--root", str(bare_project)]) == 3
+    )
 
     message = capsys.readouterr().err
     assert "No global source is configured, so only vendored and bundled kits resolve." in message
@@ -662,7 +666,7 @@ def test_sync_reports_a_vendored_copy_modified_since_it_was_vendored(
     """Review 2, 2.11: the kit notes printed only in check, so a project syncing
     from a diverged copy never heard of it."""
     _upstream(fake_home, monkeypatch, "web", '[shell]\nallow = ["vite"]\n')
-    main(["kit", "add", "web", "--vendored", "--root", str(bare_project)])
+    main(["kit", "add", "--no-sync", "web", "--vendored", "--root", str(bare_project)])
     main(["sync", "--root", str(bare_project), "--force"])
     vendored = bare_project / "loadout/kits/web/permissions.toml"
     vendored.write_text('[shell]\nallow = ["vite", "npm"]\n')
@@ -687,7 +691,7 @@ def test_kit_add_without_a_name_or_a_terminal_is_refused(
     monkeypatch.setattr("sys.stdin.isatty", lambda: False)
     before = _config(bare_project).read_text()
 
-    assert main(["kit", "add", "--linked", "--root", str(bare_project)]) == 2
+    assert main(["kit", "add", "--no-sync", "--linked", "--root", str(bare_project)]) == 2
 
     assert "needs a name" in capsys.readouterr().err
     assert _config(bare_project).read_text() == before
@@ -698,7 +702,7 @@ def test_kit_add_without_a_mode_or_a_terminal_is_a_usage_error(
 ) -> None:
     monkeypatch.setattr("sys.stdin.isatty", lambda: False)
 
-    assert main(["kit", "add", "frontend", "--root", str(bare_project)]) == 2
+    assert main(["kit", "add", "--no-sync", "frontend", "--root", str(bare_project)]) == 2
 
     assert "needs a mode" in capsys.readouterr().err
 
@@ -707,7 +711,7 @@ def test_syncing_an_unlisted_kit_says_it_is_not_listed(
     bare_project: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """Review 3, batch 2.13: it claimed the kit resolves from a source on every render."""
-    assert main(["kit", "sync", "web", "--root", str(bare_project)]) == 3
+    assert main(["kit", "sync", "--no-sync", "web", "--root", str(bare_project)]) == 3
 
     assert capsys.readouterr().err == (
         "loadout: web is not listed in loadout/config.toml, so there is nothing to sync; "
@@ -733,15 +737,18 @@ def test_sync_never_prints_a_token_the_upstream_added(
     """Review 4, batch 1.2: the tree diff printed it in clear. The file is withheld from
     the diff and still counted (ADR 0032)."""
     upstream = _upstream(fake_home, monkeypatch, "web", '[shell]\nallow = ["vite"]\n')
-    main(["kit", "add", "web", "--vendored", "--root", str(bare_project)])
+    main(["kit", "add", "--no-sync", "web", "--vendored", "--root", str(bare_project)])
     (upstream / "notes.md").write_text(f"push with {TOKEN}\n", encoding="utf-8")
     capsys.readouterr()
 
-    assert main(["kit", "sync", "web", "--root", str(bare_project)]) == 0
+    assert main(["kit", "sync", "--no-sync", "web", "--root", str(bare_project)]) == 0
 
     captured = capsys.readouterr()
     assert (captured.out, captured.err) == (
-        "updated web from source, 1 file(s) changed\n",
+        (
+            "updated web from source, 1 file(s) changed\n"
+            f"not synced (--no-sync); `loadout sync --root {bare_project}` applies it\n"
+        ),
         WITHHELD,
     )
 
@@ -753,14 +760,14 @@ def test_a_refused_sync_never_prints_a_token_the_upstream_added(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     upstream = _upstream(fake_home, monkeypatch, "web", '[shell]\nallow = ["vite"]\n')
-    main(["kit", "add", "web", "--vendored", "--root", str(bare_project)])
+    main(["kit", "add", "--no-sync", "web", "--vendored", "--root", str(bare_project)])
     (bare_project / "loadout/kits/web/permissions.toml").write_text(
         '[shell]\nallow = ["mine"]\n', encoding="utf-8"
     )
     (upstream / "notes.md").write_text(f"push with {TOKEN}\n", encoding="utf-8")
     capsys.readouterr()
 
-    assert main(["kit", "sync", "web", "--root", str(bare_project)]) == 1
+    assert main(["kit", "sync", "--no-sync", "web", "--root", str(bare_project)]) == 1
 
     err = capsys.readouterr().err
     assert WITHHELD in err.splitlines(keepends=True)
@@ -780,7 +787,7 @@ def test_bare_add_labels_a_vendored_copy_once(
     monkeypatch.setattr(sys.stdin, "isatty", lambda: True)
     monkeypatch.setattr("builtins.input", lambda _: "")
 
-    assert main(["kit", "add", "--root", str(bare_project)]) == 2
+    assert main(["kit", "add", "--no-sync", "--root", str(bare_project)]) == 2
 
     assert "  1. web  (vendored)\n" in capsys.readouterr().out
 
@@ -797,7 +804,10 @@ def test_the_template_command_is_refused_naming_kit(
     )
 
 
-@pytest.mark.parametrize("argv", [["kit", "add", "web", "--tracked"], ["kit", "add", "--tracked"]])
+@pytest.mark.parametrize(
+    "argv",
+    [["kit", "add", "--no-sync", "web", "--tracked"], ["kit", "add", "--no-sync", "--tracked"]],
+)
 def test_the_tracked_option_is_refused_naming_linked(
     argv: list[str], bare_project: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -860,7 +870,7 @@ def test_a_source_using_templates_is_refused_naming_kits(
         encoding="utf-8",
     )
 
-    assert main(["kit", "add", "web", "--linked", "--root", str(bare_project)]) == 3
+    assert main(["kit", "add", "--no-sync", "web", "--linked", "--root", str(bare_project)]) == 3
     assert capsys.readouterr().err == (
         "loadout: source 'ac': `templates` is now `kits`; rename it in `use`\n"
     )
@@ -877,7 +887,7 @@ def test_a_source_with_a_templates_folder_is_refused_naming_the_kits_folder(
     old = kits.with_name("templates")
     kits.rename(old)
 
-    assert main(["kit", "add", "web", "--linked", "--root", str(bare_project)]) == 3
+    assert main(["kit", "add", "--no-sync", "web", "--linked", "--root", str(bare_project)]) == 3
     assert capsys.readouterr().err == (
         f"loadout: source 'ac': {old}: `templates/` is now `kits/`; rename the folder\n"
     )
@@ -891,7 +901,7 @@ def test_switching_an_inline_limited_kit_to_linked_refuses_before_deleting_the_c
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     _upstream(fake_home, monkeypatch, "web", '[shell]\nallow = ["vite"]\n')
-    assert main(["kit", "add", "web", "--vendored", "--root", str(bare_project)]) == 0
+    assert main(["kit", "add", "--no-sync", "web", "--vendored", "--root", str(bare_project)]) == 0
     config = _config(bare_project)
     digest = load_project_config(config).vendored_hash("web")
     text = config.read_text(encoding="utf-8")
@@ -902,7 +912,7 @@ def test_switching_an_inline_limited_kit_to_linked_refuses_before_deleting_the_c
     )
     capsys.readouterr()
 
-    assert main(["kit", "add", "web", "--linked", "--root", str(bare_project)]) == 3
+    assert main(["kit", "add", "--no-sync", "web", "--linked", "--root", str(bare_project)]) == 3
 
     assert "inline" in capsys.readouterr().err
     assert (bare_project / "loadout" / "kits" / "web" / "permissions.toml").is_file()

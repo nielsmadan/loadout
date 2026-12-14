@@ -69,10 +69,34 @@ def _answering(monkeypatch: pytest.MonkeyPatch, answer: object) -> None:
 
 def _kit(root: Path, action: str, name: str, *extra: str) -> int:
     if action == "vendored":
-        return main(["kit", "add", name, "--vendored", "--root", str(root)])
+        return main(["kit", "add", "--no-sync", name, "--vendored", "--root", str(root)])
     if action == "linked":
-        return main(["kit", "add", name, "--linked", "--root", str(root)])
-    return main(["kit", action, name, "--root", str(root), *extra])
+        return main(["kit", "add", "--no-sync", name, "--linked", "--root", str(root)])
+    return main(["kit", action, "--no-sync", name, "--root", str(root), *extra])
+
+
+def test_a_declined_kit_sync_does_not_sync_and_an_accepted_one_does(
+    bare_project: Path,
+    catalog: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    for name in ("nextjs", "react-native"):
+        assert _kit(bare_project, "vendored", name) == 0
+    (catalog / "instructions/typescript.md").write_text("Updated shared advice\n")
+    sync = ["kit", "sync", "nextjs", "--root", str(bare_project)]
+    drift = ".claude/settings.json was modified outside loadout"
+    capsys.readouterr()
+
+    _answering(monkeypatch, lambda _: "no")
+    assert main(sync) == 0
+    declined = capsys.readouterr()
+    assert declined.out.endswith("declined; no changes made\n")
+    assert drift not in declined.err
+
+    _answering(monkeypatch, lambda _: "yes")
+    assert main(sync) == 1
+    assert drift in capsys.readouterr().err
 
 
 def test_two_kits_share_one_vendored_part_and_render_once(
@@ -659,7 +683,7 @@ def _follow_refusal(root: Path, refusal: str) -> int:
             shutil.rmtree(path)
         else:
             path.unlink()
-    return main([*match[2].split(), "--root", str(root)])
+    return main([*match[2].split(), "--no-sync", "--root", str(root)])
 
 
 def _clean_switch(root: Path) -> dict[str, bytes]:
@@ -741,7 +765,10 @@ def test_linking_a_vendored_catalog_removes_the_parts_only_it_uses(
         }
     }
 
-    assert main(["kit", "add", "nextjs", "--linked", "--root", str(bare_project), *extra]) == 0
+    assert (
+        main(["kit", "add", "--no-sync", "nextjs", "--linked", "--root", str(bare_project), *extra])
+        == 0
+    )
 
     after = _loadout_tree(bare_project)
     assert {path: content for path, content in after.items() if path.startswith("kits/")} == shared

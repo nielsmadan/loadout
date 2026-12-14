@@ -147,9 +147,6 @@ def cmd_stealth_kit_add(stealth: str, name: str | None, mode: KitMode | None) ->
     print(f"resolves from source {found.source}: {shown(found.path)}")
     for note in _shadowing(candidate, found):
         print(f"note: {note}")
-    print(
-        f"preview with `loadout check --stealth {stealth}`, then `loadout sync --stealth {stealth}`"
-    )
     return 0
 
 

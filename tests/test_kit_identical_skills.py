@@ -51,7 +51,7 @@ def test_add_names_the_project_skill_the_kit_supplies_and_keeps_it(
 ) -> None:
     own = _catalog(fake_home, monkeypatch, bare_project)
 
-    assert main(["kit", "add", "rn", mode, "--root", str(bare_project), "--yes"]) == 0
+    assert main(["kit", "add", "--no-sync", "rn", mode, "--root", str(bare_project), "--yes"]) == 0
 
     out = capsys.readouterr().out.splitlines()
     assert [line for line in out if "already supplies" in line] == [
@@ -81,7 +81,7 @@ def test_add_compares_the_partials_behind_identical_skill_documents(
     own_partial.write_text("Project grading.\n", encoding="utf-8")
     kit_partial.write_text("Project grading.\n" if matching else "Kit grading.\n", encoding="utf-8")
 
-    assert main(["kit", "add", "rn", "--vendored", "--root", str(bare_project)]) == 0
+    assert main(["kit", "add", "--no-sync", "rn", "--vendored", "--root", str(bare_project)]) == 0
 
     out = capsys.readouterr().out.splitlines()
     expected = [identical_skill_note("rn", "probe")] if matching else []

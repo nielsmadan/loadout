@@ -824,9 +824,10 @@ def test_sync_and_check_help_name_both_scopes(command: str, capsys) -> None:
 
 @pytest.mark.parametrize("command", ["add", "list", "sync"])
 def test_kit_help_names_a_project_as_the_root(command: str, capsys) -> None:
-    assert "--root ROOT project root: the folder holding loadout/ (default: cwd)" in _help(
-        capsys, "kit", command
-    )
+    assert (
+        "--root ROOT a folder in the project, or in a registered stealth folder; the command "
+        "walks up to the nearest manifest (default: cwd)"
+    ) in _help(capsys, "kit", command)
 
 
 def test_integrate_skill_help_names_the_copy_outside_any_source(capsys) -> None:

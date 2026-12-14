@@ -98,11 +98,13 @@ In an initialised project:
 
 ```sh
 loadout kit add python --linked
-loadout sync
 loadout kit list
 ```
 
-The kit's name is recorded in `loadout/config.toml`:
+The kit's name is recorded in `loadout/config.toml`, and `kit add` then syncs the project, so the
+kit's files are written at once. Pass `--no-sync` to only edit the configuration and sync later.
+If the sync stops, for example on a generated file you edited, the kit stays recorded and
+`kit add` exits with the sync's code and refusal, as `loadout sync` would.
 
 ```toml
 harnesses = ["claude", "codex"]
@@ -116,14 +118,15 @@ shared and personal rules. The [composition rules](composition.md#how-content-co
 what happens when two sources overlap.
 
 To link a kit into a [stealth source](stealth.md#link-kits) instead, name it:
-`loadout kit add python --stealth work`. A stealth source only links kits.
+`loadout kit add python --stealth work`, which syncs that stealth source's targets. A stealth source
+only links kits.
 
 ## Choose an update model
 
 | Model | Where the kit lives | How updates reach a project |
 | --- | --- | --- |
 | Linked | A source in your machine's global manifest | The next `loadout sync` reads the current kit |
-| Vendored | `loadout/kits/python/` in the project | Run `loadout kit sync python`, then `loadout sync` |
+| Vendored | `loadout/kits/python/` in the project | Run `loadout kit sync python`, which syncs the project too |
 
 Either way, `loadout sync --global` brings every project on this machine up to date at once:
 see [change a kit everywhere](#change-a-kit-everywhere).
@@ -138,7 +141,6 @@ harness files, but they do not need the original kit source just to use the vend
 
 ```sh
 loadout kit add python --vendored
-loadout sync
 ```
 
 The mode belongs to the project's entry for the kit. Running `add` with `--vendored` on a kit the
@@ -162,10 +164,10 @@ After updating the upstream kit on disk:
 
 ```sh
 loadout kit sync python
-loadout sync
 ```
 
-Loadout updates an unchanged vendored copy and records the new hash. If you modified the copy,
+Loadout updates an unchanged vendored copy, records the new hash and syncs the project
+(`--no-sync` skips that). If you modified the copy,
 it prints a diff and refuses to overwrite it. Reconcile those changes manually.
 
 To send an edit made in the copy back to the kit instead, see
