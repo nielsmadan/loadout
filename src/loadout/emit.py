@@ -115,7 +115,7 @@ from .skills import (
 )
 from .sources import Source, SourceParser, parse_sources, select_overrides
 from .stealth_preset import TargetFacts, target_facts
-from .stealth_registry import find_by_folder, load_registry, stealth_path
+from .stealth_registry import find_by_folder, load_registry, stealth_path, unregistered_stealth
 from .subagents import (
     AGENTS_SUBDIR,
     Agent,
@@ -175,9 +175,7 @@ def _stealth_refusal(root: Path) -> LoadoutError | None:
             f"{root} is the registered stealth source {found.name}; sync and check it with "
             f"`loadout sync --stealth {found.name}`; other commands do not apply to a stealth folder"
         )
-    return LoadoutError(
-        f"{root} holds a stealth source; register it with `loadout stealth add {root}`"
-    )
+    return unregistered_stealth(root)
 
 
 def refuse_unregistered_manifest(

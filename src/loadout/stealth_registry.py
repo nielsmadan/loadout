@@ -127,6 +127,12 @@ def find_by_folder(
     return next((o for o in stealth_sources if same_path(o.folder, folder)), None)
 
 
+def unregistered_stealth(folder: Path) -> LoadoutError:
+    return LoadoutError(
+        f"{folder} holds a stealth source; register it with `loadout stealth add {folder}`"
+    )
+
+
 def update_registry(
     change: Callable[[tuple[RegisteredStealth, ...]], tuple[RegisteredStealth, ...]],
 ) -> tuple[RegisteredStealth, ...]:

@@ -44,6 +44,7 @@ from .stealth_commands import (
     cmd_stealth_list,
     cmd_stealth_remove,
     cmd_sync_selection,
+    registered_stealth_at,
     resolve_selection,
     stealth_written_files,
 )
@@ -434,24 +435,31 @@ KIT_OUTSIDE_PROJECT = (
 )
 
 
+def _dispatch_stealth_kit(args: argparse.Namespace, stealth: str) -> int:
+    if args.kit_command == "list":
+        return cmd_stealth_kit_list(stealth)
+    if getattr(args, "yes", False) and args.kit_command == "add":
+        raise UsageError(
+            "--yes has nothing to confirm for a stealth source, which keeps no vendored "
+            "copy; drop it"
+        )
+    if args.kit_command == "sync":
+        raise UsageError(
+            "a stealth source links its kits and keeps no vendored copy, so `kit sync` has "
+            f"nothing to update; `loadout sync --stealth {stealth}` picks up their contents"
+        )
+    return cmd_stealth_kit_add(stealth, args.name, args.kit_mode)
+
+
 def _dispatch_kit(args: argparse.Namespace) -> int:
     stealth = getattr(args, "stealth", None)
     if stealth is not None:
-        if args.kit_command == "list":
-            return cmd_stealth_kit_list(stealth)
-        if getattr(args, "yes", False) and args.kit_command == "add":
-            raise UsageError(
-                "--yes has nothing to confirm for a stealth source, which keeps no vendored "
-                "copy; drop it"
-            )
-        if args.kit_command == "sync":
-            raise UsageError(
-                "a stealth source links its kits and keeps no vendored copy, so `kit sync` has "
-                f"nothing to update; `loadout sync --stealth {stealth}` picks up their contents"
-            )
-        return cmd_stealth_kit_add(stealth, args.name, args.kit_mode)
-    root = args.root.resolve()
+        return _dispatch_stealth_kit(args, stealth)
+    root = _nearest_manifest(args.root.resolve())
     if not project_config_path(root).is_file():
+        here = registered_stealth_at(root)
+        if here is not None:
+            return _dispatch_stealth_kit(args, here.name)
         raise LoadoutError(KIT_OUTSIDE_PROJECT)
     refuse_unregistered_global(root)
     if args.kit_command == "list":

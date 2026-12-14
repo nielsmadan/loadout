@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+import shutil
 from pathlib import Path
 
 import pytest
 
 import loadout
+from fixture_root import STEALTH_FIXTURES
 from loadout.stealth_registry import marked_removing, update_registry
 from test_stealth_cli import _git, _stealth
 from test_stealth_kits import kit_source
@@ -296,3 +298,63 @@ def test_kit_add_with_yes_for_a_stealth_source_is_a_usage_error(
     capsys.readouterr()
     assert loadout.main(["kit", "add", "mobile-app", "--stealth", NAME, "--yes"]) == 2
     assert "--yes has nothing to confirm for a stealth source" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("where", [".", "skills"])
+def test_kit_add_and_list_in_the_stealth_folder_or_a_subfolder_use_that_source(
+    fake_home: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    where: str,
+) -> None:
+    folder, _ = _setup(fake_home, monkeypatch)
+    monkeypatch.chdir(folder / where)
+
+    assert loadout.main(["kit", "add", "mobile-app"]) == 0
+
+    assert 'kits = ["mobile-app"]' in (folder / "loadout.toml").read_text(encoding="utf-8")
+    capsys.readouterr()
+    assert loadout.main(["kit", "list"]) == 0
+    assert capsys.readouterr().out.splitlines()[0] == "mobile-app: linked, from source ac"
+
+
+def test_kit_add_with_root_naming_the_stealth_folder_uses_that_source(
+    fake_home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    folder, _ = _setup(fake_home, monkeypatch)
+
+    assert loadout.main(["kit", "add", "mobile-app", "--root", str(folder)]) == 0
+
+    assert 'kits = ["mobile-app"]' in (folder / "loadout.toml").read_text(encoding="utf-8")
+
+
+def test_kit_add_in_a_target_repository_still_needs_stealth(
+    fake_home: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    folder, target = _setup(fake_home, monkeypatch)
+    before = (folder / "loadout.toml").read_bytes()
+    monkeypatch.chdir(target)
+
+    assert loadout.main(["kit", "add", "mobile-app"]) == 3
+
+    assert "or a stealth source's with `--stealth NAME`" in capsys.readouterr().err
+    assert (folder / "loadout.toml").read_bytes() == before
+
+
+def test_kit_add_in_an_unregistered_stealth_folder_says_to_register_it(
+    fake_home: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    kit_source(fake_home, monkeypatch)
+    folder = fake_home / "stealth" / "loose"
+    shutil.copytree(STEALTH_FIXTURES, folder)
+    before = (folder / "loadout.toml").read_bytes()
+    monkeypatch.chdir(folder)
+
+    assert loadout.main(["kit", "add", "mobile-app"]) == 3
+
+    resolved = folder.resolve()
+    assert (
+        f"{resolved} holds a stealth source; register it with `loadout stealth add {resolved}`"
+        in capsys.readouterr().err
+    )
+    assert (folder / "loadout.toml").read_bytes() == before

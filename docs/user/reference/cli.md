@@ -579,12 +579,16 @@ loadout kit sync python
 loadout kit list
 ```
 
-All three accept `--root PATH` and work on a project. Outside one they exit 3: kits are
-applied to projects and stealth sources, and authored in your global source, as
-`kits/<name>.toml` manifests or `kits/<name>/` directories.
+All three accept `--root PATH` and work on the project they find there, walking up to the nearest
+manifest as [`sync` does](#which-folder-sync-and-check-act-on). In a registered stealth folder or
+a subfolder of it, `kit add` and `kit list` work on that stealth source instead. Anywhere else
+they exit 3: kits are applied to projects and stealth sources, and authored in your global source,
+as `kits/<name>.toml` manifests or `kits/<name>/` directories. In a repository only stealth
+sources target, name the stealth source with `--stealth`, since several can target it.
 Bare `kit add` in a project lists the kits your sources offer.
 
-`kit add` and `kit list` also take `--stealth NAME`, which cannot be combined with `--root`:
+`kit add` and `kit list` also take `--stealth NAME`, from anywhere, which cannot be combined with
+`--root`:
 
 ```sh
 loadout kit add react-native --stealth work

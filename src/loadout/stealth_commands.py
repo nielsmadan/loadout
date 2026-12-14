@@ -58,6 +58,7 @@ from .stealth_registry import (
     load_registry,
     marked_removing,
     stealth_path,
+    unregistered_stealth,
     update_registry,
     with_stealth,
     without_stealth,
@@ -250,6 +251,17 @@ def _stealth_only(
     return Selection(None, None, None, stealth_sources, force)
 
 
+def registered_stealth_at(folder: Path) -> RegisteredStealth | None:
+    """The registered stealth source kept in `folder`, or None when it holds none; an
+    unregistered one is refused."""
+    if not holds_stealth(folder):
+        return None
+    found = find_by_folder(load_registry(stealth_path()), folder)
+    if found is None:
+        raise unregistered_stealth(folder)
+    return found
+
+
 def _warned(error: Exception) -> tuple[tuple[RegisteredStealth, Path], ...]:
     print(f"WARNING: stealth sources: {error}", file=sys.stderr)
     return ()
@@ -288,9 +300,7 @@ def _local(
     if found is not None:
         return _stealth_only(((found, None),), profile, force)
     if holds_stealth(root):
-        raise LoadoutError(
-            f"{root} holds a stealth source; register it with `loadout stealth add {root}`"
-        )
+        raise unregistered_stealth(root)
     if manifest_here or not registry:
         return Selection(*resolve(), None, _targeting_quietly(root, registry), force)
     top = toplevel(root)

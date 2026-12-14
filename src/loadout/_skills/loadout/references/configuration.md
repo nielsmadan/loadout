@@ -27,8 +27,8 @@ column gives the command to run.
 
 Resolve a project from its root, the folder holding `loadout/config.toml`. That is the repository
 root unless the project was initialised in a subfolder, such as `apps/web` in a monorepo.
-`sync` and `check` find it from any subfolder by walking up to the nearest manifest, no higher
-than the repository's top; other commands want the root itself or `--root`. For global scope, first resolve the actual
+`sync`, `check` and the `kit` commands find it from any subfolder by walking up to the nearest
+manifest, no higher than the repository's top; other commands want the root itself or `--root`. For global scope, first resolve the actual
 `XDG_CONFIG_HOME` environment value: when it is non-empty, inspect only
 `$XDG_CONFIG_HOME/loadout/config.toml`; when it is unset or empty, inspect only
 `~/.config/loadout/config.toml`. Never probe both. The machine config names the global source
@@ -361,7 +361,8 @@ message (or says `overlays.toml` cannot be read). Then use `loadout stealth`, `-
    stealth source owns only the keys it writes.
    To reuse a kit from the global source, link it rather than copying its parts into the stealth
    folder: `loadout kit add <kit> --stealth <name>` adds it to `kits` in the `[stealth]` table, and
-   `loadout kit list --stealth <name>` shows where it resolves. A stealth source only links kits;
+   `loadout kit list --stealth <name>` shows where it resolves; in the stealth folder itself both
+   work without `--stealth`. A stealth source only links kits;
    never pass `--vendored` with `--stealth`. The stealth folder's own instructions come first, and
    its own rules, servers and skills outrank the kit's, so a same-named skill or server in the
    folder hides the kit's. When `kit add` prints a note that a skill or instruction fragment in the

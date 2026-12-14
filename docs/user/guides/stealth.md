@@ -110,7 +110,8 @@ loadout kit add react-native --stealth work
 loadout sync --stealth work
 ```
 
-`kit add` writes the name into the `[stealth]` table:
+Inside the stealth folder `--stealth work` can be left out. `kit add` writes the name into the
+`[stealth]` table:
 
 ```toml
 [stealth]
