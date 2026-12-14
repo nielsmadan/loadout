@@ -24,7 +24,8 @@ from .completions import (
     status_completions,
     uninstall_completions,
 )
-from .discovery import project_root
+from .destinations import resolve_destination
+from .discovery import manifest_root, project_root
 from .emit import refuse_unregistered_global
 from .errors import Interrupted, LoadoutError, UsageError, write_denied
 from .git_hook_commands import run_hook
@@ -363,10 +364,9 @@ def _add_skill(parser: argparse.ArgumentParser) -> None:
     )
 
 
-def _resolve_root_and_profile(args: argparse.Namespace) -> tuple[Path, str]:
+def _resolve_root_and_profile(args: argparse.Namespace, root: Path) -> tuple[Path, str]:
     if getattr(args, "use_global", False):
         return _resolve_global(args.profile)
-    root = args.root.resolve()
     return root, resolve_profile(root, args.profile)
 
 
@@ -599,16 +599,23 @@ def _dispatch_git_hooks(args: argparse.Namespace) -> int:
     return uninstall_hooks(root, yes=args.yes)
 
 
+def _nearest_manifest(root: Path) -> Path:
+    return manifest_root(root, resolve_destination("~", "HOME").resolve())
+
+
 def _dispatch_outputs(args: argparse.Namespace) -> int:
     staged = getattr(args, "staged", False)
+    root = args.root.resolve()
+    if not args.use_global and args.stealth is None:
+        root = _nearest_manifest(root)
     selection = resolve_selection(
-        args.root,
+        root,
         use_global=args.use_global,
         stealth=args.stealth,
         profile=args.profile,
         force=getattr(args, "force", False),
         staged=staged,
-        resolve=lambda: _resolve_root_and_profile(args),
+        resolve=lambda: _resolve_root_and_profile(args, root),
     )
     if args.command == "sync":
         return cmd_sync_selection(selection, force=args.force)

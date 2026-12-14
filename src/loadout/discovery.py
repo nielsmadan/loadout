@@ -318,6 +318,23 @@ def project_root(path: Path) -> Path:
     return path
 
 
+def has_manifest(root: Path) -> bool:
+    return manifest_path(root).is_file() or project_config_path(root).is_file()
+
+
+def manifest_root(start: Path, home: Path) -> Path:
+    """The nearest folder from `start` up that holds either manifest, looking no higher than the
+    repository's top level, or than `home` outside a repository; `start` when none does.
+    Unlike `project_root`, which `init project` uses, it never stops at a folder without one."""
+    if not start.is_dir():
+        return start
+    chain = (start, *start.parents)
+    top = next((f for f in chain if (f / ".git").exists() or f == home), None)
+    if top is None:
+        return start
+    return next((f for f in chain[: chain.index(top) + 1] if has_manifest(f)), start)
+
+
 def initialized_project_path(path: Path) -> Path | None:
     config = project_config_path(path.absolute())
     return config if config.is_file() else None

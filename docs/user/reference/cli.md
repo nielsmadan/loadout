@@ -7,7 +7,8 @@ description: Loadout commands, scope flags, profile selection, stealth sources, 
 
 Run `loadout --help` or `loadout COMMAND --help` for the installed version's help, and
 `loadout --version` for the installed version. Commands default to the current directory. Run
-them from the source or repository root, or supply `--root PATH`.
+them from the source or repository root, or supply `--root PATH`; `sync` and `check` also work from
+a subfolder (see [which folder they act on](#which-folder-sync-and-check-act-on)).
 
 ## Render and check
 
@@ -35,6 +36,17 @@ loadout check --staged
 
 `--root`, `--global` and `--stealth` are mutually exclusive. `--global` without a machine config exits 3 with
 ``no machine config at <path>; run `loadout init global` first``.
+
+### Which folder sync and check act on
+
+Without `--global` or `--stealth`, `sync` and `check` start at the working directory, or at
+`--root`, and walk up to the nearest folder holding a manifest: a project's `loadout/config.toml`,
+or the `loadout.toml` of the registered global source or a registered stealth folder. The walk
+stops at the repository's top level, or at the home folder outside a repository, so nothing
+outside the repository is picked up; a folder outside both is used as it is. A project below the
+repository's top, such as `apps/web` in a monorepo, wins over one at the top when you are inside
+it. With no manifest found, the folder is a repository a stealth source targets (below), or the
+error is `no manifest found`.
 
 An interrupted sync is completed by the next sync. Ctrl-C stops it with exit 130 and
 `sync stopped with Ctrl-C; run it again to finish`; the files it wrote stay, `check` reports the
@@ -229,7 +241,7 @@ read (without `--force`), stops `stealth remove` with exit 3 before it asks or m
 
 - `--stealth NAME`: that stealth source, every target, from anywhere. An unknown name exits 3 and lists
   the registered ones.
-- In a registered stealth folder itself (its top, not a subfolder), by the working directory or
+- In a registered stealth folder or a subfolder of it, by the working directory or
   `--root`: that stealth source, every target. A folder holding a `[stealth]` table that is not registered is refused, naming
   `stealth add`.
 - Inside a target repository, by the working directory or `--root`: that repository, for every

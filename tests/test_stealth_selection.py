@@ -70,7 +70,7 @@ def _select(root: Path, **overrides: object) -> Selection:
         root=root, use_global=options["use_global"], profile=options["profile"]
     )
     return resolve_selection(  # type: ignore[arg-type]
-        root, **options, resolve=lambda: cli._resolve_root_and_profile(args)
+        root, **options, resolve=lambda: cli._resolve_root_and_profile(args, root.resolve())
     )
 
 

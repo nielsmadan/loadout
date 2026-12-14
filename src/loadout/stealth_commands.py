@@ -10,6 +10,7 @@ from typing import Any
 
 from . import machine
 from .commands import check_result, cmd_check
+from .discovery import has_manifest
 from .errors import LoadoutError, UsageError
 from .exclude import exclude_path
 from .git_runner import toplevel
@@ -26,7 +27,6 @@ from .kit_fanout import (
     sync_with_push,
     warn,
 )
-from .manifest import manifest_path
 from .overlay_leftovers import (
     OverlayLeftover,
     UnreadableOverlayRegistry,
@@ -36,7 +36,6 @@ from .overlay_leftovers import (
 )
 from .personal import adopted_target, stranded_target
 from .personal_sync import Removal
-from .project import project_config_path
 from .stealth_check import StealthCheck, check_stealth, report_check
 from .stealth_git import GitFailure, identity
 from .stealth_lock import same_path, stealth_lock
@@ -251,10 +250,6 @@ def _stealth_only(
     return Selection(None, None, None, stealth_sources, force)
 
 
-def _has_manifest(root: Path) -> bool:
-    return manifest_path(root).is_file() or project_config_path(root).is_file()
-
-
 def _warned(error: Exception) -> tuple[tuple[RegisteredStealth, Path], ...]:
     print(f"WARNING: stealth sources: {error}", file=sys.stderr)
     return ()
@@ -275,7 +270,7 @@ def _targeting_quietly(
 def _local(
     root: Path, profile: str | None, force: bool, resolve: Callable[[], tuple[Path, str]]
 ) -> Selection:
-    manifest_here = _has_manifest(root)
+    manifest_here = has_manifest(root)
     try:
         refuse_overlay_registry()
         registry = load_registry(stealth_path())

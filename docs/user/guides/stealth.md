@@ -162,7 +162,7 @@ stealth source or pass `--force`, exactly as for other loadout outputs.
 
 You can also run `loadout sync` or `loadout check` without options. Inside a target repository
 they handle that repository for every stealth source that targets it, and in a registered stealth source
-folder (its top, not a subfolder) they handle all of its targets. [Selection](../reference/cli.md#stealth-sources) lists every case.
+folder or a subfolder of it they handle all of its targets. [Selection](../reference/cli.md#stealth-sources) lists every case.
 
 ## What stays out of git
 
