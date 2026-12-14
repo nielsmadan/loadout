@@ -34,7 +34,7 @@ jobs:
         run: |
           RELEASE_COMMIT=$(curtains ci validate-tag "$RELEASE_TAG" "$GITHUB_SHA")
           echo "release-commit=$RELEASE_COMMIT" >> "$GITHUB_OUTPUT"
-      - uses: astral-sh/setup-uv@v10.4.0
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
           version: "0.8.10"
           python-version: "3.13"
