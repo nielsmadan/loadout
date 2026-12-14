@@ -279,8 +279,6 @@ them and points here. Details are in
   `--approve-mcps`. `check` does not track that approval.
 - Switching a repository to a branch that tracks one of the stealth source's paths replaces the stealth source's
   copy with the team's. `check` names the branch.
-- `follow_worktrees` and `git_hook` are reserved keys for a later release; setting either to
-  `true` is refused.
 
 How the record, the locks and retirement work is described in
 [what sync protects, retires and reports](https://github.com/nielsmadan/loadout/blob/main/docs/tech/sync.md#stealth-sources).

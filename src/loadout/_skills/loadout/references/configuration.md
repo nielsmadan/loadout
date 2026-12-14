@@ -357,8 +357,7 @@ message (or says `overlays.toml` cannot be read). Then use `loadout stealth`, `-
    for Claude and Droid) and skills. Hooks, plugins, agents, module config and Codex defaults are
    refused with a reason; report that rather than looking for another route. `mcp = [...]` with
    names is refused, since the stealth source's `[[source]]` entries supply its servers. `preserve` is refused too: a
-   stealth source owns only the keys it writes. `follow_worktrees` and `git_hook` are reserved and
-   refused when `true`; never set them.
+   stealth source owns only the keys it writes.
    To reuse a kit from the global source, link it rather than copying its parts into the stealth
    folder: `loadout kit add <kit> --stealth <name>` adds it to `kits` in the `[stealth]` table, and
    `loadout kit list --stealth <name>` shows where it resolves. A stealth source only links kits;

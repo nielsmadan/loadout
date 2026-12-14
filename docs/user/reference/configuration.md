@@ -799,8 +799,6 @@ see [`stealth.toml`](#stealthtoml).
 | --- | --- |
 | `targets` | Required, non-empty list of absolute or `~/` patterns. Expanded again on every run. Each match must be the top of a git checkout |
 | `kits` | Optional list of [kit](#kits) names the stealth source links; see [linked kits](#linked-kits) |
-| `follow_worktrees` | Reserved for a later release. `false` or absent; `true` is refused |
-| `git_hook` | Reserved for a later release. `false` or absent; `true` is refused |
 
 Any other key is refused by name. A pattern may use `*`, `?` and `[...]`. A match that is not a
 git checkout, a bare repository, a submodule or a linked worktree is skipped with a message, not

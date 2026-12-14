@@ -57,7 +57,7 @@ STEALTH_EXTRAS: dict[str, frozenset[str]] = {
     for harness in KNOWN_HARNESSES
 }
 
-_STEALTH_KEYS = ("targets", KITS_KEY, "follow_worktrees", "git_hook")
+_STEALTH_KEYS = ("targets", KITS_KEY)
 
 _CONTROL = frozenset(map(chr, (*range(0x20), 0x7F)))
 
@@ -199,7 +199,7 @@ def _parse_settings(raw: object, path: Path) -> StealthSettings:
     if stray:
         raise LoadoutError(
             f"{path}: [{STEALTH_TABLE}] has unknown key(s) {', '.join(stray)} "
-            f"(allowed: targets, kits; follow_worktrees and git_hook are reserved)"
+            f"(allowed: targets, kits)"
         )
     targets = raw.get("targets")
     if (
@@ -217,15 +217,6 @@ def _parse_settings(raw: object, path: Path) -> StealthSettings:
             f"{path}: [{STEALTH_TABLE}] targets: the pattern {unstorable!r} holds a control "
             "character or a byte that is not UTF-8, which a target path cannot use"
         )
-    for key in ("follow_worktrees", "git_hook"):
-        value = raw.get(key, False)
-        if not isinstance(value, bool):
-            raise LoadoutError(f"{path}: [{STEALTH_TABLE}] {key} must be true or false")
-        if value:
-            raise LoadoutError(
-                f"{path}: `[{STEALTH_TABLE}] {key}` is not available yet; it arrives in a later "
-                "release — set it to false or remove it"
-            )
     return StealthSettings(targets=tuple(targets))
 
 

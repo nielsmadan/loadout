@@ -173,15 +173,14 @@ def test_bad_stealth_table_entries_are_refused(
         load_stealth_manifest(stealth(tmp_path, "\n[claude]\n", head))
 
 
-@pytest.mark.parametrize("key", ["follow_worktrees", "git_hook"])
-def test_a_reserved_key_set_true_is_refused_as_not_available_yet(tmp_path: Path, key: str) -> None:
-    head = HEAD.replace('targets = ["~/wrksp/app*"]', f'targets = ["~/x"]\n{key} = true')
+@pytest.mark.parametrize(("key", "value"), [("follow_worktrees", "true"), ("git_hook", "false")])
+def test_the_dropped_reserved_keys_are_unknown_keys(tmp_path: Path, key: str, value: str) -> None:
+    head = HEAD.replace('targets = ["~/wrksp/app*"]', f'targets = ["~/x"]\n{key} = {value}')
     folder = stealth(tmp_path, "\n[claude]\n", head)
     with pytest.raises(LoadoutError) as raised:
         load_stealth_manifest(folder)
     assert str(raised.value) == (
-        f"{folder / 'loadout.toml'}: `[stealth] {key}` is not available yet; it arrives in a "
-        "later release — set it to false or remove it"
+        f"{folder / 'loadout.toml'}: [stealth] has unknown key(s) {key} (allowed: targets, kits)"
     )
 
 
