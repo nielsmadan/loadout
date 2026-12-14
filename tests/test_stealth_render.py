@@ -18,7 +18,14 @@ from loadout.permissions.rules import Rules
 from loadout.servers import parse_servers
 from loadout.stealth_documents import OwnedJson
 from loadout.stealth_manifest import load_stealth_manifest
-from loadout.stealth_preset import TargetFacts, gather_facts
+from loadout.stealth_preset import (
+    DROPS_AGENTS_NOTE,
+    IMPORTS_AGENTS_NOTE,
+    TargetFacts,
+    agents_import_note,
+    gather_facts,
+    render_claude_local,
+)
 from loadout.stealth_render import StealthOutput, render_stealth
 from loadout.stealth_renderers import (
     claude_owned,
@@ -511,3 +518,23 @@ def test_a_foreign_server_note_is_kept_when_no_codex_config_renders(tmp_path: Pa
     assert len(rendered.notes) == 1
     assert "MCP server elsewhere" in rendered.notes[0]
     assert target / ".codex/config.toml" not in rendered.files
+
+
+@pytest.mark.parametrize(
+    ("before", "after", "agents_md", "note"),
+    [
+        (None, True, True, IMPORTS_AGENTS_NOTE),
+        (False, True, True, IMPORTS_AGENTS_NOTE),
+        (True, True, True, None),
+        (True, False, True, DROPS_AGENTS_NOTE),
+        (True, False, False, None),
+        (False, False, True, None),
+    ],
+)
+def test_the_agents_import_note_follows_the_line_this_write_adds_or_drops(
+    before: bool | None, after: bool, agents_md: bool, note: str | None
+) -> None:
+    old = None if before is None else render_claude_local("Mine.", import_agents=before)
+    new = render_claude_local("Mine, edited.", import_agents=after)
+
+    assert agents_import_note(old, new, agents_md=agents_md) == note

@@ -2316,3 +2316,39 @@ def test_a_stealth_sync_keeps_every_number_it_does_not_own_as_written(
         stamp.st_ino,
     )
     assert settings.read_text(encoding="utf-8") == settings_text
+
+
+def test_sync_says_when_claude_local_md_starts_and_stops_importing_agents_md(
+    fake_home: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    memory = fake_home / ".claude" / "CLAUDE.md"
+    memory.parent.mkdir(parents=True, exist_ok=True)
+    memory.write_text("My own instructions.\n", encoding="utf-8")
+    _, (root,) = _stealth(fake_home, "a")
+    lead = f"note: stealth {NAME}: ~/{root.name}: CLAUDE.local.md"
+    capsys.readouterr()
+
+    assert loadout.main(["sync", "--stealth", NAME]) == 0
+    first = capsys.readouterr().out.splitlines()
+    assert loadout.main(["sync", "--stealth", NAME]) == 0
+    second = capsys.readouterr().out.splitlines()
+    (root / "CLAUDE.md").write_text("Team Claude instructions.\n", encoding="utf-8")
+    _git(root, "add", "CLAUDE.md")
+    _git(root, "commit", "-q", "-m", "claude")
+    assert loadout.main(["sync", "--stealth", NAME]) == 0
+    third = capsys.readouterr().out.splitlines()
+
+    assert [line for line in first if line.startswith(lead)] == [
+        (
+            f"{lead} imports AGENTS.md, because Claude stops reading AGENTS.md once a "
+            "CLAUDE.local.md exists"
+        )
+    ]
+    assert [line for line in second if line.startswith(lead)] == []
+    assert [line for line in third if line.startswith(lead)] == [
+        (
+            f"{lead} no longer imports AGENTS.md: a CLAUDE.md here or in a folder above now takes its place, "
+            "and Claude does not read AGENTS.md beside it"
+        )
+    ]
+    assert "@AGENTS.md" not in (root / LOCAL).read_text(encoding="utf-8")

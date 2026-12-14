@@ -293,6 +293,7 @@ folder shortened to `~`, and paths inside it relative to the root. Notes go to s
 ```text
 stealth work: ~/agent-config/work: wrote .loadout/opencode-instructions.md
 stealth work: ~/work/app1: wrote CLAUDE.local.md
+note: stealth work: ~/work/app1: CLAUDE.local.md imports AGENTS.md, because Claude stops reading AGENTS.md once a CLAUDE.local.md exists
 stealth work: ~/work/app1: retired .claude/skills/old/SKILL.md
 stealth work: ~/work/app1: 2 written, 3 unchanged, 1 retired
 stealth work: ~/work/app1: Up to date.

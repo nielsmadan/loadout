@@ -100,6 +100,14 @@ file each one writes.
 The stealth source's own `[[source]]` entries supply exactly the MCP servers it renders, so `mcp = ["name"]` is
 refused; `mcp = false` turns the slice off for a harness.
 
+Claude's instructions go to `CLAUDE.local.md`, which starts with `@AGENTS.md` when the repository
+has an `AGENTS.md` and no `CLAUDE.md` up the path: Claude stops reading `AGENTS.md` once a
+`CLAUDE.local.md` exists, so the import keeps the team's instructions loaded. Your own
+`~/.claude/CLAUDE.md` (or `$CLAUDE_CONFIG_DIR/CLAUDE.md`) does not count, since it sits above every
+repository. `sync` prints a note when it adds the line, and another when a `CLAUDE.md` appears and
+it drops it. One case loads `AGENTS.md` twice: a home `CLAUDE.md` that itself imports a
+repository's `AGENTS.md` by its absolute path.
+
 ## Link kits
 
 A [kit](kits.md) you already keep in your global source can feed a stealth source too, so its

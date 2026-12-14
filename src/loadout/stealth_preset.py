@@ -10,9 +10,11 @@ from .composition import HEADER
 from .harnesses import SliceOutput
 from .json_paths import JsonPath
 
+CLAUDE_LOCAL = "CLAUDE.local.md"
+
 STEALTH_PRESET: dict[str, dict[str, SliceOutput]] = {
     "claude": {
-        "instructions": SliceOutput(output="CLAUDE.local.md"),
+        "instructions": SliceOutput(output=CLAUDE_LOCAL),
         "permissions": SliceOutput(output=".claude/settings.local.json"),
         "skills": SliceOutput(output=".claude/skills"),
     },
@@ -92,7 +94,7 @@ def target_facts(
         for folder in (root, *root.parents)
         for name in ("CLAUDE.md", ".claude/CLAUDE.md")
     )
-    local_above = (folder / "CLAUDE.local.md" for folder in root.parents)
+    local_above = (folder / CLAUDE_LOCAL for folder in root.parents)
     found = any(present(path) and path.resolve() != user_memory for path in candidates)
     return TargetFacts(
         agents_md=present(root / "AGENTS.md"),
@@ -100,9 +102,34 @@ def target_facts(
     )
 
 
+IMPORTS_AGENTS_NOTE = (
+    "CLAUDE.local.md imports AGENTS.md, because Claude stops reading AGENTS.md once a "
+    "CLAUDE.local.md exists"
+)
+DROPS_AGENTS_NOTE = (
+    "CLAUDE.local.md no longer imports AGENTS.md: a CLAUDE.md here or in a folder above now takes "
+    "its place, and Claude does not read AGENTS.md beside it"
+)
+_IMPORTING = f"{HEADER}\n\n@AGENTS.md\n"
+
+
+def imports_agents(text: str | None) -> bool:
+    return text is not None and text.startswith(_IMPORTING)
+
+
+def agents_import_note(before: str | None, after: str, *, agents_md: bool) -> str | None:
+    """The note for a `CLAUDE.local.md` whose `@AGENTS.md` line this write adds or drops."""
+    if imports_agents(after) and not imports_agents(before):
+        return IMPORTS_AGENTS_NOTE
+    if imports_agents(before) and not imports_agents(after) and agents_md:
+        return DROPS_AGENTS_NOTE
+    return None
+
+
 def render_claude_local(instructions: str, *, import_agents: bool) -> str:
-    parts = [HEADER, *(["@AGENTS.md"] if import_agents else []), instructions]
-    return "\n\n".join(parts) + "\n"
+    if import_agents:
+        return f"{_IMPORTING}\n{instructions}\n"
+    return f"{HEADER}\n\n{instructions}\n"
 
 
 def instruction_document(harness: str, fragments: Sequence[str], facts: TargetFacts) -> str:

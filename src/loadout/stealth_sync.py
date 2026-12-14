@@ -77,7 +77,7 @@ from .stealth_plan import (
     tracked_refusal,
     unit_of,
 )
-from .stealth_preset import gather_facts
+from .stealth_preset import CLAUDE_LOCAL, agents_import_note, gather_facts
 from .stealth_record import (
     NEWER_RECORD,
     NO_CLAIMS,
@@ -864,6 +864,17 @@ def _progress(
         return record, entry
 
 
+def _agents_import(root: Path, before: str | None, after: object) -> str | None:
+    if not isinstance(after, str):
+        return None
+    return agents_import_note(before, after, agents_md=(root / "AGENTS.md").exists())
+
+
+def _text_of(path: Path) -> str | None:
+    found = _read_bytes(path)
+    return found.decode("utf-8", "replace") if found is not None else None
+
+
 def _apply_steps(
     context: _Context,
     record: StealthRecord,
@@ -895,6 +906,8 @@ def _apply_steps(
         whole = {p: o for p, o in writes.items() if p not in documents}
         written: list[Path] = []
         recorded_files = item.recorded.files if item.recorded is not None else {}
+        local = root / CLAUDE_LOCAL
+        local_before = _text_of(local) if local in whole else None
         for path, output in whole.items():
             if not context.force and unaccepted_against_record({path: output}, recorded_files, {}):
                 raise _Changed(path)
@@ -924,7 +937,9 @@ def _apply_steps(
     untouched = frozenset(set(plan.writes) - set(writes))
     final = _final_entry(plan.record, before, untouched)
     record = _commit_target(record, root, final)
+    imports = _agents_import(root, local_before, writes.get(local) if local in written else None)
     notes = (
+        *([imports] if imports is not None else []),
         *(tracked_note(unit) for unit in sorted(held)),
         *(
             f"kept the previous {_rel(root, path)} as {_rel(root, backup_of(path))}"
