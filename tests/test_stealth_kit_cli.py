@@ -357,3 +357,81 @@ def test_kit_add_in_an_unregistered_stealth_folder_says_to_register_it(
         in capsys.readouterr().err
     )
     assert (folder / "loadout.toml").read_bytes() == before
+
+
+def test_kit_remove_unlinks_the_kit_and_retires_it_in_every_target(
+    fake_home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    folder, target = _setup(fake_home, monkeypatch)
+    before = (folder / "loadout.toml").read_bytes()
+    assert loadout.main(["kit", "add", "mobile-app", "--stealth", NAME]) == 0
+    assert (target / KIT_SKILL).is_file()
+
+    assert loadout.main(["kit", "remove", "mobile-app", "--stealth", NAME]) == 0
+
+    assert (folder / "loadout.toml").read_bytes() == before
+    assert (target / KIT_SKILL).exists() is False
+    assert "Kit mobile rules." not in (target / "CLAUDE.local.md").read_text(encoding="utf-8")
+
+
+def test_kit_remove_in_the_stealth_folder_needs_no_stealth_flag(
+    fake_home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    folder, target = _setup(fake_home, monkeypatch)
+    before = (folder / "loadout.toml").read_bytes()
+    assert loadout.main(["kit", "add", "mobile-app", "--stealth", NAME]) == 0
+    monkeypatch.chdir(folder)
+
+    assert loadout.main(["kit", "remove", "mobile-app"]) == 0
+
+    assert (folder / "loadout.toml").read_bytes() == before
+    assert (target / KIT_SKILL).exists() is False
+
+
+def test_kit_remove_drops_the_kits_harness_limit_too(
+    fake_home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    folder, target = _setup(fake_home, monkeypatch)
+    manifest = folder / "loadout.toml"
+    before = manifest.read_bytes()
+    assert loadout.main(["kit", "add", "mobile-app", "--stealth", NAME, "--no-sync"]) == 0
+    limited = manifest.read_text(encoding="utf-8") + '\n[kit.mobile-app]\nharnesses = ["claude"]\n'
+    manifest.write_text(limited, encoding="utf-8")
+    assert loadout.main(["sync", "--stealth", NAME]) == 0
+    assert (target / KIT_SKILL).is_file()
+
+    assert loadout.main(["kit", "remove", "mobile-app", "--stealth", NAME]) == 0
+
+    assert manifest.read_bytes() == before
+    assert (target / KIT_SKILL).exists() is False
+
+
+def test_kit_remove_keeps_crlf_line_endings(
+    fake_home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    folder, _ = _setup(fake_home, monkeypatch)
+    manifest = folder / "loadout.toml"
+    crlf = manifest.read_bytes().replace(b"\n", b"\r\n")
+    manifest.write_bytes(crlf)
+    assert loadout.main(["kit", "add", "mobile-app", "--stealth", NAME, "--no-sync"]) == 0
+
+    assert loadout.main(["kit", "remove", "mobile-app", "--stealth", NAME, "--no-sync"]) == 0
+
+    assert manifest.read_bytes() == crlf
+
+
+def test_kit_remove_of_a_kit_the_stealth_source_does_not_link_names_its_kits(
+    fake_home: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    folder, _ = _setup(fake_home, monkeypatch)
+    assert loadout.main(["kit", "add", "mobile-app", "--stealth", NAME]) == 0
+    linked = (folder / "loadout.toml").read_bytes()
+    capsys.readouterr()
+
+    assert loadout.main(["kit", "remove", "tablet", "--stealth", NAME]) == 3
+
+    assert (
+        f"stealth source {NAME} does not link a kit named tablet; it links mobile-app"
+        in capsys.readouterr().err
+    )
+    assert (folder / "loadout.toml").read_bytes() == linked

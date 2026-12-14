@@ -41,6 +41,7 @@ from .kits import (
     resolve_kit,
     resolve_upstream_kit,
     tree_hash,
+    undeclared_config,
     unrecord_hash,
     unrecorded_config,
     validate_directory_partials,
@@ -1018,30 +1019,97 @@ def _keep_linked(root: Path, name: str, recorded: str | None, found: ResolvedIte
 def _make_linked(root: Path, name: str, found: ResolvedItem) -> int:
     """A vendored copy becomes linked: drop the copy and its recorded hash once
     the source can still resolve the name, so the switch never strands the project."""
-    local = vendored_path(root, name)
-    recorded = load_project_config(project_config_path(root)).vendored_hash(name)
-    if has_local_edits(local, recorded, found.path):
-        doomed = ", ".join(_display(path, root) for path in vendored_files(root, name, found.path))
-        discard = f"delete {doomed} and run `loadout kit add {name} --linked`"
-        if local.is_file():
-            raise LoadoutError(
-                f"{name}: vendored copy is modified or has no recorded provenance; switch to "
-                f"linked refused. Keep it vendored, or {discard} to discard the edits"
-            )
-        _report_local_edits(name, local, found.path, unverifiable=recorded is None)
-        print(
-            f"\nSwitch to linked refused — the '-' lines above are in your copy, not the "
-            f"source, and linking deletes the copy. To keep them, leave {name} vendored; "
-            f"to discard them, {discard}.",
-            file=sys.stderr,
-        )
+    if _refuse_edited_copy(root, name, found.path, LINKING):
         return 1
     # Worked out first, so a config it cannot edit refuses before the copy is gone.
     unrecorded = unrecorded_config(root, name)
-    remove_vendored(root, name, found.path)
+    remove_vendored(root, name)
     write_project_config(root, unrecorded)
     print(f"changed {name} to linked; resolves from source {found.source}")
     print(f"    {_display(found.path, root)}")
+    return 0
+
+
+@dataclass(frozen=True)
+class CopyDeletion:
+    """How a command that deletes a vendored copy words its refusal of an edited one;
+    `keep` and `command` are templates on `{name}`."""
+
+    refused: str
+    refused_sentence: str
+    deletes: str
+    keep: str
+    keep_short: str
+    command: str
+
+
+LINKING = CopyDeletion(
+    refused="switch to linked refused",
+    refused_sentence="Switch to linked refused",
+    deletes="linking deletes the copy",
+    keep="leave {name} vendored",
+    keep_short="Keep it vendored",
+    command="loadout kit add {name} --linked",
+)
+REMOVING = CopyDeletion(
+    refused="removal refused",
+    refused_sentence="Removal refused",
+    deletes="removing the kit deletes the copy",
+    keep="keep {name}",
+    keep_short="Keep the kit",
+    command="loadout kit remove {name}",
+)
+
+
+def _refuse_edited_copy(
+    root: Path, name: str, upstream: Path | None, deletion: CopyDeletion
+) -> bool:
+    """Refuse, with the diff, to delete a vendored copy that holds edits; True when refused."""
+    local = vendored_path(root, name)
+    recorded = load_project_config(project_config_path(root)).vendored_hash(name)
+    if not has_local_edits(local, recorded, upstream):
+        return False
+    doomed = ", ".join(_display(path, root) for path in vendored_files(root, name, upstream))
+    discard = f"delete {doomed} and run `{deletion.command.format(name=name)}`"
+    if local.is_file() or upstream is None:
+        raise LoadoutError(
+            f"{name}: vendored copy is modified or has no recorded provenance; "
+            f"{deletion.refused}. {deletion.keep_short}, or {discard} to discard the edits"
+        )
+    _report_local_edits(name, local, upstream, unverifiable=recorded is None)
+    print(
+        f"\n{deletion.refused_sentence} — the '-' lines above are in "
+        f"your copy, not the source, and {deletion.deletes}. To keep them, "
+        f"{deletion.keep.format(name=name)}; "
+        f"to discard them, {discard}.",
+        file=sys.stderr,
+    )
+    return True
+
+
+def cmd_kit_remove(root: Path, name: str) -> int:
+    """Take a kit out of the project, deleting a vendored copy that holds no edits."""
+    contained(root, name)
+    config = load_project_config(project_config_path(root))
+    if name not in config.kits:
+        used = ", ".join(config.kits)
+        listing = f"its kits are {used}" if used else "it uses no kits"
+        raise LoadoutError(f"{name} is not a kit of this project; {listing}")
+    vendored = vendored_path(root, name).exists()
+    if vendored:
+        try:
+            upstream: Path | None = resolve_upstream_kit(name).path
+        except LoadoutError:
+            upstream = None
+        if _refuse_edited_copy(root, name, upstream, REMOVING):
+            return 1
+    # Worked out first, so a config it cannot edit refuses before the copy is gone.
+    updated = undeclared_config(root, name)
+    if vendored:
+        remove_vendored(root, name)
+    write_project_config(root, updated)
+    copy = " and its vendored copy" if vendored else ""
+    print(f"removed {name}{copy} from {PROJECT_DIR}/{PROJECT_CONFIG_NAME}")
     return 0
 
 

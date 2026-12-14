@@ -216,8 +216,9 @@ reaches Claude and not them still reaches them; sync notes it. A `[skills.<name>
 renames a skill, and `[servers.<name>] name = "<new>"` renames an MCP server, in a global manifest, a
 project `config.toml` or a stealth manifest. Kits are
 listed by name; use `loadout kit add <name> --linked`, `--vendored`, or
-`kit sync <name>` when that command exactly expresses the request. Both sync afterwards and exit
-with the sync's code; `--no-sync` only edits the configuration. A kit edited in a global
+`kit sync <name>` when that command exactly expresses the request, and `loadout kit remove <name>`
+to drop one (never by editing `kits` by hand: it also deletes a vendored copy's unshared parts).
+All three sync afterwards and exit with the sync's code; `--no-sync` only edits the configuration. A kit edited in a global
 source reaches every project on this machine that uses it on `loadout sync --global`, which also
 updates their unedited vendored copies and syncs each one; report the projects it wrote into. An
 edit to a vendored copy stays in its project unless the user answers `loadout sync`'s push offer
@@ -362,7 +363,8 @@ message (or says `overlays.toml` cannot be read). Then use `loadout stealth`, `-
    stealth source owns only the keys it writes.
    To reuse a kit from the global source, link it rather than copying its parts into the stealth
    folder: `loadout kit add <kit> --stealth <name>` adds it to `kits` in the `[stealth]` table, and
-   `loadout kit list --stealth <name>` shows where it resolves; in the stealth folder itself both
+   `loadout kit list --stealth <name>` shows where it resolves; `loadout kit remove <kit> --stealth
+   <name>` unlinks it, dropping its `[kit.<kit>]` table too. In the stealth folder itself all three
    work without `--stealth`. A stealth source only links kits;
    never pass `--vendored` with `--stealth`. The stealth folder's own instructions come first, and
    its own rules, servers and skills outrank the kit's, so a same-named skill or server in the

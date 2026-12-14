@@ -47,7 +47,9 @@ A catalog skill's include resolves in `partials/` beside the catalog manifest. T
 records the referenced file as a `("partials", path)` part and deduplicates it across skills.
 The catalog's four manifest lists select the skills and other explicit parts. A directory kit
 uses its own `partials/` directory. The catalog's `partials/` collection is reserved for shared
-files. A kit named `partials` uses the `partials.toml` form. Give a directory kit with that
+files, as are `instructions/`, `mcp/`, `permissions/` and `skills/`: a kit named after any of them
+uses the catalog form, such as `partials.toml` (`kits.py:_part_directory`), so a vendored kit can
+never be the shared parts folder that `kit remove` would delete. Give a directory kit with such a
 name a new name and update the projects that link it. Use another source qualifier for
 project kit names such as `partials/web`.
 [0061](../decisions/0061-skills-and-subagents-include-shared-markdown.md).
@@ -138,7 +140,15 @@ running `--linked` again discards the edits and drops the stale `[kit.<name>]` h
 copy is the manifest plus each part no sibling manifest in its folder uses
 (`kits.py:vendored_files` counts upstream explicit parts for edited-copy recovery and
 counts partials from the local references). A part a sibling uses stays, as in `kit sync`, so no other
-kit is affected and no `--yes` applies. The refusal names exactly those files. Deleting the
+kit is affected and no `--yes` applies. The refusal names exactly those files; the deletion itself
+(`kits.py:remove_vendored`) takes only the local manifest's parts, since an unedited copy owns
+nothing its source names beyond them, and refuses a folder copy holding `.git` or `.hg`, which
+the hash does not cover.
+
+`kit remove <name>` takes the kit out of `kits` and drops its `[kit.<name>]` table
+(`kits.py:without_kit`, shared with the stealth source's `[stealth] kits`); a vendored copy goes
+through the same gate and deletion, worded through `commands.py:REMOVING` where switching uses
+`LINKING`. Deleting the
 manifest alone left those parts behind, and the next `--vendored` read them and refused them as
 conflicting shared parts once the source had changed one. Dropping the hash also drops the blank
 line `record_hash` put before it, so a vendor and link round trip leaves `config.toml` byte for

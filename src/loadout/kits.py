@@ -64,8 +64,14 @@ def vendored_root(root: Path) -> Path:
     return root / PROJECT_DIR / KITS_SUBDIR
 
 
-def _partials_directory(name: str) -> bool:
-    return name.casefold() == PARTIALS_SUBDIR
+VERSION_CONTROL = frozenset({".git", ".hg"})
+
+
+def _part_directory(name: str) -> bool:
+    return name.casefold() in PART_DIRECTORIES
+
+
+RESERVED_NAMES = ", ".join(sorted(PART_DIRECTORIES))
 
 
 def vendored_names(root: Path) -> tuple[str, ...]:
@@ -79,7 +85,7 @@ def vendored_names(root: Path) -> tuple[str, ...]:
         return ()
     names: list[str] = []
     for entry in sorted(base.iterdir()):
-        if (entry.name in PART_DIRECTORIES or _partials_directory(entry.name)) and entry.is_dir():
+        if _part_directory(entry.name) and entry.is_dir():
             continue
         if entry.is_file() and entry.suffix == ".toml":
             try:
@@ -111,10 +117,10 @@ def vendored_names(root: Path) -> tuple[str, ...]:
 def vendored_catalog_path(root: Path, name: str) -> Path:
     kit_name(name)
     qualifier, slash, _ = name.partition("/")
-    if slash and _partials_directory(qualifier):
+    if slash and _part_directory(qualifier):
         raise LoadoutError(
-            f"{name!r}: the partials directory is reserved; use an unqualified kit name "
-            "or rename the source qualifier"
+            f"{name!r}: the catalog part folders ({RESERVED_NAMES}) are reserved; use an "
+            "unqualified kit name or rename the source qualifier"
         )
     directory = vendored_root(root) / name
     return directory.with_name(directory.name + ".toml")
@@ -123,7 +129,7 @@ def vendored_catalog_path(root: Path, name: str) -> Path:
 def vendored_path(root: Path, name: str) -> Path:
     manifest = vendored_catalog_path(root, name)
     directory = vendored_root(root) / name
-    if _partials_directory(directory.name):
+    if _part_directory(directory.name):
         return manifest
     if manifest.exists() and directory.exists():
         raise LoadoutError(f"ambiguous kit {name!r}: both {directory} and {manifest} exist")
@@ -203,7 +209,7 @@ def source_kit_names(source: Source) -> tuple[str, ...]:
         return ()
     names: list[str] = []
     for entry in sorted(kits_dir.iterdir()):
-        if (entry.name in PART_DIRECTORIES or _partials_directory(entry.name)) and entry.is_dir():
+        if _part_directory(entry.name) and entry.is_dir():
             continue
         if entry.is_file() and entry.suffix == ".toml":
             try:
@@ -223,10 +229,10 @@ def _not_found(name: str, root: Path, offered: Iterable[str], *, configured: boo
         sentences.append(
             "No global source is configured, so only vendored and bundled kits resolve."
         )
-    if _partials_directory(name.rsplit("/", 1)[-1]):
+    if _part_directory(bare := name.rsplit("/", 1)[-1]):
         sentences.append(
-            "The partials/ directory is reserved. Rename a directory kit called partials "
-            "and update its references, or use the catalog form partials.toml."
+            f"The catalog part folders ({RESERVED_NAMES}) are reserved. Rename a directory "
+            f"kit called {bare} and update its references, or use the catalog form {bare}.toml."
         )
     sentences.append(f"Available: {', '.join(names)}.")
     sentences.append("Run 'loadout kit add' to choose.")
@@ -247,7 +253,7 @@ def resolve_upstream_kit(name: str, *, offering: tuple[Source, ...] | None = Non
             raise LoadoutError(f"unknown source {qualifier!r} in {name!r}")
     hits: list[ResolvedItem] = []
     searched: list[str] = []
-    suffixes = (".toml",) if _partials_directory(bare) else ("", ".toml")
+    suffixes = (".toml",) if _part_directory(bare) else ("", ".toml")
     for source in sources:
         for suffix in suffixes:
             candidate = source.path / KITS_SUBDIR / (bare + suffix)
@@ -343,7 +349,8 @@ def owned_parts(local: Path, upstream: Path | None) -> tuple[Path, ...]:
 
 
 def vendored_files(root: Path, name: str, upstream: Path | None) -> tuple[Path, ...]:
-    """What switching a vendored copy to linked deletes."""
+    """The vendored copy's files; with `upstream`, also the parts its source names that sit
+    where the copy would put them, which an edited copy's refusal lists for deletion."""
     local = vendored_path(root, name)
     if local.is_file():
         upstream_manifest = upstream if upstream is not None and upstream.is_file() else None
@@ -351,11 +358,22 @@ def vendored_files(root: Path, name: str, upstream: Path | None) -> tuple[Path, 
     return (local,)
 
 
-def remove_vendored(root: Path, name: str, upstream: Path | None = None) -> None:
-    """Delete what `vendored_files` names, and each part folder that leaves empty."""
-    files = vendored_files(root, name, upstream)
+def remove_vendored(root: Path, name: str) -> None:
+    """Delete an unedited vendored copy's own files, and each part folder that leaves empty."""
+    files = vendored_files(root, name, None)
     for path in files:
         _no_symlinks(path, root)
+    history = (
+        next((p for p in sorted(files[0].rglob("*")) if p.name in VERSION_CONTROL), None)
+        if files[0].is_dir()
+        else None
+    )
+    if history is not None:
+        raise LoadoutError(
+            f"{history.relative_to(root)} is version control inside the vendored copy of {name}, "
+            "which the copy's hash does not cover; move it out of the copy, then run the "
+            "command again"
+        )
     for path in files:
         if path.is_dir():
             shutil.rmtree(path)
@@ -390,6 +408,27 @@ def unrecorded_config(root: Path, name: str) -> str:
     limited = dict(load_project_config(path).kit_harnesses)
     key = key_name(("kit", name, "vendored") if name in limited else ("kit", name))
     return _without_block(path.read_text(encoding="utf-8"), key)
+
+
+def without_kit(text: str, name: str, *, table: str | None = None) -> str:
+    """`text` with the kit's name out of the `kits` list, in `table` when given, the list gone
+    once empty, and its `[kit.<name>]` block gone."""
+    document = tomlkit.parse(text)
+    holder = document if table is None else document[table]
+    assert isinstance(holder, dict)
+    kits = holder["kits"]
+    assert isinstance(kits, list)
+    del kits[kits.index(name)]
+    if not kits:
+        del holder["kits"]
+    return _without_block(tomlkit.dumps(document), key_name(("kit", name)))
+
+
+def undeclared_config(root: Path, name: str) -> str:
+    """The project config without the kit: its name out of `kits` and its `[kit.<name>]` block gone."""
+    path = project_config_path(root)
+    _no_symlinks(path, root)
+    return without_kit(path.read_text(encoding="utf-8"), name)
 
 
 def write_project_config(root: Path, text: str) -> None:

@@ -13,6 +13,7 @@ from . import __version__
 from .commands import (
     cmd_kit_add,
     cmd_kit_list,
+    cmd_kit_remove,
     cmd_kit_sync,
     cmd_skill_install,
     cmd_skill_status,
@@ -52,7 +53,11 @@ from .stealth_commands import (
     stealth_written_files,
 )
 from .stealth_init import cmd_stealth_init
-from .stealth_kit_commands import cmd_stealth_kit_add, cmd_stealth_kit_list
+from .stealth_kit_commands import (
+    cmd_stealth_kit_add,
+    cmd_stealth_kit_list,
+    cmd_stealth_kit_remove,
+)
 
 
 class _ArgumentError(Exception):
@@ -211,8 +216,8 @@ def _add_kit(subparsers: Any, add_root: Callable[..., None]) -> None:
     kit = subparsers.add_parser(
         "kit",
         help=KIT_HELP,
-        description=f"{KIT_HELP} Add, list and sync a project's kits; add and list a stealth "
-        "source's with --stealth NAME.",
+        description=f"{KIT_HELP} Add, list, sync and remove a project's kits; add, list and "
+        "remove a stealth source's with --stealth NAME.",
     )
     kit_subparsers = kit.add_subparsers(dest="kit_command")
     add_kit = kit_subparsers.add_parser(
@@ -268,6 +273,16 @@ def _add_kit(subparsers: Any, add_root: Callable[..., None]) -> None:
                 help="apply a change to shared kit parts without a prompt",
             )
             kit_sub.add_argument("--no-sync", action="store_true", help=NO_SYNC_HELP)
+    remove_kit = kit_subparsers.add_parser(
+        "remove", help="take a kit out of a project or a stealth source, then sync"
+    )
+    remove_kit.add_argument("name", help="kit name")
+    add_root(
+        remove_kit,
+        help_text=KIT_ROOT_HELP,
+        stealth_help="unlink the kit from the registered stealth source NAME instead",
+    )
+    remove_kit.add_argument("--no-sync", action="store_true", help=NO_SYNC_HELP)
 
 
 def _add_stealth(subparsers: Any) -> None:
@@ -496,11 +511,12 @@ def _dispatch_stealth_kit(args: argparse.Namespace, stealth: str) -> int:
             "a stealth source links its kits and keeps no vendored copy, so `kit sync` has "
             f"nothing to update; `loadout sync --stealth {stealth}` picks up their contents"
         )
-    return _then_sync(
-        lambda: cmd_stealth_kit_add(stealth, args.name, args.kit_mode),
-        stealth,
-        no_sync=args.no_sync,
+    edit = (
+        (lambda: cmd_stealth_kit_remove(stealth, args.name))
+        if args.kit_command == "remove"
+        else (lambda: cmd_stealth_kit_add(stealth, args.name, args.kit_mode))
     )
+    return _then_sync(edit, stealth, no_sync=args.no_sync)
 
 
 def _dispatch_kit(args: argparse.Namespace) -> int:
@@ -518,6 +534,7 @@ def _dispatch_kit(args: argparse.Namespace) -> int:
         return cmd_kit_list(root)
     edits: dict[str, Callable[[], int]] = {
         "add": lambda: cmd_kit_add(root, args.name, args.kit_mode, yes=args.yes),
+        "remove": lambda: cmd_kit_remove(root, args.name),
         "sync": lambda: cmd_kit_sync(root, args.name, yes=args.yes),
     }
     return _then_sync(edits[args.kit_command], root, no_sync=args.no_sync)

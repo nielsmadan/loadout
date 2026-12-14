@@ -76,6 +76,7 @@ for args in [
     ["kit", "add", "--help"],
     ["kit", "list", "--help"],
     ["kit", "sync", "--help"],
+    ["kit", "remove", "--help"],
     ["integrate", "skill", "install", "--help"],
     ["integrate", "skill", "status", "--help"],
     ["integrate", "skill", "uninstall", "--help"],

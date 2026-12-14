@@ -1,8 +1,8 @@
 from __future__ import annotations
 
-import re
 import sys
 import tomllib
+from collections.abc import Callable
 from pathlib import Path
 
 import tomlkit
@@ -16,6 +16,7 @@ from .errors import LoadoutError, UsageError
 from .gitignore import replace_text
 from .kit_catalog import load_catalogs
 from .kit_discover import available_kits
+from .kits import without_kit
 from .manifest import MANIFEST_NAME
 from .skills import same_skill_tree
 from .stealth_commands import refuse_overlay_registry, registered_by_name
@@ -48,17 +49,29 @@ def _registered(stealth: str) -> tuple[RegisteredStealth, Path]:
     return registered, path
 
 
+def _edited(text: str, change: Callable[[str], str]) -> str:
+    """`change` applied to `text` with LF line endings, then CRLF again if `text` had them."""
+    rendered = change(text.replace("\r\n", "\n"))
+    return rendered.replace("\n", "\r\n") if "\r\n" in text else rendered
+
+
 def _with_kit(text: str, name: str) -> str:
-    document = tomlkit.parse(text)
-    table = document[STEALTH_TABLE]
-    assert isinstance(table, dict)
-    current = table.get(KITS_KEY)
-    if current is None:
-        table[KITS_KEY] = [name]
-    else:
-        current.append(name)
-    rendered = tomlkit.dumps(document)
-    return re.sub(r"(?<!\r)\n", "\r\n", rendered) if "\r\n" in text else rendered
+    def add(lf: str) -> str:
+        document = tomlkit.parse(lf)
+        table = document[STEALTH_TABLE]
+        assert isinstance(table, dict)
+        current = table.get(KITS_KEY)
+        if current is None:
+            table[KITS_KEY] = [name]
+        else:
+            current.append(name)
+        return tomlkit.dumps(document)
+
+    return _edited(text, add)
+
+
+def _without_kit(text: str, name: str) -> str:
+    return _edited(text, lambda lf: without_kit(lf, name, table=STEALTH_TABLE))
 
 
 def _choose(stealth: str, path: Path, linked: tuple[str, ...]) -> str:
@@ -147,6 +160,19 @@ def cmd_stealth_kit_add(stealth: str, name: str | None, mode: KitMode | None) ->
     print(f"resolves from source {found.source}: {shown(found.path)}")
     for note in _shadowing(candidate, found):
         print(f"note: {note}")
+    return 0
+
+
+def cmd_stealth_kit_remove(stealth: str, name: str) -> int:
+    registered, path = _registered(stealth)
+    linked = linked_kit_names(stealth_seams.read_toml(path), path)
+    if name not in linked:
+        listing = f"it links {', '.join(linked)}" if linked else "it links no kits"
+        raise LoadoutError(f"stealth source {stealth} does not link a kit named {name}; {listing}")
+    after = _without_kit(path.read_bytes().decode("utf-8"), name)
+    _candidate(registered, path, after)
+    replace_text(path, after, registered.folder)
+    print(f"unlinked {name} from {shown(path)}")
     return 0
 
 

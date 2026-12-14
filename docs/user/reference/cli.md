@@ -28,7 +28,7 @@ loadout check --staged
 | --- | --- | --- |
 | `--root PATH` | `sync`, `check` | Directory containing the source/project configuration, a stealth folder, or a repository a stealth source targets; a `loadout.toml` there renders only when the directory is this machine's registered global source, and then every [project that uses a kit](#kit-changes-across-projects) follows |
 | `--global` | `sync`, `check` | Resolve the source and default profile from this machine's configuration, then render every registered [stealth source](#stealth-sources), then every [project that uses a kit](#kit-changes-across-projects) |
-| `--stealth NAME` | `sync`, `check` | Render only the registered stealth source `NAME`, for every target it matches. `kit add` and `kit list` take it too, to work on that stealth source's kits; see [kits](#kits) |
+| `--stealth NAME` | `sync`, `check` | Render only the registered stealth source `NAME`, for every target it matches. `kit add`, `kit list` and `kit remove` take it too, to work on that stealth source's kits; see [kits](#kits) |
 | `--profile NAME` | `sync`, `check` | Select a global manifest profile; without it, the registered global source uses the machine's profile and any other root uses `default` |
 | `--force` | `sync` | Overwrite generated files protected as modified outside Loadout; for stealth sources, see [`--force`](#stealth-sources) |
 | `--json` | `check` | Emit `status`, `exit_code`, each out-of-sync `path`, each model change and any notes as JSON; not with `--staged` |
@@ -577,25 +577,26 @@ loadout kit add python --linked
 loadout kit add python --vendored
 loadout kit sync python
 loadout kit list
+loadout kit remove python
 ```
 
-All three accept `--root PATH` and work on the project they find there, walking up to the nearest
+All four accept `--root PATH` and work on the project they find there, walking up to the nearest
 manifest as [`sync` does](#which-folder-sync-and-check-act-on). In a registered stealth folder or
-a subfolder of it, `kit add` and `kit list` work on that stealth source instead. Anywhere else
+a subfolder of it, `kit add`, `kit list` and `kit remove` work on that stealth source instead. Anywhere else
 they exit 3: kits are applied to projects and stealth sources, and authored in your global source,
 as `kits/<name>.toml` manifests or `kits/<name>/` directories. In a repository only stealth
 sources target, name the stealth source with `--stealth`, since several can target it.
 Bare `kit add` in a project lists the kits your sources offer.
 
-`kit add` and `kit sync` sync afterwards: in a project, the project as `loadout sync` there would;
+`kit add`, `kit sync` and `kit remove` sync afterwards: in a project, the project as `loadout sync` there would;
 with `--stealth NAME` or in a stealth folder, every target of that stealth source, as
 `loadout sync --stealth NAME`. `--no-sync` only edits the configuration and prints the command
 that applies it, with `--root` when the project is not the one the current folder is in. Declining
 `kit sync`'s shared-parts prompt changes nothing and syncs nothing. When the sync stops, on an edited output or a refusal, the kit stays recorded
 and the command prints the sync's refusal and exits with its code, as `loadout sync` does.
 
-`kit add` and `kit list` also take `--stealth NAME`, from anywhere, which cannot be combined with
-`--root`:
+`kit add`, `kit list` and `kit remove` also take `--stealth NAME`, from anywhere, which cannot be
+combined with `--root`:
 
 ```sh
 loadout kit add react-native --stealth work
@@ -622,8 +623,10 @@ vendored copy to confirm a change to. `kit sync
 | `sync NAME` | Update an unchanged vendored copy from the available upstream source; `sync` at the global source does this for every project, see [kit changes across projects](#kit-changes-across-projects) |
 | `list` | Show the project's kits, each one's mode, and where it resolves |
 | `add NAME --stealth NAME` | Link the kit into the registered stealth source's `[stealth]` table |
-| `add`, `sync` with `--no-sync` | Edit the configuration only; do not sync afterwards |
+| `add`, `sync`, `remove` with `--no-sync` | Edit the configuration only; do not sync afterwards |
 | `list --stealth NAME` | Show the stealth source's linked kits and where each resolves |
+| `remove NAME` | Take the kit out of `kits` with its `[kit.NAME]` block; for a vendored kit delete the copy, or for a catalog kit its manifest and each part no other vendored kit uses. An edited copy is refused as `add --linked` refuses it (exit 1 with the diff, or 3 for a catalog kit). A name the project does not use exits 3 and lists its kits |
+| `remove NAME --stealth NAME` | Take the kit out of the stealth source's `kits`; a name it does not link exits 3 and lists the ones it does |
 
 Adding a kit the project already lists changes its mode in either direction. `--linked` deletes
 a vendored copy, so it refuses a copy `kit sync` would refuse as modified, with the same diff and

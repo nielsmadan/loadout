@@ -270,12 +270,17 @@ reads the one instruction document; move the instructions to another kit instead
 
 ## Remove a kit
 
-Remove its name from `kits` in `loadout/config.toml`. For a vendored kit, also
-remove its matching `[kit.NAME]` block and the copy in `loadout/kits/`.
+```sh
+loadout kit remove python
+```
 
-Run `loadout sync`. It retires the generated files it wrote for the kit earlier and no
-longer renders, printing `retired <path>` for each. A file you edited since is refused instead;
-`loadout check` lists both kinds before you sync.
+It takes the name out of `kits` in `loadout/config.toml` along with its `[kit.python]` block. For a
+vendored kit it also deletes the copy in `loadout/kits/`; for a catalog kit, its manifest and
+each part no other vendored kit uses, so a shared part stays. A copy you edited is refused the
+way `kit add --linked` refuses it, and nothing changes. Then it syncs, which retires the generated
+files it wrote for the kit, printing `retired <path>` for each; a file you edited since is refused
+instead. `--no-sync` leaves that for the next `loadout sync`. In a stealth source,
+`loadout kit remove python --stealth work` unlinks the kit and retires it in every target.
 
 ## Upgrading from 0.10.0
 

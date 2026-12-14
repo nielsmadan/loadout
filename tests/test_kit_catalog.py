@@ -395,7 +395,10 @@ def test_a_qualified_kit_cannot_adopt_a_shared_partial(
 
     assert _kit(bare_project, "vendored", "partials/grading.md") == 3
 
-    assert "the partials directory is reserved" in capsys.readouterr().err
+    assert (
+        "the catalog part folders (instructions, mcp, partials, permissions, skills) are reserved"
+        in (capsys.readouterr().err)
+    )
     assert _loadout_tree(bare_project) == before
 
 
