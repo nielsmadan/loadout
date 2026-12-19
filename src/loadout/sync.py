@@ -204,6 +204,9 @@ def _unaccepted_owned(
     text, disk = found
     want = owned_hashes(expected.document, keys, expected.format) or {}
     recorded = dict(entry.owned_sha256) if entry is not None else {}
+    if recorded:
+        for key in expected.guard_new:
+            recorded.setdefault(key, ABSENT)
     unexplained = _unexplained(keys, disk, want, recorded, lambda: acceptable().get(path, set()))
     if not unexplained:
         return None

@@ -9,7 +9,7 @@ from . import containment
 from .agent_policy import AgentPolicy, parse_agent_policies
 from .errors import LoadoutError
 from .gitignore import escape
-from .harnesses import DROID_AGENTS_DIRECTORY, KNOWN_HARNESSES, SliceOutput
+from .harnesses import DROID_AGENTS_DIRECTORY, KNOWN_HARNESSES, SHARED_PROJECT_SKILLS, SliceOutput
 from .item_harnesses import parse_harnesses, refuse_unoffered
 from .manifest import misplaced_sync_table
 from .server_policy import ServerPolicy, parse_server_policies
@@ -261,6 +261,15 @@ def parse_kit_harnesses(
 # their global namesakes only in emitted key order (PROJECT_CATEGORIES), which
 # reads as duplication and is not — see ADR 0006 and renderers.py.
 PROJECT_PRESET: dict[str, dict[str, SliceOutput]] = {
+    "antigravity": {
+        "instructions": SliceOutput(output="AGENTS.md"),
+        "skills": SliceOutput(output=SHARED_PROJECT_SKILLS),
+        "agents": SliceOutput(output=".agents/agents"),
+        "hooks": SliceOutput(
+            renderer="antigravity-hooks", output=".agents/hooks.json", source_slice="hooks"
+        ),
+        "mcp": SliceOutput(renderer="antigravity-servers", output=".agents/mcp_config.json"),
+    },
     "claude": {
         "permissions": SliceOutput(
             renderer="claude-project",
@@ -282,7 +291,7 @@ PROJECT_PRESET: dict[str, dict[str, SliceOutput]] = {
             renderer="codex-project", output=".codex/rules/permissions.rules"
         ),
         "instructions": SliceOutput(output="AGENTS.md"),
-        "skills": SliceOutput(output=".agents/skills"),
+        "skills": SliceOutput(output=SHARED_PROJECT_SKILLS),
         "agents": SliceOutput(output=".codex/agents"),
         # No mcp entry: only a stealth source writes [mcp_servers.*]; see docs/tech/servers.md.
     },
@@ -358,6 +367,11 @@ PROJECT_PRESET: dict[str, dict[str, SliceOutput]] = {
         "mcp": SliceOutput(renderer="pi-servers", output=".pi/mcp.json"),
     },
 }
+
+
+def writes_shared_skills(harness: str) -> bool:
+    spec = PROJECT_PRESET[harness].get("skills")
+    return spec is not None and spec.output == SHARED_PROJECT_SKILLS
 
 
 def project_slices(harnesses: Iterable[str]) -> tuple[tuple[str, str, SliceOutput], ...]:

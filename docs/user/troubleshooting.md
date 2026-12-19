@@ -86,6 +86,7 @@ The model and effort keys are the exception. `[sync] model_changes` in the globa
 | Claude Code | `model`, `modelSettings` |
 | Codex | `model`, `model_reasoning_effort` |
 | Cursor CLI | `selectedModel`, `model`, `modelParameters`, `hasChangedDefaultModel` |
+| Antigravity | `model` |
 | Devin CLI | `agent.model` |
 | Droid | `model`, `reasoningEffort`, `specModeModel` and `specModeReasoningEffort` under `sessionDefaultSettings`; not the autonomy level |
 | Pi | `defaultProvider`, `defaultModel`, `defaultThinkingLevel` |
@@ -170,6 +171,7 @@ What each harness writes, by the version checked:
 | Cursor CLI 2026.11.05 | `/model`, `--model` | `selectedModel`, `model`, `modelParameters`, `hasChangedDefaultModel` | `cli-config.json` | a model change for a key the settings fragment sets; `owned-key` under `refuse`; nothing otherwise |
 | | Any start of the CLI, `/sandbox` and other settings | `version`, `editor`, `approvalMode` and the other keys | same | `owned-key` for a key the settings fragment sets; nothing otherwise (the start was observed in a container) |
 | | "Add to allowlist" at an approval prompt | `permissions` | same | a change to the key loadout owns (read from the bundle, not observed) |
+| Antigravity 1.6.1 | `/model` | `model` | `antigravity-cli/settings.json` | A managed model change when a settings fragment names it |
 | Devin CLI 3000.14.30821 | `/model` | `agent.model` | `config.json` | a model change when a settings fragment sets it; `owned-key` under `refuse`; nothing otherwise |
 | | The first command that loads config, and the first signed-in run | `version`, `devin`, `shell`, `theme_mode` | `config.json` | nothing; loadout leaves these keys to Devin |
 | | Turning subagents off in a session | `subagents_enabled` | same | `owned-key` when a settings fragment sets it; nothing otherwise |

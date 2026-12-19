@@ -1,6 +1,6 @@
 # Generated hook adapters
 
-Claude, Codex, Cursor, Devin and Droid read a hook document (Cursor's is translated from the
+[Antigravity](../reference/antigravity.md#destinations), Claude, Codex, Cursor, Devin and Droid read a hook document (Cursor's is translated from the
 source's Claude shape, see [cursor.md](../reference/cursor.md#what-loadout-writes); Devin's keeps that shape and
 translates tool matchers to Devin's tool names, see [devin.md](../reference/devin.md#hooks)). **OpenCode and Pi
 register hooks in code**, so

@@ -53,6 +53,11 @@ newly managed key. When a slice stops rendering into a shared file, each of its 
 judged the same way before sync strips it, so a server added by hand stops the retirement as
 `owned-key` instead of going with it.
 
+Antigravity's global `permissions` key uses the first-write guard even when Loadout
+already owns model settings beside it. Enabling policy management on a settings-only
+source must not silently erase a local deny. A missing policy can be added directly.
+A conflicting one needs adoption or explicit replacement.
+
 Codex's `mcp_servers` table is shared per server. Loadout owns only the server names its
 definitions or MCP permissions render, and remembers those names in the written record.
 Servers added by Codex or another tool are left alone: they cause no drift and survive
@@ -131,7 +136,7 @@ Otherwise, a file the guard would refuse is judged once more, with the model key
   the file sync recorded is the harness's; when no set does, every key is contested. A source
   edited twice before committing, beside a `/model`, is still refused as `hand-edited`. A file with
   no baseline at all (`unknown`) is never a model change.
-- **A file loadout shares** (Codex's `config.toml`, Cursor's `cli-config.json`, Devin's
+- **A file loadout shares** (Antigravity's `antigravity-cli/settings.json`, Codex's `config.toml`, Cursor's `cli-config.json`, Devin's
   `config.json`): the owned keys the guard could not explain are a model change when every one is a
   model key, or below one; one whose rendered value also moved from the record is contested. A model key the source does not set is not owned, so the harness's value
   is never compared at all.

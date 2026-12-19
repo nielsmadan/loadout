@@ -28,6 +28,7 @@ __all__ = [
     "is_http",
     "literal_header",
     "parse_servers",
+    "render_antigravity_servers",
     "render_claude_project_servers",
     "render_claude_servers",
     "render_codex_servers",
@@ -143,6 +144,12 @@ def parse_servers(path: Path) -> dict[str, Server]:
             raise LoadoutError(f"{path}: [{name}] transport is http, so it needs a url")
         if transport == "stdio" and not spec.get("command"):
             raise LoadoutError(f"{path}: [{name}] transport is stdio, so it needs a command")
+        args = spec.get("args", [])
+        env = spec.get("env", {})
+        if not isinstance(args, list) or not all(isinstance(arg, str) for arg in args):
+            raise LoadoutError(f"{path}: [{name}] args must be an array of strings")
+        if not isinstance(env, dict) or not all(isinstance(value, str) for value in env.values()):
+            raise LoadoutError(f"{path}: [{name}] env must be a table of strings")
         servers[name] = Server(
             name=name,
             transport=transport,
@@ -150,8 +157,8 @@ def parse_servers(path: Path) -> dict[str, Server]:
             auth_env_var=spec.get("auth_env_var"),
             headers=_headers(path, name, spec),
             command=spec.get("command"),
-            args=tuple(spec.get("args", ())),
-            env=dict(spec.get("env", {})),
+            args=tuple(args),
+            env=env,
         )
     return servers
 
@@ -294,6 +301,27 @@ def render_devin_servers(servers: dict[str, Server]) -> dict[str, Any]:
             if server.env:
                 entry["env"] = dict(server.env)
             entry["transport"] = "stdio"
+        entries[name] = entry
+    return {"mcpServers": entries}
+
+
+def render_antigravity_servers(servers: dict[str, Server]) -> dict[str, Any]:
+    entries: dict[str, Any] = {}
+    for name, server in servers.items():
+        entry: dict[str, Any]
+        if is_http(server):
+            if server.auth_env_var:
+                raise LoadoutError(
+                    f"antigravity: MCP server {name!r} uses auth_env_var; use a server "
+                    "supporting OAuth or exclude antigravity from this server's harnesses"
+                )
+            entry = {"serverUrl": server.url}
+            if server.headers:
+                entry["headers"] = dict(server.headers)
+        else:
+            entry = {"command": server.command, "args": list(server.args)}
+            if server.env:
+                entry["env"] = dict(server.env)
         entries[name] = entry
     return {"mcpServers": entries}
 

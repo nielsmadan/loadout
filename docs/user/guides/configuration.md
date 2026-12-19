@@ -91,8 +91,8 @@ A `!` before a name inverts the section: `::: !claude !codex` reaches every harn
 One marker uses plain names or `!` names, never both.
 
 Keep supporting files in the same tree. They travel with the skill. Project skills render to
-`.claude/skills/` for Claude, `.agents/skills/` for Codex and `.factory/skills/` for Droid.
-Cursor, Devin, OpenCode and Pi read `.agents/skills/` too, so when Codex is selected and they would
+`.claude/skills/` for Claude, `.agents/skills/` for Codex and Antigravity and `.factory/skills/` for Droid.
+Cursor, Devin, OpenCode and Pi read `.agents/skills/` too, so when Codex or Antigravity is selected and they would
 get the same bytes, the skill is written there once for all of them; otherwise they get
 `.cursor/skills/`, `.devin/skills/`, `.opencode/skills/` and `.pi/skills/`.
 
@@ -186,7 +186,7 @@ Select the fragment:
 settings = "claude"
 ```
 
-Claude, Droid, and OpenCode carry native settings alongside rendered slices. Cursor and Devin set
+Claude, Droid, and OpenCode carry native settings alongside rendered slices. Antigravity, Cursor and Devin set
 the keys a fragment names in a file their CLI also writes; see
 [Devin settings](../reference/configuration.md#devin-settings). Codex top-level
 settings use a separate, explicitly selected `defaults` slice:
@@ -242,6 +242,26 @@ project's `.devin/hooks.v1.json`. OpenCode and Pi receive generated adapters
 for supported command hooks. Event mapping and payload differences matter, so test hooks in
 each harness you enable. Hook scripts can travel through module configuration.
 
+Antigravity uses a named hook with native matchers. In a project, place the named
+hooks under `antigravity` in `loadout/hooks.json`. In a global hooks fragment selected by
+`[antigravity]`, use the named hooks directly, without the outer `antigravity` key.
+This project example runs before a shell command:
+
+```json
+{
+  "antigravity": {
+    "review": {
+      "PreToolUse": [
+        {
+          "matcher": "run_command",
+          "hooks": [{"type": "command", "command": "./loadout/review.sh"}]
+        }
+      ]
+    }
+  }
+}
+```
+
 ## Plugins
 
 A global `plugins/` fragment declares enablement and package references:
@@ -289,6 +309,6 @@ module-config/
 Loadout copies it beneath the corresponding global harness directory, preserving bytes and
 executable permissions. The consuming module determines the filename.
 
-The slice is automatic for Claude, Cursor, Devin, Droid, OpenCode, and Pi; opt out with
+The slice is automatic for Antigravity, Claude, Cursor, Devin, Droid, OpenCode, and Pi; opt out with
 `module-config = false`.
 Files must not collide with another slice's output.

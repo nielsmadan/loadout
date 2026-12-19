@@ -125,9 +125,10 @@ Per-repo configuration, layered on top of global. Two sources per artifact type:
 loadout merges the two, in one pass and with one writer per file, and writes **generated outputs that are always gitignored** — twelve
 documents across five harnesses (`claude`, `codex`, `droid`, `opencode`, `pi`), plus three for
 `cursor` (`.cursor/cli.json`, `.cursor/hooks.json`, `.cursor/mcp.json`) and three for `devin`
-(`.devin/config.json`, `.devin/hooks.v1.json`, `.devin/mcp_config.json`), of which `AGENTS.md` is
-one file six of them read, plus a skills directory and an agents directory for each of the seven
-(Codex, Cursor, Devin, OpenCode and Pi may share `.agents/skills`, below).
+(`.devin/config.json`, `.devin/hooks.v1.json`, `.devin/mcp_config.json`), plus two for `antigravity`
+(`.agents/hooks.json`, `.agents/mcp_config.json`). Seven read the same `AGENTS.md`.
+Each of the eight has skills and agents
+(Antigravity, Codex, Cursor, Devin, OpenCode and Pi may share `.agents/skills`, below).
 Claude's fourth non-skill file is
 `.mcp.json`, the document its `mcp` slice adds at project scope on top of its permission and
 instruction outputs — OpenCode's `mcp` key composes into `opencode.json`, an
@@ -143,7 +144,7 @@ people through the committed *source*, which works precisely because adoption is
 all-or-nothing.
 
 **loadout merges the tiers itself rather than using each harness's native mechanism.** Three
-of the seven do have one — Claude's `CLAUDE.local.md`, Codex's `AGENTS.override.md`, OpenCode's
+of the eight do have one — Claude's `CLAUDE.local.md`, Codex's `AGENTS.override.md`, OpenCode's
 `instructions` config key — but they are three different shapes, Cursor, Devin, Droid and Pi have no equivalent
 represented here, so the merge path
 must exist anyway, and the only thing native mechanisms would buy is committed outputs, which
@@ -178,7 +179,7 @@ Consequences:
   than ownership tracking: the owned subtree is still regenerated unconditionally on every
   render, so it can never feed back — only foreign keys survive. A project that keeps those keys
   in `loadout/settings/<harness>.json` gets them from that fragment instead of from the file, so
-  a fresh clone renders them too. The other fourteen documents are loadout-only and still render
+  a fresh clone renders them too. The other sixteen documents are loadout-only and still render
   from a blank document.
 
 **Both scopes now describe a slice the same way.** `SliceOutput` is one type in two tables —
@@ -272,7 +273,7 @@ project's sync renders it as a personal tier
 ### What each cell can carry
 
 Shared changes are listed for a loadout repository only, since the other two kinds share through
-adoption. ✓ means all six harnesses, a list names the only harnesses, ✗ means there is no route,
+adoption. ✓ means all eight harnesses, a list names the only harnesses, ✗ means there is no route,
 and – means the case does not arise.
 
 | What | Shared | Checkout, hand-written | Checkout, loadout² | Checkout, none | Every, hand-written | Every, loadout² | Every, none |
@@ -282,8 +283,8 @@ and – means the case does not arise.
 | Replace a team skill | – | ✗³ | ✓ | – | ✗³ | ✓ | – |
 | Subagents | ✓ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ |
 | MCP servers | all but Codex | ✓¹ | ✓ | ✓ | ✓¹ | ✓ | ✓ |
-| Permissions | ✓ | ✓¹ | ✓ | ✓ | ✓¹ | ✓ | ✓ |
-| Hooks | Cursor, Droid | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ |
+| Permissions | all but Antigravity | all but Antigravity¹ | all but Antigravity | all but Antigravity | all but Antigravity¹ | all but Antigravity | all but Antigravity |
+| Hooks | Antigravity, Cursor, Devin, Droid | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ |
 | Plugins | Droid | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ |
 | Other settings, such as the model | Claude, Droid, OpenCode | Claude, Droid | Claude, Droid | Claude, Droid | Claude, Droid | Claude, Droid | Claude, Droid |
 | Module config | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ |
@@ -355,11 +356,6 @@ into them.
 
 ## Still open
 
-- Antigravity, if it matures. `agy` was dropped as a target — its generated permissions file is
-  ignored in headless mode, it has no global skills mechanism and no config-directory variable,
-  and its plugin enablement was never established. `docs/reference/antigravity.md` keeps the
-  findings and [0012](decisions/0012-antigravity-is-dropped-until-it-matures.md) lists what has
-  to become true to re-add it.
 - Per-project-type kits — **done.** A kit carries four artifact types — permissions,
   instructions, skills, MCP — and each plugged into the same resolution as it shipped, which is
   what "a dimension rather than a milestone" meant. A project lists `kits = ["web"]`, the

@@ -51,6 +51,10 @@ render = "codex"
 output = "perm/codex-mcp.toml"
 render = "codex-mcp-permissions"
 
+[permissions.antigravity]
+output = "perm/antigravity.json"
+render = "antigravity"
+
 [permissions.droid]
 output   = "perm/droid.json"
 render   = "droid"

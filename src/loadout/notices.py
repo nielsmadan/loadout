@@ -58,8 +58,15 @@ from .emit import (
     trial_render,
 )
 from .errors import LoadoutError
-from .harnesses import CLAUDE_IMPORTS, DISPLAY_NAMES, GLOBAL_PRESET, SHARED_SKILL_READERS
+from .harnesses import (
+    CLAUDE_IMPORTS,
+    DISPLAY_NAMES,
+    GLOBAL_PRESET,
+    SHARED_PROJECT_SKILLS,
+    SHARED_SKILL_READERS,
+)
 from .hooks import (
+    ANTIGRAVITY_EVENTS,
     CLAUDE_EVENTS,
     CODEX_EVENTS,
     CURSOR_EVENTS,
@@ -98,6 +105,7 @@ from .project import (
     load_project_config,
     project_config_path,
     project_slices,
+    writes_shared_skills,
 )
 from .servers import Server
 from .skill_policy import (
@@ -191,18 +199,19 @@ _ADAPTED = {
 }
 
 
+_HOOK_EVENTS = {
+    **_ADAPTED,
+    "antigravity": ANTIGRAVITY_EVENTS,
+    "claude": CLAUDE_EVENTS,
+    "codex": CODEX_EVENTS,
+    "cursor": CURSOR_EVENTS,
+    "devin": DEVIN_EVENTS,
+    "droid": DROID_EVENTS,
+}
+
+
 def known_events(agent: str) -> frozenset[str]:
-    if agent == "claude":
-        return CLAUDE_EVENTS
-    if agent == "codex":
-        return CODEX_EVENTS
-    if agent == "droid":
-        return DROID_EVENTS
-    if agent == "cursor":
-        return CURSOR_EVENTS
-    if agent == "devin":
-        return DEVIN_EVENTS
-    return _ADAPTED.get(agent, frozenset())
+    return _HOOK_EVENTS.get(agent, frozenset())
 
 
 def unreached_catch_all(agent: str, renderer: str, verdict: str) -> tuple[Notice, ...]:
@@ -230,6 +239,25 @@ def unreached_catch_all(agent: str, renderer: str, verdict: str) -> tuple[Notice
 
 
 def unsupported_shell_globs(agent: str, renderer: str, rules: Rules) -> tuple[Notice, ...]:
+    if renderer == "antigravity":
+        return (
+            *(
+                Notice(agent, "permissions", f"allow glob {entry!r} is omitted in Antigravity")
+                for entry in rules.allow
+                if is_glob(entry)
+            ),
+            *(
+                Notice(
+                    agent,
+                    "permissions",
+                    f"{category} glob {entry!r} uses the broader word "
+                    f"prefix {devin_word_prefix(entry)!r} in Antigravity",
+                )
+                for category in ("ask", "deny")
+                for entry in rules.shell(category)
+                if is_glob(entry)
+            ),
+        )
     if renderer != "droid":
         return ()
     return tuple(
@@ -254,7 +282,12 @@ def unsupported_shell_globs(agent: str, renderer: str, rules: Rules) -> tuple[No
 # Renderers whose matcher has no exact form: Codex's token prefix and Droid's
 # whole-word run. Keyed by renderer, since `codex` and `codex-project` are one
 # matcher at two scopes.
-PREFIX_ONLY = {"codex": "Codex", "codex-project": "Codex", "droid": "Droid"}
+PREFIX_ONLY = {
+    "antigravity": "Antigravity",
+    "codex": "Codex",
+    "codex-project": "Codex",
+    "droid": "Droid",
+}
 
 
 def inexact_shell_entries(agent: str, renderer: str, rules: Rules) -> tuple[Notice, ...]:
@@ -267,7 +300,12 @@ def inexact_shell_entries(agent: str, renderer: str, rules: Rules) -> tuple[Noti
             slice="permissions",
             message=(
                 f"{category} {entry!r} is not rendered because {harness} cannot match a "
-                f"command exactly; the command falls through to {harness}'s own approval"
+                f"command exactly; "
+                + (
+                    "the broader restriction already covers the command"
+                    if renderer == "antigravity" and category == "ask"
+                    else f"the command falls through to {harness}'s own approval"
+                )
             ),
         )
         for category in ("allow", "ask")
@@ -287,6 +325,18 @@ def inexact_shell_entries(agent: str, renderer: str, rules: Rules) -> tuple[Noti
         if is_exact(entry)
     )
     return omitted + widened
+
+
+def _unrecognised_hook_events(agent: str, document: Mapping[str, Any]) -> tuple[str, ...]:
+    known = known_events(agent)
+    if agent == "antigravity":
+        return tuple(
+            f"{name}.{event}"
+            for name, named in document.items()
+            if isinstance(named, Mapping)
+            for event in unrecognised_events(named, known)
+        )
+    return unrecognised_events(document, known)
 
 
 def notices_for(
@@ -311,7 +361,7 @@ def notices_for(
             add(f"{event} is not an event Devin loads, so it will not fire")
     elif slice_name == "hooks":
         adapted = agent in _ADAPTED
-        for event in unrecognised_events(document, known_events(agent)):
+        for event in _unrecognised_hook_events(agent, document):
             add(
                 f"{event} has no adapter mapping, so it will not fire"
                 if adapted
@@ -721,25 +771,24 @@ def shared_skill_readers(
     folder: str,
     environ: Mapping[str, str],
 ) -> tuple[Notice, ...]:
-    """A skill rendered for Codex lands in a folder other harnesses read too."""
+    """A skill written to the shared folder reaches its other readers too."""
     reading = tuple(
         h
         for h in declared
-        if h in SHARED_SKILL_READERS
-        and h != "codex"
-        and (h != "opencode" or opencode_external_skills_race(environ))
+        if h in SHARED_SKILL_READERS and (h != "opencode" or opencode_external_skills_race(environ))
     )
     return tuple(
         Notice(
-            "codex",
+            writer,
             "skills",
-            f"the skill {skill.name} is written to {folder} for Codex, and "
+            f"the skill {skill.name} is written to {folder} for {DISPLAY_NAMES[writer]}, and "
             f"{', '.join(DISPLAY_NAMES[h] for h in readers)} read that folder too, although "
             f"the skill's harnesses leave them out; list them in "
-            f"[skills.{skill.original or skill.name}] harnesses, or leave Codex out",
+            f"[skills.{skill.original or skill.name}] harnesses, or leave {DISPLAY_NAMES[writer]} out",
         )
         for skill, harnesses, _ in placements
-        if "codex" in harnesses and (readers := [h for h in reading if h not in harnesses])
+        if (writer := next((h for h in harnesses if writes_shared_skills(h)), None)) is not None
+        and (readers := [h for h in reading if h not in harnesses])
     )
 
 
@@ -1002,6 +1051,8 @@ def project_notices(
     permissions: list[Notice] = []
     documents: list[Notice] = []
     slice_documents = harness_documents(root, config.harnesses, kits)
+    if "antigravity" in config.harnesses:
+        found.extend(_antigravity_project_notices(rules["antigravity"], slice_documents))
     for agent, slice_name, spec in project_slices(config.harnesses):
         if slice_name == "permissions" and spec.renderer:
             permissions.extend(_renderer_notices(agent, spec.renderer, rules[agent]))
@@ -1033,16 +1084,42 @@ def project_notices(
             importing_harnesses(environ, devin_settings),
         )
     )
-    codex_skills = PROJECT_PRESET["codex"]["skills"].output
     return (
         *found,
         *permissions,
         *documents,
         *_repeated_heading_notices(root, project_instruction_sources(root, config, kits)),
         *_claude_skill_race(placements, environ, ".claude/skills"),
-        *_codex_skill_race(placements, environ),
-        *shared_skill_readers(placements, skill_harnesses(config), str(codex_skills), environ),
+        *_opencode_shared_skill_race(placements, environ),
+        *shared_skill_readers(placements, skill_harnesses(config), SHARED_PROJECT_SKILLS, environ),
     )
+
+
+def _antigravity_project_notices(
+    rules: Rules, documents: Mapping[tuple[str, str], tuple[dict[str, Any], bool]]
+) -> tuple[Notice, ...]:
+    found = []
+    if rules.default is not None or any(
+        rules.shell(category) or rules.mcp(category) for category in ("allow", "ask", "deny")
+    ):
+        found.append(
+            Notice(
+                "antigravity",
+                "permissions",
+                "project rules are stored in ~/.gemini/config/projects/ by Antigravity; "
+                "set them through Antigravity's Permissions Manager",
+            )
+        )
+    if documents["antigravity", "plugins"][0]:
+        found.append(
+            Notice(
+                "antigravity",
+                "plugins",
+                "plugin enablement is managed by Antigravity in ~/.gemini/config/config.json; "
+                "use Antigravity's plugin commands",
+            )
+        )
+    return tuple(found)
 
 
 _HEADING = re.compile(r"#{1,6}[ \t]+\S")
@@ -1103,19 +1180,23 @@ def _marketplaces(
     return _known_marketplaces(harness, document, environ)
 
 
-def _codex_skill_race(
+def _opencode_shared_skill_race(
     placements: Iterable[TeamSkill], environ: Mapping[str, str]
 ) -> tuple[Notice, ...]:
-    """OpenCode also scans `.agents/skills`, where Codex's variant of a skill lands."""
+    """OpenCode scans its own skills folder and the shared one."""
     if not opencode_external_skills_race(environ):
         return ()
     read_partial = cached_partial_reader()
-    differing = any(
-        {"codex", "opencode"}.issubset(harnesses)
-        and rendered
-        and render_skill(skill, "codex", read_partial=read_partial)
-        != render_skill(skill, "opencode", read_partial=read_partial)
-        for skill, harnesses, rendered in placements
+    differing = tuple(
+        dict.fromkeys(
+            DISPLAY_NAMES[writer]
+            for skill, harnesses, rendered in placements
+            if "opencode" in harnesses and rendered
+            for writer in harnesses
+            if writes_shared_skills(writer)
+            and render_skill(skill, writer, read_partial=read_partial)
+            != render_skill(skill, "opencode", read_partial=read_partial)
+        )
     )
     if not differing:
         return ()
@@ -1125,7 +1206,7 @@ def _codex_skill_race(
             slice="skills",
             message=(
                 f"{OPENCODE_EXTERNAL_SKILL_FLAG} is not set, so OpenCode also scans "
-                ".agents/skills and picks between its variant and Codex's at random; "
+                f".agents/skills and picks between its variant and {', '.join(differing)}'s at random; "
                 "export it or restrict the skill's harnesses; see docs/reference/opencode.md"
             ),
         ),

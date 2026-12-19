@@ -81,6 +81,7 @@ PI_PREFIXES = (
     ".agents/skills/",
 )
 SKILL_FOLDERS = {
+    "antigravity": str(STEALTH_PRESET["antigravity"]["skills"].output),
     "claude": ".claude/skills",
     "cursor": ".cursor/skills",
     "devin": ".devin/skills",

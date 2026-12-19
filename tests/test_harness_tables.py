@@ -36,6 +36,7 @@ from loadout.plugins import ADDRESSED_BY
 from loadout.project import PROJECT_PRESET
 from loadout.servers import (
     Server,
+    render_antigravity_servers,
     render_codex_servers,
     render_cursor_servers,
     render_devin_servers,
@@ -126,7 +127,11 @@ def test_every_harness_adopts_its_permissions_through_a_real_renderer(project: b
     for harness in KNOWN_HARNESSES:
         path = Path("permissions.rules" if harness == "codex" else "settings.json")
         candidate = Candidate(path, None, path, (harness,), "permissions", "migrated", "")
-        assert migration._permission_renderer(candidate, project) in RENDERERS, harness
+        renderer = migration._permission_renderer(candidate, project)
+        if project and harness == "antigravity":
+            assert renderer is None
+        else:
+            assert renderer in RENDERERS, harness
 
 
 def test_every_harness_reads_either_claude_md_or_agents_md() -> None:
@@ -153,7 +158,7 @@ def test_every_harness_with_plugins_says_how_it_addresses_one() -> None:
 def test_every_harness_with_agents_says_how_it_spells_effort() -> None:
     """Cursor, Devin and OpenCode have no effort key: their agents get a note instead."""
     assert set(EFFORT_LEVELS) == set(EFFORT_KEY)
-    assert set(EFFORTLESS) == {"cursor", "devin", "opencode"}
+    assert set(EFFORTLESS) == {"antigravity", "cursor", "devin", "opencode"}
     assert set(EFFORT_KEY) | set(EFFORTLESS) == _harnesses_with("agents")
 
 
@@ -228,6 +233,7 @@ STEALTH_COLUMNS = {
     "Skills": "skills",
 }
 HARNESS_NAMES = {
+    "Antigravity": "antigravity",
     "Claude": "claude",
     "Codex": "codex",
     "Cursor": "cursor",
@@ -323,6 +329,7 @@ def test_the_user_server_tables_a_stealth_source_reads_are_the_keys_the_global_r
 ):
     servers = {"docs": Server(name="docs", transport="stdio", command="docs")}
     rendered = {
+        "antigravity": render_antigravity_servers(servers),
         "codex": tomllib.loads(render_codex_servers(servers)),
         "cursor": render_cursor_servers(servers),
         "devin": render_devin_servers(servers),

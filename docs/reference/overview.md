@@ -19,17 +19,13 @@ was verified against) separately from **what upstream documents**. When a harnes
 changes, re-check the verified claims first — they are the ones this project's output
 depends on, and the ones a docs page will not tell you have changed.
 
-**Antigravity is in these tables but is not a target.** loadout emits nothing for it — see
-[0012](../decisions/0012-antigravity-is-dropped-until-it-matures.md). Its rows are kept because
-the findings were expensive to establish and re-adding support depends on them.
-
 | | [Claude](claude-code.md) | [Codex](codex.md) | [Devin](devin.md) | [Droid](droid.md) | [Antigravity](antigravity.md) | [OpenCode](opencode.md) | [Pi](pi.md) |
 |---|---|---|---|---|---|---|---|
 | resolution | deny → ask → allow | most-restrictive | deny > ask > allow | native lists | deny > ask > allow | last match | last match |
 | specificity affects order | no | no | **yes**: an allow as specific as an ask beats it | no | no | n/a | n/a |
 | glob patterns | yes | **no** | **no** | **no** | **no** | yes | yes |
 | bare matches with-args | yes, via `:*` | yes (prefix) | yes (whole-word prefix) | native list semantics | yes (prefix) | yes since v1.1.15 (`foo *`) | yes since v5.12.0 (`foo *`) |
-| exact match | yes, `Bash(x)` | **no** | yes, `ExecExact(x)` | **no** | not evaluated | yes, bare `x` | yes, bare `x` |
+| exact match | yes, `Bash(x)` | **no** | yes, `ExecExact(x)` | **no** | prefix even with anchored tokens ([probe](antigravity.md#runtime-evidence)) | yes, bare `x` | yes, bare `x` |
 | permissions in own file | no | **yes** | no | no | no | no | **yes** |
 | emission order matters | no | no | no | no | no | **yes** | **yes** |
 
@@ -48,16 +44,15 @@ overrides it. The source's ask wins outright, so loadout drops an allow that fal
 and reports it, and the commands it covered keep prompting
 ([devin.md](devin.md#permissions)).
 
-This is why `dedupe()` is order-preserving and never uses `set()`: on two of seven
+This is why `dedupe()` is order-preserving and never uses `set()`: on two of eight
 harnesses, order is semantic.
 
 ### Globs
 
 A source entry ending in `*` is a glob. Claude, OpenCode and Pi keep it literal — their
-matchers understand `*`. **Codex, Droid and Antigravity cannot express it**, so glob entries are
+matchers understand `*`. **Codex and Droid cannot express it**, so glob entries are
 skipped and fall through to each harness's runtime behavior. Codex's
-docs are explicit: patterns are "literal strings or unions of literals". Antigravity's
-docs only ever show literal command strings. Droid escapes every regex metacharacter before
+docs are explicit: patterns are "literal strings or unions of literals". Antigravity accepts token regexes, but anchored tokens can still match extra arguments ([R6](antigravity.md#runtime-evidence)). Droid escapes every regex metacharacter before
 building its matcher, so `*` matches an asterisk — see
 [droid.md](droid.md#how-an-entry-matches-and-what-that-costs-a-glob).
 
@@ -67,7 +62,7 @@ building its matcher, so `*` matches an asterisk — see
 since no rule can cover it ([devin.md](devin.md#the-shell-matcher)).
 
 Skipping is fail-closed where the harness's fall-through is a prompt: an `allow` entry that is
-skipped withholds a pre-approval, and Codex and Antigravity fall through to an approval prompt.
+skipped withholds a pre-approval, and Codex in review mode falls through to an approval prompt.
 **Droid is the exception in the `deny` direction.** Its fall-through is the session autonomy
 level, not a prompt, and `commandBlocklist` has no approval path at all — so a skipped `deny`
 glob would remove a block outright. Loadout refuses to render that rather than skipping it, and
@@ -77,21 +72,23 @@ skips-with-a-report only in `allow` and `ask`.
 
 A source entry starting with `=` matches one whole command: `=git status` and not
 `git status --short`. Claude writes it as `Bash(git status)` with no `:*`, Devin as
-`ExecExact(git status)`, and OpenCode and Pi as the bare form alone, without the `git status *` companion a prefix gets. **Codex and Droid
-have no whole-command form** — a token prefix and a whole-word run — so the two directions are
+`ExecExact(git status)`, and OpenCode and Pi as the bare form alone, without the `git status *` companion a prefix gets. **Antigravity, Codex and Droid
+have no verified whole-command form** — a token prefix and a whole-word run — so the two directions are
 handled oppositely:
 
 | category | where the harness cannot match exactly |
 |---|---|
 | `allow`, `ask` | omitted, so the command falls through to the harness's own approval |
-| `deny` | written as its prefix (Codex) or word run (Droid), which blocks more, never less |
+| `deny` | written as its prefix (Antigravity and Codex) or word run (Droid), which blocks more, never less |
 
-Both are reported by `loadout sync`. Adoption must never grant more than the source granted. An
+Antigravity requires a review or denial default or a restriction naming the same command for an exact ask.
+Both omissions and widening are reported by `loadout sync`. Adoption must never grant more than the source granted. An
 exact entry may not contain `*`: every harness that writes it bare would read that as a wildcard.
 
 ### Bare vs with-arguments
 
-Three matchers prefix-match, so `pwd` matches `pwd --help` for free. Two do not:
+Antigravity matches `pwd --help` with `command(pwd)` on POSIX shells
+([matching probes](antigravity.md#runtime-evidence)). Other matchers need different forms.
 
 - **Claude** needs the `:*` suffix, which matches both forms (verified — see
   [claude-code.md](claude-code.md)).
@@ -110,13 +107,14 @@ renderer emits only the `<entry> *` form.
 ### The catch-all default
 
 `[shell] default` sets the verdict for everything no rule matches. It is authored for
-**OpenCode, Pi and Devin only** — not because every other harness cannot express a catch-all, but because
+**Antigravity, OpenCode, Pi and Devin** — not because every other harness cannot express a catch-all, but because
 of where each keeps one and who owns that key:
 
 | harness | catch-all lives in | loadout |
 |---|---|---|
 | OpenCode | `permission.bash["*"]`, first key of the map it renders | authors it |
 | Pi | `permission.bash["*"]`, same | authors it; at project scope only when the source states one, since the project map is merged over the global one |
+| Antigravity | `command(*)` in global policy | refuses defaults that override less restrictive explicit prefixes |
 | Devin | `Exec(*)` in `permissions.allow` or `permissions.ask` | authors it only when the source states one; `default = "deny"` renders as ask, with a notice, since a deny of everything would also block what the source allows |
 | Claude | `permissions.defaultMode`, in the same `settings.json` | **preserves** it — hand-maintained through the settings slice, and `render_claude` copies it back rather than writing a second spelling |
 | Codex | `approval_policy` in `config.toml` | writes the global file's `mcp_servers`, plugin tables and `defaults`, so a `defaults/codex.json` fragment sets it there; the project's `.codex/config.toml` it does not write |
@@ -200,6 +198,7 @@ only.
 | Codex | `.codex/rules/permissions.rules` | `config.toml` → `[mcp_servers.<name>].tools.<tool>`, owned by declared key | split |
 | Droid | `settings.json` → three command lists | not rendered | shell only |
 | Cursor | `cli-config.json` / `.cursor/cli.json` → `permissions.{allow,deny}` as `Shell(…)` | the same lists, as `Mcp(<server>:<tool>)` | shared |
+| Antigravity | `antigravity-cli/settings.json` → `permissions` as `command(…)` | `mcp(server/tool)` | shared |
 | Devin | `config.json` / `.devin/config.json` → `permissions.{allow,ask,deny}` as `Exec(…)` | the same lists, as `mcp__<server>__<tool>` | shared |
 | OpenCode | `opencode.json` → `permission.bash` | the same `opencode.json` → `permission.<server>_<tool>` | shared |
 | Pi | `extensions/pi-permission-system/config.json` → `permission.bash` | the same document → `permission.mcp__<server>__<tool>` | shared |
@@ -227,16 +226,13 @@ Claude" rule exists for.
 | OpenCode | `XDG_CONFIG_HOME` | the global config dir: `(XDG_CONFIG_HOME ?? ~/.config) / "opencode"` |
 | Cursor | `CURSOR_CONFIG_DIR` | only `cli-config.json` (and `permissions.json`); unset, `$XDG_CONFIG_HOME/cursor` on every platform, then `~/.cursor`. `mcp.json`, `hooks.json`, `skills/` and `agents/` stay in `~/.cursor` — see [cursor.md](cursor.md#destinations) |
 | Devin | `XDG_CONFIG_HOME` | the whole config dir: `(XDG_CONFIG_HOME ?? ~/.config) / "devin"`, the same kind as OpenCode's — see [devin.md](devin.md#destinations) |
-| Antigravity | **none** | `~/.gemini/antigravity-cli/settings.json` is built from `$HOME` and nothing else |
+| Antigravity | [none documented](antigravity.md#destinations) | `~/.gemini/config/` and `~/.gemini/antigravity-cli/` |
 
 **Verified 2026-08-09** by inspecting the installed binaries: Claude Code **2.1.226**
 (`function bcc(){return process.env.CLAUDE_CONFIG_DIR}`, feeding the `Hn()` used for every
 `~/.claude` path), Codex **0.147.0** via 60 `CODEX_HOME` references including `"CODEX_HOME
 points to "`, Pi **0.84.1** via `getAgentDir()` in its shipped source maps plus `extensions:
-join(globalBaseDir, "extensions")`, OpenCode **1.18.15** via `globalConfigPath`. The
-Antigravity negative is `agy` **1.1.11**, a scan of every `AGY_*` / `ANTIGRAVITY_*` /
-`GEMINI_*` name in the 170 MB binary; the only config-dir-shaped one,
-`ANTIGRAVITY_EXECUTABLE_DATA_DIR`, is the editor's data dir, not the CLI's settings path.
+join(globalBaseDir, "extensions")`, OpenCode **1.18.15** via `globalConfigPath`. See [Antigravity](antigravity.md#destinations) for the documented paths and the 1.6.0 environment scan.
 
 **OpenCode has two decoys.** `OPENCODE_CONFIG` names a config *file*, and
 `OPENCODE_CONFIG_DIR` does **not** relocate anything — it adds a further `.opencode`-shaped
@@ -264,7 +260,7 @@ matching what a harness actually enforces.
 | OpenCode | https://opencode.ai/docs/permissions/ | https://opencode.ai/docs/config/ |
 | Cursor | https://cursor.com/docs/cli/reference/permissions | https://cursor.com/docs/cli/reference/configuration |
 | Devin | https://docs.devin.ai/cli/ (also shipped in the platform npm package, under `share/devin/docs/`) | |
-| Antigravity | https://antigravity.google/docs/cli-features | |
+| Antigravity | https://antigravity.google/docs/cli/reference | |
 | Pi | `@gotgenes/pi-permission-system` package docs | |
 
 Upstream churn is the dominant ongoing cost: Claude's `settings.json` took roughly 164

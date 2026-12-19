@@ -17,6 +17,7 @@ UNRELOCATED = {
 }
 
 RELOCATION_VARIABLE = {
+    "antigravity": None,
     "claude": "CLAUDE_CONFIG_DIR",
     "codex": "CODEX_HOME",
     "cursor": "CURSOR_CONFIG_DIR",
@@ -28,9 +29,16 @@ RELOCATION_VARIABLE = {
 
 
 def test_the_preset_covers_exactly_the_supported_agents() -> None:
-    """antigravity was dropped (ADR 0012) and Devin added (ADR 0058); nothing else has
-    been added quietly."""
-    assert set(GLOBAL_PRESET) == {"claude", "codex", "cursor", "devin", "droid", "opencode", "pi"}
+    assert set(GLOBAL_PRESET) == {
+        "antigravity",
+        "claude",
+        "codex",
+        "cursor",
+        "devin",
+        "droid",
+        "opencode",
+        "pi",
+    }
 
 
 @pytest.mark.parametrize("agent", sorted(GLOBAL_PRESET))
@@ -54,7 +62,7 @@ def test_destinations_follow_the_harness_config_variable(agent: str) -> None:
     for name, output in GLOBAL_PRESET[agent].items():
         if output.destination is None:
             continue
-        if (agent, name) in UNRELOCATED:
+        if variable is None or (agent, name) in UNRELOCATED:
             assert output.destination.startswith("~/"), f"{agent}.{name}"
         else:
             assert output.destination.startswith(f"${{{variable}:-"), f"{agent}.{name}"
@@ -67,6 +75,7 @@ def test_every_destination_resolves_to_the_documented_default(
     """With the variable unset the fallback must reproduce the harness's own
     default path — the preset is only safe if it is a no-op unrelocated."""
     defaults = {
+        "antigravity": "/.gemini/config/",
         "claude": "/.claude/",
         "codex": "/.codex/",
         "cursor": "/.cursor/",
@@ -80,9 +89,14 @@ def test_every_destination_resolves_to_the_documented_default(
     # `$HOME/.claude.json`. Setting the variable to `~/.claude` therefore *moves*
     # this file while leaving every sibling where it was — the asymmetry that makes
     # it worth naming rather than folding into the table above.
-    exceptions = {("claude", "mcp"): "/.claude.json"}
+    exceptions = {
+        ("claude", "mcp"): "/.claude.json",
+        ("antigravity", "settings"): "/.gemini/antigravity-cli/settings.json",
+        ("antigravity", "permissions"): "/.gemini/antigravity-cli/settings.json",
+    }
 
-    monkeypatch.delenv(RELOCATION_VARIABLE[agent], raising=False)
+    if variable := RELOCATION_VARIABLE[agent]:
+        monkeypatch.delenv(variable, raising=False)
     for name, output in GLOBAL_PRESET[agent].items():
         if output.destination is None:
             continue

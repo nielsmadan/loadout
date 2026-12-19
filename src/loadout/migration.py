@@ -32,7 +32,13 @@ from .extract import (
     extract_value,
     states_catch_all,
 )
-from .harnesses import DIRECTORY_SLICES, GLOBAL_PRESET, KNOWN_HARNESSES, SHARED_SKILL_READERS
+from .harnesses import (
+    ANTIGRAVITY_SETTINGS,
+    DIRECTORY_SLICES,
+    GLOBAL_PRESET,
+    KNOWN_HARNESSES,
+    SHARED_SKILL_READERS,
+)
 from .manifest import (
     DEFAULT_MODEL_CHANGE_POLICY,
     MANIFEST_NAME,
@@ -62,7 +68,7 @@ from .output import CATEGORIES, entry_path, sha256
 from .output import toml_item as _toml_item
 from .permissions.merge import merge_rules
 from .permissions.rules import Rules
-from .project import PROJECT_CONFIG_NAME, PROJECT_PRESET, load_project_config
+from .project import PROJECT_CONFIG_NAME, PROJECT_PRESET, load_project_config, writes_shared_skills
 from .servers import serialize_servers
 from .skills import SKILL_DOCUMENT
 from .subagents import (
@@ -79,6 +85,7 @@ SHARED_SKILL_COPY = (
 )
 CODEX_RULES_OUTPUT = Path(PROJECT_PRESET["codex"]["permissions"].output or "").name
 OWNERS: dict[str, dict[str, tuple[str, ...]]] = {
+    "antigravity": {"permissions": ("permissions",)},
     "claude": {
         "permissions": ("permissions",),
         "hooks": ("hooks",),
@@ -229,6 +236,20 @@ def _merged_servers(values: list[tuple[str, object]]) -> dict[str, Any]:
                     "make the definitions agree, then run init again"
                 )
     return servers
+
+
+def _project_slice_value(category: str, values: list[tuple[str, object]]) -> dict[str, Any]:
+    native: dict[str, Any] = {}
+    common = []
+    for agent, value in values:
+        assert isinstance(value, dict)
+        if category == "hooks" and agent == "antigravity":
+            native[agent] = value
+        else:
+            common.append(value)
+    if len({repr(value) for value in common}) > 1:
+        raise LoadoutError(f"project {category} documents disagree across harnesses")
+    return {**(common[0] if common else {}), **native}
 
 
 def _partial(candidate: Candidate, scope: str | None) -> bool:
@@ -509,6 +530,7 @@ class _PlanBuilder:
         values = {
             category: {key: value for key, value in document.items() if key in keys}
             for category, keys in ownership.items()
+            if agent != "antigravity" or category == "hooks" or any(key in document for key in keys)
         }
         moved = existing and self.droid_settings_hooks(candidate, document)
         residual = {
@@ -585,6 +607,8 @@ class _PlanBuilder:
                     if not existing and not value:
                         continue
                     self.adopt_value(self.project_values, category, agent, value, candidate)
+                    if not value and self._native_hooks_only(category, agent):
+                        continue
                 else:
                     continue
                 matched = True
@@ -596,14 +620,28 @@ class _PlanBuilder:
         elif not matched and existing:
             self.retained.update(_original_paths(candidate))
 
+    def _native_hooks_only(self, category: str, agent: str) -> bool:
+        return (
+            category == "hooks"
+            and agent != "antigravity"
+            and any(
+                item.category == "hooks"
+                and item.harnesses == ("antigravity",)
+                and item.disposition == "migrated"
+                for item in self.inventory.candidates
+            )
+        )
+
     def project_settings(self, candidate: Candidate, document: dict[str, Any]) -> None:
         """A co-owned file's keys that no slice writes go into the project source, so a
         clone renders them too rather than finding them only on this machine (ADR 0030)."""
         moved = self.droid_settings_hooks(candidate, document)
         for agent in candidate.harnesses:
-            spec = PROJECT_PRESET[agent]["permissions"]
-            if not spec.preserve_foreign or self.inventory.root / str(spec.output) != (
-                candidate.destination
+            spec = PROJECT_PRESET[agent].get("permissions")
+            if (
+                spec is None
+                or not spec.preserve_foreign
+                or self.inventory.root / str(spec.output) != (candidate.destination)
             ):
                 continue
             owned = project_owned_keys(self.inventory.harnesses, str(spec.output))
@@ -743,7 +781,7 @@ class _PlanBuilder:
             extracted = extract(renderer, document)
         except LoadoutError as error:
             raise LoadoutError(f"{candidate.destination}: {error}") from None
-        if states_catch_all(document):
+        if renderer in SEEDED_CATCH_ALLS and states_catch_all(document):
             self.stated_catch_alls.add(renderer)
         if not existing:
             return extracted.rules
@@ -778,12 +816,7 @@ class _PlanBuilder:
                 case "mcp":
                     self._write_servers(values)
                 case _:
-                    if len({repr(value) for _, value in values}) != 1:
-                        raise LoadoutError(
-                            f"project {category} documents disagree across harnesses"
-                        )
-                    value = values[0][1]
-                    assert isinstance(value, dict)
+                    value = _project_slice_value(category, values)
                     self.write(
                         Path(f"{category}.json"),
                         serialize_document(value, "json"),
@@ -842,6 +875,8 @@ class _PlanBuilder:
             for directory in (*DIRECTORY_SLICES, "module-config"):
                 if directory in slices:
                     blocks[agent][directory] = True
+        if "antigravity" in self.inventory.harnesses:
+            blocks["antigravity"].setdefault("permissions", False)
         return blocks
 
     def catalog_skill_tree(
@@ -1053,16 +1088,15 @@ class _PlanBuilder:
         self.project_skill_route(link.destination, link.harnesses)
 
     def shared_skill_copies(self) -> None:
-        """With Codex, the emitter writes one `.agents/skills` copy for every reader of that
-        folder whose copy would be the same bytes, which an adopted skill's always are, since
-        init adopts it unrendered. A reader's own copy is then retired rather than expected."""
+        """Retire the separate copies that an adopted skill replaces with a shared copy."""
         if self.inventory.scope != "project":
             return
         for name, policy in self.skill_policies.items():
             harnesses = set(policy["harnesses"])
-            readers = harnesses.intersection(SHARED_SKILL_READERS) - {"codex"}
-            if "codex" not in harnesses:
+            writers = {agent for agent in harnesses if writes_shared_skills(agent)}
+            if not writers:
                 continue
+            readers = harnesses.intersection(SHARED_SKILL_READERS) - writers
             for reader in sorted(readers):
                 folder = self.inventory.root / str(PROJECT_PRESET[reader]["skills"].output) / name
                 self.records.pop(folder, None)
@@ -1093,7 +1127,7 @@ class _PlanBuilder:
                     if m.kind == "harness" and m.harnesses == (agent,)
                 )
             )
-            settings = (
+            settings: Path | None = (
                 self.inventory.root / "opencode.json"
                 if project and agent == "opencode"
                 else root
@@ -1107,7 +1141,16 @@ class _PlanBuilder:
                     else "settings.json"
                 )
             )
-            if agent not in NO_RESIDUAL:
+            if agent == "antigravity":
+                settings = next(
+                    (
+                        m.destination
+                        for m in self.inventory.mappings
+                        if m.destination_template == ANTIGRAVITY_SETTINGS
+                    ),
+                    None,
+                )
+            if agent not in NO_RESIDUAL and settings is not None:
                 self.dormant(
                     settings,
                     (agent,),
@@ -1135,7 +1178,10 @@ class _PlanBuilder:
 
     def harness_routes(self, agent: str, root: Path, project: bool) -> None:
         """The dormant destinations only one harness has."""
-        if agent == "claude":
+        if agent == "antigravity":
+            self.dormant(root / "hooks.json", (agent,), "hooks", "json")
+            self.dormant(root / "mcp_config.json", (agent,), "mcp", "json")
+        elif agent == "claude":
             self.dormant(root / "hooks", (agent,), "hooks", "tree")
             if not project:
                 self.dormant(root / "commands", (agent,), "instructions", "tree")
@@ -1261,7 +1307,21 @@ def _project_config(inventory: Inventory, builder: _PlanBuilder) -> dict[str, An
     builder.write_project_sources()
     if instructions := builder.project_instruction_order():
         config["instructions"] = list(instructions)
-    return config
+    return {**config, **_server_limits(inventory, builder.project_values.get("mcp", []))}
+
+
+def _server_limits(inventory: Inventory, values: list[tuple[str, object]]) -> dict[str, Any]:
+    if "antigravity" not in inventory.harnesses:
+        return {}
+    routes: dict[str, list[str]] = defaultdict(list)
+    for agent, servers in values:
+        assert isinstance(servers, dict)
+        for name, server in servers.items():
+            if server.auth_env_var and agent not in routes[name]:
+                routes[name].append(agent)
+    if not routes:
+        return {}
+    return {"servers": {name: {"harnesses": agents} for name, agents in routes.items()}}
 
 
 def _global_config(inventory: Inventory, builder: _PlanBuilder) -> dict[str, Any]:
@@ -1270,7 +1330,7 @@ def _global_config(inventory: Inventory, builder: _PlanBuilder) -> dict[str, Any
     config: dict[str, Any] = {"source": [{"name": "migrated", "path": "."}]}
     for agent in inventory.harnesses:
         config[agent] = blocks.get(agent, {})
-    return config
+    return {**config, **_server_limits(inventory, builder.global_values.get("mcp", []))}
 
 
 # The renderers that write a shell catch-all of `ask` when the source states none, and who
@@ -1457,6 +1517,13 @@ def plan_migration(
         notes=(
             "Native documents may be reformatted; ordered keys, literal values and opaque bytes/modes are validated.",
             "Secret detection is a heuristic and cannot establish that authored content is secret-free; review the source before pushing it.",
+            *(
+                f"{c.path}: {c.reason}"
+                for c in inventory.candidates
+                if c.disposition == "retained dependency"
+                and "antigravity" in c.harnesses
+                and c.category in {"agents", "skills"}
+            ),
             *builder.notes,
         ),
         unadopted=tuple(builder.unadopted),

@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 
+from fixture_root import build_project_root
 from loadout.emit import CLAUDE_IMPORT, render_all, render_project
 from loadout.errors import LoadoutError
 from loadout.harnesses import SliceOutput
@@ -70,7 +71,7 @@ def skill_outputs(*harnesses: str) -> set[str]:
     return outputs
 
 
-def test_every_project_output_matches_the_expected_output(project: Path) -> None:
+def test_every_project_output_matches_the_expected_output(tmp_path: Path) -> None:
     """Everything rendered, not a named list of it.
 
     Iterating `OUTPUTS` was equivalent while it happened to be the whole tree, and
@@ -79,8 +80,11 @@ def test_every_project_output_matches_the_expected_output(project: Path) -> None
     green result from a check that never ran is the shape `AGENTS.md` warns about,
     so the comparison now derives its own list from the render.
     """
+    project = build_project_root(tmp_path, include_antigravity=True)
     rendered = {str(p.relative_to(project)): c for p, c in render_project(project).items()}
-    assert set(rendered) == set(OUTPUTS) | skill_outputs(*SKILL_DIRS) | agent_outputs(*AGENT_FILES)
+    assert set(rendered) == set(OUTPUTS) | skill_outputs(*SKILL_DIRS) | agent_outputs(
+        *AGENT_FILES
+    ) | {".agents/agents/reviewer.md", ".agents/hooks.json", ".agents/mcp_config.json"}
     for name, content in sorted(rendered.items()):
         match content:
             case Copied():
@@ -158,13 +162,11 @@ def test_claude_runtime_settings_file_is_not_a_loadout_output(project: Path) -> 
     assert ".claude/settings.local.json" not in rendered
 
 
-def test_a_dropped_harness_name_is_rejected(project: Path) -> None:
-    """antigravity was removed as a target — see docs/decisions/0012. The name must
-    now fail loudly rather than silently generating nothing."""
+def test_an_unknown_harness_name_is_rejected(project: Path) -> None:
     (project / "loadout" / "config.toml").write_text(
-        'harnesses = ["antigravity"]\n', encoding="utf-8"
+        'harnesses = ["unknown-harness"]\n', encoding="utf-8"
     )
-    with pytest.raises(LoadoutError, match="antigravity"):
+    with pytest.raises(LoadoutError, match="unknown-harness"):
         render_project(project)
 
 

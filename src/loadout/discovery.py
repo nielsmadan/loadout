@@ -6,6 +6,7 @@ import shlex
 import stat
 from collections.abc import Mapping
 from dataclasses import replace
+from functools import cached_property
 from pathlib import Path
 from typing import Any
 
@@ -14,7 +15,15 @@ from .containment import in_git_dir
 from .destinations import resolve_destination
 from .errors import LoadoutError
 from .git_privacy import ignored_paths, tracked_paths
-from .harnesses import DROID_AGENTS_DIRECTORY, GLOBAL_PRESET, KNOWN_HARNESSES, SHARED_SKILL_READERS
+from .harnesses import (
+    ANTIGRAVITY_CONFIG,
+    ANTIGRAVITY_SETTINGS,
+    DROID_AGENTS_DIRECTORY,
+    GLOBAL_PRESET,
+    KNOWN_HARNESSES,
+    SHARED_PROJECT_SKILLS,
+    SHARED_SKILL_READERS,
+)
 from .manifest import manifest_path
 from .migration_models import Candidate, EntryState, Inventory, Issue, IssueCode, RootMapping
 from .migration_paths import DestinationLayout
@@ -26,6 +35,7 @@ from .runtime_paths import (
     RUNTIME_DIRECTORIES,
     RUNTIME_FILES,
     UNMANAGED_NAMES,
+    antigravity_private_paths,
     dot_entry,
 )
 
@@ -41,6 +51,7 @@ CURSOR_CONFIG = "cli-config.json"
 CURSOR_CONFIG_TEMPLATE = "${CURSOR_CONFIG_DIR:-~/.cursor}/cli-config.json"
 
 GLOBAL_ROOTS = {
+    "antigravity": (None, ANTIGRAVITY_CONFIG.removeprefix("~/")),
     "claude": ("CLAUDE_CONFIG_DIR", ".claude"),
     "codex": ("CODEX_HOME", ".codex"),
     # Only cli-config.json follows the variable; see `live_roots`.
@@ -57,7 +68,7 @@ DESTINATION_ENVIRONMENT = tuple(
     dict.fromkeys(
         (
             "HOME",
-            *(name for name, _ in GLOBAL_ROOTS.values()),
+            *(name for name, _ in GLOBAL_ROOTS.values() if name is not None),
             "OPENCODE_CONFIG",
             "OPENCODE_CONFIG_DIR",
         )
@@ -66,6 +77,7 @@ DESTINATION_ENVIRONMENT = tuple(
 # The global document each harness also writes runtime state into, and that state's keys.
 # Claude's `.claude.json` is runtime state apart from `mcpServers`.
 RUNTIME_DOCUMENTS = {
+    "antigravity": "settings.json",
     "claude": ".claude.json",
     "codex": "config.toml",
     "cursor": CURSOR_CONFIG,
@@ -88,6 +100,7 @@ RUNTIME_KEYS = {
     },
 }
 PROJECT_ROOTS = {
+    "antigravity": ".agents",
     "claude": ".claude",
     "codex": ".codex",
     "cursor": ".cursor",
@@ -105,6 +118,14 @@ _MODULE_TREES = ("hooks/", "rules/", "scripts/")
 # alone unread, which is what lets init adopt a root it does not fully understand.
 MANAGED_PATHS: dict[str, dict[str, tuple[str, ...]]] = {
     "global": {
+        "antigravity": (
+            "AGENTS.md",
+            "hooks.json",
+            "mcp_config.json",
+            "skills/",
+            "agents/",
+            *_MODULE_TREES,
+        ),
         "claude": (
             "CLAUDE.md",
             "settings.json",
@@ -173,6 +194,7 @@ MANAGED_PATHS: dict[str, dict[str, tuple[str, ...]]] = {
         "shared": ("skills/",),
     },
     "project": {
+        "antigravity": ("hooks.json", "mcp_config.json", "agents/"),
         "claude": ("settings.json", "mcp-permissions.json", "skills/", "agents/"),
         "codex": ("rules/", "agents/"),
         "cursor": ("cli.json", "hooks.json", "mcp.json", "skills/", "agents/"),
@@ -243,7 +265,7 @@ def path_preconditions(path: Path, *, read: bool = True) -> tuple[EntryState, ..
 def live_roots(home: Path, environ: Mapping[str, str]) -> tuple[RootMapping, ...]:
     result = []
     for agent, (variable, fallback) in GLOBAL_ROOTS.items():
-        value = environ.get(variable) if agent != "cursor" else None
+        value = environ.get(variable) if variable is not None and agent != "cursor" else None
         root = _home_path(value, home) if value else home / fallback
         if agent == "droid" and value:
             root /= ".factory"
@@ -254,11 +276,17 @@ def live_roots(home: Path, environ: Mapping[str, str]) -> tuple[RootMapping, ...
         template = (
             "${FACTORY_HOME_OVERRIDE:-~}/.factory"
             if agent == "droid"
-            else "~/.cursor"
-            if agent == "cursor"
+            else f"~/{fallback}"
+            if variable is None or agent == "cursor"
             else f"${{{variable}:-~/{fallback}}}" + (f"/{agent}" if agent in XDG_SUFFIXED else "")
         )
         result.append(RootMapping(root, root, (agent,), destination_template=template))
+    antigravity = home / ANTIGRAVITY_SETTINGS.removeprefix("~/")
+    result.append(
+        RootMapping(
+            antigravity, antigravity, ("antigravity",), "file", "settings", ANTIGRAVITY_SETTINGS
+        )
+    )
     claude_parent = (
         _home_path(environ["CLAUDE_CONFIG_DIR"], home) if environ.get("CLAUDE_CONFIG_DIR") else home
     )
@@ -391,7 +419,7 @@ def _private(path: Path) -> bool:
 def _category(relative: Path, agent: str) -> str | None:
     first = relative.parts[0]
     if first in AGENT_DIRECTORIES and len(relative.parts) > 1:
-        return "agents"
+        return None if agent == "antigravity" and relative.parent != Path(first) else "agents"
     if relative.name in INSTRUCTION_FILES or first == "commands":
         return "instructions"
     if first == "rules":
@@ -436,6 +464,8 @@ def _category(relative: Path, agent: str) -> str | None:
     }
     if agent == "devin":
         names |= {"config.json": "settings", "mcp_config.json": "mcp", "hooks.v1.json": "hooks"}
+    if agent == "antigravity":
+        names["mcp_config.json"] = "mcp"
     fallback = "module-config" if agent == "pi" and relative.suffix == ".json" else None
     return directories.get(first, names.get(relative.name, fallback))
 
@@ -487,7 +517,7 @@ CLAUDE_LOCAL_SETTINGS = (
 UNTRACKED_SETTINGS = "Git does not track it"
 PERSONAL_ITEM = "personal; init leaves it where it is — manage it from a stealth source"
 SKILLS_FOLDER = "skills"
-SHARED_SKILLS = ".agents/skills"
+SHARED_SKILLS = SHARED_PROJECT_SKILLS
 LINKED_SKILLS = "linked-skills"
 RETIRED_SKILLS_LINK = (
     "Its harness reads the folder this links to itself, so the link is retired and the "
@@ -507,7 +537,7 @@ SHARED_SKILL_WRITERS = {
     "project": frozenset(
         harness
         for harness, slices in PROJECT_PRESET.items()
-        if "skills" in slices and slices["skills"].output == ".agents/skills"
+        if "skills" in slices and slices["skills"].output == SHARED_PROJECT_SKILLS
     ),
 }
 
@@ -551,6 +581,12 @@ class _InventoryBuilder:
         self.states: dict[Path, EntryState] = {}
         self.issues: list[Issue] = []
 
+    @cached_property
+    def antigravity_private(self) -> tuple[Path, ...]:
+        paths = {m.destination_template: m.source for m in self.layout.mappings}
+        config, settings = paths.get(ANTIGRAVITY_CONFIG), paths.get(ANTIGRAVITY_SETTINGS)
+        return antigravity_private_paths(config, settings) if config and settings else ()
+
     def remember(self, path: Path, *, read: bool = True) -> None:
         for state in path_preconditions(path, read=read):
             previous = self.states.get(state.path)
@@ -590,6 +626,8 @@ class _InventoryBuilder:
             for root in self.runtime_roots
             if canonical.is_relative_to(root)
         )
+        if mapping.destination_template == ANTIGRAVITY_CONFIG:
+            canonical_excluded |= any(canonical.is_relative_to(p) for p in self.antigravity_private)
         if _excluded(relative) or canonical_excluded or _harness_runtime(relative, mapping):
             self.remember(path, read=False)
             self.candidates[path, destination] = Candidate(
@@ -604,7 +642,9 @@ class _InventoryBuilder:
             )
             return
         self.remember(path, read=False)
-        if self.confined and self._stops_at_link(path, canonical, destination, mapping):
+        if self._retain_antigravity_tree(path, relative, canonical, destination, mapping) or (
+            self.confined and self._stops_at_link(path, canonical, destination, mapping)
+        ):
             return
         self.remember(canonical, read=False)
         if canonical in ancestors:
@@ -623,6 +663,31 @@ class _InventoryBuilder:
                 self._walk(child, mapping, (*ancestors, canonical))
         else:
             self._file(path, canonical, destination, mapping)
+
+    def _retain_antigravity_tree(
+        self, path: Path, relative: Path, canonical: Path, destination: Path, mapping: RootMapping
+    ) -> bool:
+        if (
+            relative.parent not in {Path("agents"), Path(SKILLS_FOLDER)}
+            or "antigravity" not in _agents_for(relative, mapping, self.scope)
+            or not path.is_dir()
+        ):
+            return False
+        category = relative.parent.name
+        if category == "agents" and (path / "agent.md").is_file():
+            reason = "Antigravity directory agent and its dependencies stay in place."
+        elif category == "skills" and any(
+            re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(?:[-+].+)?", child.name)
+            and (child / "SKILL.md").is_file()
+            for child in path.iterdir()
+        ):
+            reason = "Antigravity versioned skill and its dependencies stay in place."
+        else:
+            return False
+        self.candidates[path, destination] = Candidate(
+            path, canonical, destination, mapping.harnesses, category, "retained dependency", reason
+        )
+        return True
 
     def _droid_legacy_hooks(self, path: Path, relative: Path, mapping: RootMapping) -> None:
         """A project's `.factory/hooks/hooks.json`, which Droid still loads, named in the
@@ -1160,6 +1225,11 @@ def _configuration_evidence(mapping: RootMapping) -> bool:
         return mapping.source.is_file()
     if not mapping.source.is_dir():
         return False
+    if mapping.harnesses == ("antigravity",) and mapping.source.name == ".agents":
+        return any(
+            (mapping.source / relative).exists()
+            for relative in MANAGED_PATHS["project"]["antigravity"]
+        )
     return any(not _excluded(Path(child.name)) for child in mapping.source.iterdir())
 
 

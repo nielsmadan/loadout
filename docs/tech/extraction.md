@@ -6,7 +6,7 @@ list of notes for anything the document held that the source cannot represent.
 
 `EXTRACTORS` covers every **permissions** renderer. `VALUE_EXTRACTORS` covers the native
 declarative hook renderers, plugin declarations, and JSON MCP server definitions, including
-Droid's. Code adapters and TOML-text value renderers that cannot use that parsed-document
+Antigravity's named hooks and `mcpServers` and Droid's definitions. Code adapters and TOML-text value renderers that cannot use that parsed-document
 contract are named explicitly in `NOT_INVERTED`; a new renderer missing both an inverse and a
 reason fails `test_no_renderer_lacks_an_inverse_without_being_named`.
 

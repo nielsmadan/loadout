@@ -13,8 +13,23 @@ from dataclasses import dataclass, field
 from typing import Any, Literal
 
 from .errors import LoadoutError
-from .hooks import CURSOR_EVENT_NAMES, DEVIN_TOOL_EVENTS, DEVIN_TOOL_NAMES, foreign_variables
-from .permissions.renderers import DEVIN_CATCH_ALL, render_codex, render_codex_project
+from .harnesses import ANTIGRAVITY_TRUST
+from .hooks import (
+    CURSOR_EVENT_NAMES,
+    DEVIN_TOOL_EVENTS,
+    DEVIN_TOOL_NAMES,
+    foreign_variables,
+    render_antigravity_hooks,
+)
+from .permissions.renderers import (
+    ANTIGRAVITY_CATCH_ALL,
+    DEVIN_CATCH_ALL,
+    antigravity_mcp_target,
+    antigravity_prefix,
+    render_antigravity,
+    render_codex,
+    render_codex_project,
+)
 from .permissions.rules import (
     CATCH_ALL_ENTRY,
     DECISIONS,
@@ -2137,7 +2152,124 @@ def extract_devin_project_hooks(document: Any) -> ValueExtraction:
     return _devin_hook_value(document, "devin-project-hooks")
 
 
+def extract_antigravity(document: Any) -> Extraction:
+    permissions = document.get("permissions", {}) if isinstance(document, Mapping) else None
+    if not isinstance(permissions, Mapping):
+        return Extraction(
+            Rules(), notes=(Note("lost", "antigravity: permissions must be an object"),)
+        )
+    base = {
+        key: copy.deepcopy(value)
+        for key, value in document.items()
+        if key not in {"permissions", ANTIGRAVITY_TRUST}
+    }
+    shell: dict[str, list[str]] = {decision: [] for decision in DECISIONS}
+    mcp: dict[str, list[str]] = {decision: [] for decision in DECISIONS}
+    defaults: list[Decision] = []
+    notes: list[Note] = [
+        Note("lost", f"antigravity: permissions.{key} has no portable form")
+        for key in permissions
+        if key not in DECISIONS
+    ]
+    for decision in DECISIONS:
+        entries = permissions.get(decision, [])
+        if not isinstance(entries, list):
+            notes.append(Note("lost", f"antigravity: permissions.{decision} must be a list"))
+            continue
+        for entry in entries:
+            if entry == ANTIGRAVITY_CATCH_ALL:
+                defaults.append(decision)
+                continue
+            action, _, target = (
+                entry[:-1].partition("(")
+                if isinstance(entry, str) and entry.endswith(")")
+                else ("", "", "")
+            )
+            if action == "command" and antigravity_prefix(target):
+                shell[decision].append(target)
+            elif action == "mcp" and antigravity_mcp_target(target):
+                mcp[decision].append(target)
+            else:
+                notes.append(
+                    Note("lost", f"antigravity: {decision} rule {entry!r} has no portable form")
+                )
+    rules = Rules(
+        allow=tuple(shell["allow"]),
+        ask=tuple(shell["ask"]),
+        deny=tuple(shell["deny"]),
+        mcp_allow=tuple(mcp["allow"]),
+        mcp_ask=tuple(mcp["ask"]),
+        mcp_deny=tuple(mcp["deny"]),
+        default=strictest(defaults) if defaults else None,
+    )
+    try:
+        render_antigravity(rules, {})
+    except LoadoutError as error:
+        notes.append(Note("lost", str(error)))
+    return Extraction(rules, base, tuple(notes))
+
+
+def extract_antigravity_hooks(document: Any) -> ValueExtraction:
+    if not isinstance(document, Mapping):
+        return ValueExtraction({}, (Note("lost", "antigravity-hooks: document must be an object"),))
+    try:
+        return ValueExtraction(render_antigravity_hooks(document))
+    except LoadoutError as error:
+        return ValueExtraction({}, (Note("lost", str(error)),))
+
+
+def _extract_antigravity_server(name: str, entry: Any) -> tuple[Server | None, tuple[Note, ...]]:
+    label = "antigravity-servers"
+    if not isinstance(entry, Mapping):
+        return None, (Note("lost", f"{label}: {name} must be a server object"),)
+    url = entry.get("serverUrl", entry.get("url"))
+    http = "serverUrl" in entry or "url" in entry
+    known = {"serverUrl", "url", "headers"} if http else {"command", "args", "env"}
+    if entry.get("disabled") is False:
+        known.add("disabled")
+    stray = sorted(entry.keys() - known)
+    notes = (_stray_server_keys(label, name, stray),) if stray else ()
+    if http:
+        if not isinstance(url, str) or not url or entry.get("url", url) != url:
+            return None, (*notes, Note("lost", f"{label}: {name} needs one unambiguous server URL"))
+        native_headers = entry.get("headers", {})
+        if not isinstance(native_headers, Mapping):
+            return None, (*notes, Note("lost", f"{label}: {name} headers must be an object"))
+        _, headers, found = _extract_headers(native_headers, None, f"{label}: {name}")
+        return Server(name=name, transport="http", url=url, headers=headers), (*notes, *found)
+    command, args, env = entry.get("command"), entry.get("args", []), entry.get("env", {})
+    if (
+        not isinstance(command, str)
+        or not command
+        or not isinstance(args, list)
+        or not all(isinstance(arg, str) for arg in args)
+        or not isinstance(env, Mapping)
+        or not all(isinstance(value, str) for value in env.values())
+    ):
+        return None, (*notes, Note("lost", f"{label}: {name} has malformed stdio settings"))
+    return Server(
+        name=name, transport="stdio", command=command, args=tuple(args), env=dict(env)
+    ), notes
+
+
+def extract_antigravity_servers(document: Any) -> ValueExtraction:
+    label = "antigravity-servers"
+    if not isinstance(document, Mapping):
+        return ValueExtraction({}, (Note("lost", f"{label}: document must be an object"),))
+    entries = document.get("mcpServers", {})
+    if not isinstance(entries, Mapping):
+        return ValueExtraction({}, (Note("lost", f"{label}: mcpServers must be an object"),))
+    servers, notes = _collect_servers(
+        entries,
+        _extract_antigravity_server,
+        f"{label}: mcpServers must be an object",
+    )
+    return ValueExtraction(servers, (*_unowned(document, label, frozenset({"*"})), *notes))
+
+
 VALUE_EXTRACTORS: dict[str, ValueExtractor] = {
+    "antigravity-hooks": extract_antigravity_hooks,
+    "antigravity-servers": extract_antigravity_servers,
     "devin-hooks": extract_devin_hooks,
     "devin-project-hooks": extract_devin_project_hooks,
     "devin-servers": extract_devin_servers,
@@ -2158,6 +2290,7 @@ VALUE_EXTRACTORS: dict[str, ValueExtractor] = {
 
 
 EXTRACTORS: dict[str, Extractor] = {
+    "antigravity": extract_antigravity,
     "claude": extract_claude,
     "claude-project": extract_claude,
     "claude-mcp-permissions": extract_claude_mcp,

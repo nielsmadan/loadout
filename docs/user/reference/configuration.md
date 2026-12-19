@@ -169,7 +169,8 @@ mcp = false
 `permissions = []` keeps the permissions target but selects none of the source's rules, so its
 lists render empty while the settings around them still render: an autonomous profile's
 `settings.json` with no `deny` for the classifier to defer to. `permissions = false` instead stops
-managing the file, and the settings riding on it go too.
+managing the file, and the settings riding on it go too. Antigravity manages its settings
+independently, so a named settings fragment still applies with `permissions = false`.
 
 **Named slices.** `instructions` must be named, since it needs an order and alphabetical is wrong.
 `settings` must be named because it is an input rather than an output. `hooks` and `plugins` must
@@ -229,7 +230,7 @@ the `hooks` slice names by path, an OpenCode plugin's `.ts` file. Files under
 `<source>/module-config/<harness>/` are copied verbatim to the same relative path beneath that
 harness's config directory, keeping the module's formatting and any executable bit. The path is
 authored rather than derived because it has to be: `pi-subagents` reads
-`extensions/subagent/config.json`. Module configuration renders for Claude, Cursor, Devin, Droid,
+`extensions/subagent/config.json`. Module configuration renders for Antigravity, Claude, Cursor, Devin, Droid,
 OpenCode and Pi. See [module config](https://github.com/nielsmadan/loadout/blob/main/docs/tech/module-config.md).
 
 ### Codex defaults
@@ -327,6 +328,42 @@ headless `-p` runs included, saves that model over `selectedModel`. `check` then
 owned key edited outside loadout, and `sync` stops there, as it does for any such key: put the
 model in the fragment to keep it, or run `loadout sync --force` to put yours back.
 
+### Antigravity settings
+
+With `agy` 1.6.0 or newer, put this table in the global `loadout.toml`:
+
+```toml
+[antigravity]
+settings = "antigravity"
+permissions = false
+```
+
+For example, `settings/antigravity.json` can contain:
+
+```json
+{
+  "agentMode": "plan",
+  "useG1Credits": false
+}
+```
+
+Set `model` to a label from `agy models` to manage the default. Loadout owns the leaves
+you name in `~/.gemini/antigravity-cli/settings.json`. Keep `trustedWorkspaces` local and
+leave `permissions = false` to preserve your existing policy. To manage global policy,
+remove that line and define the rules in `permissions.toml`. A project cannot distribute that policy.
+If you enable permissions after managing only the model, sync stops on a conflicting
+local policy. Review and port its rules before replacing it. With a settings fragment
+still active, disabling permission management leaves the last policy in place.
+To clear the rules explicitly, select `permissions = []` first.
+Use `hooks.json` for hooks. Module files go under `~/.gemini/config/`.
+
+For an HTTP MCP server, Antigravity 1.6.1 sends environment references in headers
+literally. Loadout refuses `auth_env_var` for Antigravity. Use a server supporting OAuth
+or restrict the server to other harnesses with `[servers.NAME].harnesses`. Keep tokens
+out of versioned headers. When you select Antigravity during init, imported servers
+using token variables stay limited to the harnesses that defined them. Init leaves
+directory-form agents and versioned skills in place with their supporting files.
+
 ### Devin settings
 
 Devin keeps its settings in `config.json`, beside the `permissions` and `hooks` loadout writes and
@@ -390,9 +427,9 @@ loadout writes, such as Claude Code's `/model` writing `model` into `~/.claude/s
 
 The keys are the model and effort ones only: Claude Code's `model` and `modelSettings`; Codex's
 `model` and `model_reasoning_effort`; Cursor's `selectedModel`, `model`, `modelParameters` and
-`hasChangedDefaultModel`; Devin's `agent.model`; Droid's `model`, `reasoningEffort`,
+`hasChangedDefaultModel`; Antigravity's `model`, Devin's `agent.model`; Droid's `model`, `reasoningEffort`,
 `specModeModel` and `specModeReasoningEffort` under `sessionDefaultSettings`; and Pi's
-`defaultProvider`, `defaultModel` and `defaultThinkingLevel`. In Codex's, Cursor's and Devin's
+`defaultProvider`, `defaultModel` and `defaultThinkingLevel`. In Antigravity's, Codex's, Cursor's and Devin's
 shared files a key counts only when the source sets it, since loadout leaves the others to the
 harness.
 
@@ -503,8 +540,8 @@ source defines under the same name replaces the kit's and carries no kit limit.
 they are by default; OpenCode reads Claude's skills unless `OPENCODE_DISABLE_CLAUDE_CODE` or
 `OPENCODE_DISABLE_CLAUDE_CODE_SKILLS` is set. An item that ends up reaching Claude and not a
 declared Cursor, Devin or OpenCode is noted, since that harness gets it through Claude's copy. A
-skill that reaches Codex and not another declared harness that reads `.agents/skills` (Cursor,
-Devin, OpenCode unless `OPENCODE_DISABLE_EXTERNAL_SKILLS` is set, Pi) is noted too, because Codex's
+skill that reaches Codex or Antigravity and misses another declared harness that reads `.agents/skills` (Cursor,
+Devin, OpenCode unless `OPENCODE_DISABLE_EXTERNAL_SKILLS` is set, Pi) is noted too, because the
 copy lands in that shared folder.
 
 ### Aliases
@@ -749,7 +786,7 @@ loadout/instructions/            ordered instruction fragments
 loadout/skills/                  skills, one folder each, with supporting files
 loadout/agents/                  subagents, one Markdown file each
 loadout/mcp.toml                 MCP server definitions, optional
-loadout/hooks.json               hook declarations, for Cursor, Devin and Droid
+loadout/hooks.json               hook declarations, for Antigravity, Cursor, Devin and Droid
 loadout/plugins.json             plugin declarations, for Droid
 loadout/settings/<harness>.json  the rest of a shared settings file, for claude, devin, droid or opencode
 loadout/kits/                    vendored kits
@@ -873,6 +910,7 @@ still go to `~/.claude.json`.
 
 | Harness | Instructions | MCP servers | Permissions and settings | Skills |
 | --- | --- | --- | --- | --- |
+| Antigravity | `.agents/AGENTS.md` (whole) | `.agents/mcp_config.json` (whole) | No project policy or settings | `.agents/skills/<name>/` |
 | Claude | `CLAUDE.local.md` (whole) | `~/.claude.json`, one server at a time under `projects.<root>.mcpServers` | `.claude/settings.local.json` (shared) | `.claude/skills/<name>/` |
 | Codex | `developer_instructions` in `.codex/config.toml` (whole) | `mcp_servers` in `.codex/config.toml` | `.codex/rules/<name>.rules` (whole) | `.agents/skills/<name>/` |
 | Cursor | `.cursor/rules/<name>.mdc` (whole) | `.cursor/mcp.json` (whole) | `.cursor/cli.json` (whole) | `.cursor/skills/<name>/` |
@@ -881,7 +919,7 @@ still go to `~/.claude.json`.
 | OpenCode | `instructions` in `opencode.json` (shared), naming a file in the stealth folder | `mcp` in `opencode.json` | `permission` in `opencode.json` | `.opencode/skills/<name>/` |
 | Pi | `.pi/APPEND_SYSTEM.md` (whole) | `.pi/mcp.json` (whole) | `.pi/extensions/pi-permission-system/config.json` (whole) | `.pi/skills/<name>/` |
 
-- Skills are rendered as at project scope. When Codex, Cursor, Devin, OpenCode and Pi render a
+- Skills are rendered as at project scope. When Antigravity, Codex, Cursor, Devin, OpenCode and Pi render a
   skill identically, one `.agents/skills/<name>/` copy serves them all.
 - Codex's `.codex/config.toml` holds the instructions and the servers together, and Codex applies
   it only in a trusted project. A project `developer_instructions` replaces the user-level one. The
@@ -1098,7 +1136,7 @@ discovery uses `skills/`. Editing a partial changes each generated copy that inc
 
 A subagent is one Markdown file, `agents/<name>.md` in a global source or `loadout/agents/<name>.md`
 in a project, and it reaches every configured harness: Claude, Codex (as `<name>.toml`), Cursor,
-Devin, Droid (as a custom droid), OpenCode and Pi (read by the `pi-subagents` package, which Pi needs
+Antigravity, Devin, Droid (as a custom droid), OpenCode and Pi (read by the `pi-subagents` package, which Pi needs
 installed).
 
 ```markdown
@@ -1119,8 +1157,8 @@ Review the staged diff.
 The body is the agent's instructions, with `::: <harness>` sections as in a skill. The file name is
 the agent's name; a `name` field must match it. `model` is `inherit` or a map per harness, and a
 harness it leaves out inherits; one name for every harness is refused, since no model name means
-the same thing in all seven. `effort` is one word from `off` to `max`, translated per harness, or a
-map. A harness lacking the level gets the nearest lower one, and Cursor, Devin and OpenCode none, each with a
+the same thing in all eight. `effort` is one word from `off` to `max`, translated per harness, or a
+map. A harness lacking the level gets the nearest lower one, and Antigravity, Cursor, Devin and OpenCode none, each with a
 note; Cursor takes effort in the model instead, as `cursor: claude-opus-5[effort=high]`.
 A block keyed by a harness holds what only that harness reads; Droid's `droid:` block takes only
 `tools`, `mcpServers` and `version`, since Droid drops any other key when it rewrites its droids
@@ -1147,7 +1185,7 @@ args = ["-y", "@upstash/context7-mcp"]
 ```
 
 `transport` is `"http"` (needs `url`, optionally `auth_env_var`) or `"stdio"` (needs `command`,
-optionally `args` and `env`); anything else is refused at parse time. `auth_env_var` names a
+optionally a string array `args` and a table of strings `env`); anything else is refused at parse time. `auth_env_var` names a
 variable; the value it holds never reaches a rendered file.
 
 This is distinct from `[mcp]` in `permissions.toml`, which controls which of a server's tools may
@@ -1231,6 +1269,14 @@ Exact entries render exactly for Claude, Cursor, Devin, OpenCode, and Pi. Codex 
 command, so Loadout omits an exact `allow` or `ask` for them, leaving the command to their own
 approval, and renders an exact `deny` as its prefix, which blocks more rather than less.
 `loadout sync` reports each one.
+
+Antigravity writes a stated shell default as `command(*)`. A default that would override
+an explicit, less restrictive command rule is refused. Omit the default to use the CLI’s
+review mode. Antigravity omits exact allows, widens exact denies to word prefixes, and
+refuses an exact ask unless a default or a rule for the same command requires review or denial. A trailing glob in
+an allow cannot safely become a word prefix because the prefix also allows the bare
+command. Use a plain prefix when that is what you want. Ask and deny globs widen to
+the preceding whole words. A restriction with no safe prefix stops sync.
 
 Trailing shell globs can be represented by Claude, Cursor, OpenCode, and Pi. Loadout skips them for
 Codex's literal prefix rules and Droid's literal permission lists. Cursor's `*` stops at `/`, so a

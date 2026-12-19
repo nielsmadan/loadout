@@ -1,11 +1,11 @@
 ---
 title: Harness support
-description: What this version of Loadout renders for Claude Code, Codex, Cursor CLI, Devin CLI, Factory Droid, OpenCode, and Pi, including portability limits.
+description: What this version of Loadout renders for Antigravity, Claude Code, Codex, Cursor CLI, Devin CLI, Factory Droid, OpenCode, and Pi, including portability limits.
 ---
 
 # Harness support
 
-Loadout targets Claude Code, Codex, Cursor CLI, Devin CLI, Factory Droid, OpenCode, and Pi. These tables describe **what Loadout
+Loadout targets Antigravity, Claude Code, Codex, Cursor CLI, Devin CLI, Factory Droid, OpenCode, and Pi. These tables describe **what Loadout
 renders**, not the complete capability of each harness.
 
 They are checked against this project's
@@ -15,18 +15,18 @@ An absent output is an implementation limit of Loadout.
 
 ## Global scope
 
-| Configuration | Claude Code | Codex | Cursor CLI | Devin CLI | Factory Droid | OpenCode | Pi |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| Instructions | Yes | Yes | The rule `~/.cursor/rules/loadout.mdc` | Yes | Yes | Yes | Yes |
-| Shell permissions | Yes | Yes | `permissions` in `cli-config.json` | `permissions` in `config.json` | Yes | Yes | Permission extension |
-| MCP tool policy | Yes | Yes, with server config | Yes, in the permission lists | Yes, in the permission lists | Not rendered | Yes | Permission extension |
-| MCP server definitions | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
-| Skills | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
-| Agents | `~/.claude/agents/` | `~/.codex/agents/`, as TOML | `~/.cursor/agents/` | `~/.config/devin/agents/` | `~/.factory/droids/` | `~/.config/opencode/agents/` | `~/.pi/agent/agents/`, read by `pi-subagents` |
-| Native settings | JSON settings | Defaults slice | Named keys in `cli-config.json` | Named keys in `config.json` | JSON settings | JSON settings | JSON settings with plugins selected |
-| Hooks | Native document | Native document | Native document | `hooks` in `config.json` | Native document | Command-hook adapter | Command-hook adapter |
-| Plugin declarations | Marketplace enablement | Enablement and registrations | Not rendered | Not rendered | Enablement and registrations | Plugin files via module-config | Package references |
-| Module files | Yes | Not rendered | Yes | Yes | Yes | Yes | Yes |
+| Configuration | Claude Code | Codex | Cursor CLI | Devin CLI | Factory Droid | OpenCode | Pi | Antigravity |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Instructions | Yes | Yes | The rule `~/.cursor/rules/loadout.mdc` | Yes | Yes | Yes | Yes | `~/.gemini/config/AGENTS.md` |
+| Shell permissions | Yes | Yes | `permissions` in `cli-config.json` | `permissions` in `config.json` | Yes | Yes | Permission extension | Global `permissions` |
+| MCP tool policy | Yes | Yes, with server config | Yes, in the permission lists | Yes, in the permission lists | Not rendered | Yes | Permission extension | `mcp(server/tool)` |
+| MCP server definitions | Yes | Yes | Yes | Yes | Yes | Yes | Yes | `mcp_config.json` |
+| Skills | Yes | Yes | Yes | Yes | Yes | Yes | Yes | `~/.gemini/config/skills/` |
+| Agents | `~/.claude/agents/` | `~/.codex/agents/`, as TOML | `~/.cursor/agents/` | `~/.config/devin/agents/` | `~/.factory/droids/` | `~/.config/opencode/agents/` | `~/.pi/agent/agents/`, read by `pi-subagents` | `~/.gemini/config/agents/` |
+| Native settings | JSON settings | Defaults slice | Named keys in `cli-config.json` | Named keys in `config.json` | JSON settings | JSON settings | JSON settings with plugins selected | Named keys in `settings.json` |
+| Hooks | Native document | Native document | Native document | `hooks` in `config.json` | Native document | Command-hook adapter | Command-hook adapter | Named native hooks |
+| Plugin declarations | Marketplace enablement | Enablement and registrations | Not rendered | Not rendered | Enablement and registrations | Plugin files via module-config | Package references | Not rendered |
+| Module files | Yes | Not rendered | Yes | Yes | Yes | Yes | Yes | Yes |
 
 Pi needs the permission extension, pi-permission-system, to apply the generated permissions.
 Loadout renders configuration; it does not install that extension.
@@ -41,44 +41,44 @@ Unrelated state in those co-owned files is preserved.
 
 ## Project scope
 
-| Configuration | Claude Code | Codex | Cursor CLI | Devin CLI | Factory Droid | OpenCode | Pi |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| Instructions | `CLAUDE.md` | `AGENTS.md` | `AGENTS.md` | `AGENTS.md` | `AGENTS.md` | `AGENTS.md` | `AGENTS.md` |
-| Shell permissions | Yes | Yes | `.cursor/cli.json` | `.devin/config.json` | Yes | Yes | Permission extension |
-| MCP tool policy | Yes | Not rendered | Yes, in `.cursor/cli.json` | Yes, in `.devin/config.json` | Not rendered | Yes | Permission extension |
-| MCP definitions | `.mcp.json` | Not rendered | `.cursor/mcp.json` | `.devin/mcp_config.json` | `.factory/mcp.json` | `opencode.json` | `.pi/mcp.json`, read once the project is trusted |
-| Skills | `.claude/skills/` | `.agents/skills/` | `.cursor/skills/`, or shared `.agents/skills/` | `.devin/skills/`, or shared `.agents/skills/` | `.factory/skills/` | `.opencode/skills/`, or shared `.agents/skills/` | `.pi/skills/`, or shared `.agents/skills/` |
-| Agents | `.claude/agents/` | `.codex/agents/`, as TOML | `.cursor/agents/` | `.devin/agents/` | `.factory/droids/` | `.opencode/agents/` | `.pi/agents/`, read by `pi-subagents` |
-| Hooks | Not rendered | Not rendered | `.cursor/hooks.json` | `.devin/hooks.v1.json` | `.factory/hooks.json` | Not rendered | Not rendered |
-| Plugin declarations | Not rendered | Not rendered | Not rendered | Not rendered | `.factory/settings.json` | Not rendered | Not rendered |
+| Configuration | Claude Code | Codex | Cursor CLI | Devin CLI | Factory Droid | OpenCode | Pi | Antigravity |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Instructions | `CLAUDE.md` | `AGENTS.md` | `AGENTS.md` | `AGENTS.md` | `AGENTS.md` | `AGENTS.md` | `AGENTS.md` | `AGENTS.md` |
+| Shell permissions | Yes | Yes | `.cursor/cli.json` | `.devin/config.json` | Yes | Yes | Permission extension | Not rendered |
+| MCP tool policy | Yes | Not rendered | Yes, in `.cursor/cli.json` | Yes, in `.devin/config.json` | Not rendered | Yes | Permission extension | Not rendered |
+| MCP definitions | `.mcp.json` | Not rendered | `.cursor/mcp.json` | `.devin/mcp_config.json` | `.factory/mcp.json` | `opencode.json` | `.pi/mcp.json`, read once the project is trusted | `.agents/mcp_config.json` |
+| Skills | `.claude/skills/` | `.agents/skills/` | `.cursor/skills/`, or shared `.agents/skills/` | `.devin/skills/`, or shared `.agents/skills/` | `.factory/skills/` | `.opencode/skills/`, or shared `.agents/skills/` | `.pi/skills/`, or shared `.agents/skills/` | `.agents/skills/` |
+| Agents | `.claude/agents/` | `.codex/agents/`, as TOML | `.cursor/agents/` | `.devin/agents/` | `.factory/droids/` | `.opencode/agents/` | `.pi/agents/`, read by `pi-subagents` | `.agents/agents/` |
+| Hooks | Not rendered | Not rendered | `.cursor/hooks.json` | `.devin/hooks.v1.json` | `.factory/hooks.json` | Not rendered | Not rendered | `.agents/hooks.json` |
+| Plugin declarations | Not rendered | Not rendered | Not rendered | Not rendered | `.factory/settings.json` | Not rendered | Not rendered | Not rendered |
 
-A project skill is written once to `.agents/skills/`, which Codex, Cursor, Devin, OpenCode and Pi
-all read, when Codex is selected and every one of those harnesses selected for the skill gets the
-same bytes. Otherwise Cursor, Devin, OpenCode and Pi get their own folders.
+Codex and Antigravity share `.agents/skills/`. If both receive a skill, its rendered
+bytes must match. Cursor, Devin, OpenCode and Pi can share this copy too. A harness with
+a different rendering and its own skills folder can use that folder.
 
 `loadout/settings/claude.json`, `devin.json`, `droid.json` and `opencode.json` supply the native
 settings keys of `.claude/settings.json`, `.devin/config.json`, `.factory/settings.json` and
 `opencode.json` that no slice writes. Project scope has no output for Codex defaults, Pi settings
 or module files. Project kits contribute permissions, instructions, skills, MCP definitions, hooks
-for Cursor, Devin and Droid, and Droid's plugins.
+for Antigravity, Cursor, Devin and Droid, and Droid's plugins.
 
 ## Stealth scope
 
-A [stealth source](../guides/stealth.md) renders instructions, MCP servers, permissions and skills for
-all seven harnesses into repositories that have not adopted loadout. In a repository that has, the
+A [stealth source](../guides/stealth.md) renders instructions, MCP servers and skills for
+all eight harnesses, plus permissions for all except Antigravity, into repositories that have not adopted loadout. In a repository that has, the
 project's sync renders the same source as a personal tier. Nothing else is rendered. Codex gets MCP
 servers there, which project scope does not render. The files are in the
 [destination table](configuration.md#destinations).
 
 ## Permission portability
 
-| Behavior | Claude Code | Codex | Cursor CLI | Devin CLI | Factory Droid | OpenCode | Pi |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| Native decision order | Deny, ask, allow | Most restrictive | Deny over allow, no ask list | Deny, ask, allow; an allow as specific as an ask beats it | Native lists | Last match | Last match |
-| Command matching | Patterns | Literal prefixes | Word prefixes and globs | Word prefixes and exact commands | Literal list entries | Globs | Globs |
-| Loadout trailing shell globs | Rendered | Skipped | Rendered; a deny glob past the first word widened, reported | Allow skipped; ask and deny widened to the words before `*`; reported | Skipped and reported | Rendered | Rendered |
-| Loadout exact shell entries (`=`) | Rendered | Allow and ask omitted, deny widened, reported | Rendered as `cmd:args` | Rendered as `ExecExact(…)` | Allow and ask omitted, deny widened, reported | Rendered | Rendered |
-| Loadout shell catch-all | Native settings instead | Separate approval setting | `approvalMode` instead | Rendered as `Exec(*)`; `deny` as ask | Session autonomy instead | Rendered | Rendered |
+| Behavior | Claude Code | Codex | Cursor CLI | Devin CLI | Factory Droid | OpenCode | Pi | Antigravity |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Native decision order | Deny, ask, allow | Most restrictive | Deny over allow, no ask list | Deny, ask, allow; an allow as specific as an ask beats it | Native lists | Last match | Last match | Deny, ask, allow |
+| Command matching | Patterns | Literal prefixes | Word prefixes and globs | Word prefixes and exact commands | Literal list entries | Globs | Globs | Word prefixes |
+| Loadout trailing shell globs | Rendered | Skipped | Rendered; a deny glob past the first word widened, reported | Allow skipped; ask and deny widened to the words before `*`; reported | Skipped and reported | Rendered | Rendered | Allow skipped, ask and deny widened or refused |
+| Loadout exact shell entries (`=`) | Rendered | Allow and ask omitted, deny widened, reported | Rendered as `cmd:args` | Rendered as `ExecExact(…)` | Allow and ask omitted, deny widened, reported | Rendered | Rendered | Prefix limitations apply |
+| Loadout shell catch-all | Native settings instead | Separate approval setting | `approvalMode` instead | Rendered as `Exec(*)`; `deny` as ask | Session autonomy instead | Rendered | Rendered | `command(*)` when compatible with explicit rules |
 
 Loadout expands bare commands where a harness needs a second rule for arguments and emits
 rules in the order required by last-match matchers. It cannot make every matcher equivalent.
@@ -88,6 +88,20 @@ deny rules ineffective. Review broad permissions using the harness's actual enfo
 
 The [maintainer's matching research](https://github.com/nielsmadan/loadout/blob/main/docs/reference/overview.md)
 records the version-specific evidence and detailed examples.
+
+## Antigravity
+
+Use `agy` 1.6.0 or later. Set `harnesses = ["antigravity"]` in a project. With Codex,
+use `harnesses = ["antigravity", "codex"]` and keep shared skill variants identical.
+Review project hooks before opening a checkout. Headless runs can execute hooks even
+before you trust the workspace. Project agents may require trust. To verify MCP startup,
+check the running session. In 1.6.1, `agy mcp list` showed only the global server even
+when both servers started.
+
+Use [global settings](configuration.md#antigravity-settings) for the model and review mode.
+An anchored command regex can still allow extra arguments. Project permissions live under
+`~/.gemini/config/projects/` on each machine. Manage plugin enablement in Antigravity,
+which maintains its own `config.json`.
 
 ## OpenCode skills
 
@@ -174,6 +188,7 @@ Devin then no longer reads a project's `CLAUDE.md` either.
 | Factory Droid | `~/.factory/` | `FACTORY_HOME_OVERRIDE` |
 | OpenCode | `~/.config/opencode/` | `XDG_CONFIG_HOME` |
 | Cursor CLI | `~/.cursor/` | `CURSOR_CONFIG_DIR`, for `cli-config.json` only |
+| Antigravity | `~/.gemini/config/`, `~/.gemini/antigravity-cli/` | Fixed under the home directory |
 | Devin CLI | `~/.config/devin/` | `XDG_CONFIG_HOME` |
 | Pi | `~/.pi/agent/` | `PI_CODING_AGENT_DIR` |
 

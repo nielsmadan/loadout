@@ -168,6 +168,7 @@ def test_harness_homes_follow_the_harness_variables(
 
     assert homes.home == fake_home.resolve()
     assert homes.homes == (
+        fake_home.resolve() / ".gemini",
         fake_home.resolve() / ".claude",
         (tmp_path / "codex").resolve(),
         fake_home.resolve() / ".cursor",

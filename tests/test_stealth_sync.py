@@ -467,6 +467,7 @@ def test_an_approval_saved_just_before_a_created_document_is_deleted_is_kept(
     _edit_manifest(
         stealth, '[claude]\ninstructions = ["personal", "workflow"]\nsettings = "local"\n', ""
     )
+    _edit_manifest(stealth, '"claude", ', "")
     real = stealth_sync._delete
     saved: list[Path] = []
 
@@ -762,6 +763,7 @@ def test_the_shared_file_is_kept_while_a_target_still_using_it_failed(
     sync_stealth(_run(stealth))
     shared = stealth.folder / ".loadout" / "opencode-instructions.md"
     _edit_manifest(stealth, '[opencode]\ninstructions = ["workflow", "personal"]\n', "")
+    _edit_manifest(stealth, '"opencode", ', "")
     _failing_unignored(monkeypatch, broken, 1)
 
     failed = sync_stealth(_run(stealth))

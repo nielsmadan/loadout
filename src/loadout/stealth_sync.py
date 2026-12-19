@@ -42,6 +42,7 @@ from .files import Drift, write_outputs
 from .guarded_write import ChangedDuringSync as _Changed
 from .guarded_write import read_bytes as _read_bytes
 from .guarded_write import write_if_unchanged as _write_document
+from .harnesses import ANTIGRAVITY_CONFIG
 from .json_paths import JsonPath, leaf_digest
 from .manifest import mcp_slice_harnesses
 from .native_documents import jsonc_to_json
@@ -128,6 +129,7 @@ _YES = frozenset({"y", "yes"})
 ADOPTED_NOTE = "adopted loadout; the stealth source retired its files here"
 
 _USER_SERVERS: tuple[tuple[str, str, str], ...] = (
+    ("antigravity", f"{ANTIGRAVITY_CONFIG}/mcp_config.json", "mcpServers"),
     ("codex", "${CODEX_HOME:-~/.codex}/config.toml", "mcp_servers"),
     ("cursor", "~/.cursor/mcp.json", "mcpServers"),
     ("devin", "${XDG_CONFIG_HOME:-~/.config}/devin/mcp_config.json", "mcpServers"),
@@ -586,6 +588,8 @@ def _collisions(manifest: StealthManifest) -> tuple[str, ...]:
     problems: list[str] = []
     for harness in sorted(mcp_slice_harnesses(manifest.manifest.permissions)):
         reaching = manifest.view(harness).servers
+        if harness == "antigravity" and not reaching:
+            continue
         for path, key in _user_files(frozenset({harness}), os.environ):
             try:
                 names = _user_servers(path, key)

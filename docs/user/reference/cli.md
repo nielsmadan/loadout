@@ -393,7 +393,7 @@ loadout init global --dry-run --json
 
 | Option | Commands | Meaning |
 | --- | --- | --- |
-| `--harness NAME` | `init project`, `init global` | Select a harness: `claude`, `codex`, `cursor`, `devin`, `droid`, `opencode` or `pi`; repeat for several |
+| `--harness NAME` | `init project`, `init global` | Select a harness: `antigravity`, `claude`, `codex`, `cursor`, `devin`, `droid`, `opencode` or `pi`; repeat for several |
 | `--root PATH` | `init project` | Project directory to initialise, used as given, also a folder below the repository's top level such as `apps/web`; default the Loadout or Git root enclosing the current directory |
 | `DIR` (positional) | `init global` | Existing directory: a global source, or the directory to hold a new one; default the current directory |
 | `--registration keep\|replace` | `init global` | Resolve a conflict with the source this machine already registers |
@@ -443,7 +443,7 @@ migration while refreshing the saved harness default.
 
 **Model changes.** A new global source's `loadout.toml` gets a `[sync]` table with
 [`model_changes`](configuration.md#model-changes). When init runs at a terminal and declares
-Claude Code, Codex, Cursor, Devin, Droid or Pi, it explains the three values and asks
+Antigravity, Claude Code, Codex, Cursor, Devin, Droid or Pi, it explains the three values and asks
 `What should sync do: restore, adopt or refuse? [restore]`; an empty answer takes `restore`, and
 any other answer is asked again. Without a terminal, under `--json` or
 `--dry-run`, or for a source that declares none of those harnesses, it writes `restore` without
@@ -539,7 +539,7 @@ exits 2 with `"status": "interrupted"`. See
 
 `loadout integrate skill copy --harness NAME` (repeatable) copies the bundled skill as it is into
 `~/.claude/skills/loadout` for Claude, `~/.factory/skills/loadout` for Droid and
-`~/.agents/skills/loadout` for Codex, Cursor, Devin, OpenCode and Pi, following `CLAUDE_CONFIG_DIR` and
+`~/.agents/skills/loadout` for Antigravity, Codex, Cursor, Devin, OpenCode and Pi, following `CLAUDE_CONFIG_DIR` and
 `FACTORY_HOME_OVERRIDE`. It is a plain copy: no source holds it and `sync` never touches it. An
 identical copy already there is left as it is; one that differs is refused before anything is
 copied, exit 3. It then says how to start the skill in each harness.
@@ -564,7 +564,7 @@ Add the name to `harnesses` in `loadout/config.toml`, then run `loadout sync`:
 harnesses = ["claude", "opencode", "pi"]
 ```
 
-The accepted names are `claude`, `codex`, `cursor`, `devin`, `droid`, `opencode`, and `pi`. `sync` writes the new
+The accepted names are `antigravity`, `claude`, `codex`, `cursor`, `devin`, `droid`, `opencode`, and `pi`. `sync` writes the new
 harness's outputs and extends `.gitignore` to cover every generated path. Removing a harness from
 the list retires its outputs on the next sync and drops their `.gitignore` entries. What each
 harness generates is in [project setup](../guides/projects.md#what-sync-generates).

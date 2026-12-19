@@ -74,7 +74,7 @@ The CLI usage page states the project half: "The CLI also reads `AGENTS.md` and 
 project root (if present) and applies them as rules alongside `.cursor/rules`." Both files are
 loaded as `alwaysApply: true`.
 
-- **Project:** the repository-root `AGENTS.md`, the one Codex, Droid, OpenCode and Pi already
+- **Project:** the repository-root `AGENTS.md`, the one Antigravity, Codex, Devin, Droid, OpenCode and Pi already
   share. Cursor also reads the project `CLAUDE.md` that loadout writes, which holds only an
   `@AGENTS.md` import ([0027](../decisions/0027-project-claude-md-imports-agents-md.md)). Cursor
   does not inline that import. The rules page says: "A file mention like `@migration-template.sql`
@@ -316,8 +316,8 @@ the bundle's default config. The plugin enablement mechanism is therefore **not 
 | settings | the leaves a `settings` fragment names, in the same `cli-config.json` | — |
 | mcp | `~/.cursor/mcp.json` | `.cursor/mcp.json` |
 | hooks | `~/.cursor/hooks.json` | `.cursor/hooks.json` |
-| instructions | the rule `~/.cursor/rules/loadout.mdc`, frontmatter first | `AGENTS.md`, shared with Codex, Droid, OpenCode and Pi |
-| skills | `~/.cursor/skills/` | `.cursor/skills/`, or the shared `.agents/skills` copy beside Codex |
+| instructions | the rule `~/.cursor/rules/loadout.mdc`, frontmatter first | `AGENTS.md`, shared with Antigravity, Codex, Devin, Droid, OpenCode and Pi |
+| skills | `~/.cursor/skills/` | `.cursor/skills/`, or the shared `.agents/skills` copy beside Antigravity or Codex |
 | agents | `~/.cursor/agents/` | `.cursor/agents/` |
 | module-config | beneath `~/.cursor` | — |
 

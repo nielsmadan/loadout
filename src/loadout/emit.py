@@ -13,7 +13,14 @@ from .containment import is_read_through, refuse_escaping, refuse_external_links
 from .destinations import resolve_destination
 from .documents import merge_documents
 from .errors import LoadoutError
-from .harnesses import DIRECTORY_SLICES, MODEL_KEYS, SHARED_SKILL_READERS, SliceOutput
+from .harnesses import (
+    ANTIGRAVITY_SETTINGS,
+    DIRECTORY_SLICES,
+    MODEL_KEYS,
+    SHARED_PROJECT_SKILLS,
+    SHARED_SKILL_READERS,
+    SliceOutput,
+)
 from .item_harnesses import reaches
 from .kit_catalog import Catalog, contribution_paths, load_catalogs
 from .kits import resolve_kit, resolve_upstream_kit
@@ -80,10 +87,11 @@ from .project import (
     load_project_config,
     project_config_path,
     project_slices,
+    writes_shared_skills,
 )
 from .record import owned_now, read_record, render_record
 from .resolve import INSTRUCTIONS, SETTINGS, ResolvedItem, json_slice, resolve_item
-from .runtime_paths import harness_owned
+from .runtime_paths import ANTIGRAVITY_MODULE_RESERVED, antigravity_private_paths, harness_owned
 from .server_policy import (
     HarnessView,
     ServerPolicy,
@@ -548,12 +556,13 @@ def _compose_merged(
             rendered.update(json_spec.fn(rules if target.select_all else EMPTY_RULES, content))
         settings = frozenset().union(
             *(
-                _settings_leaves(target, residual, owned_keys)
-                for target, residual, _ in contributors
+                _settings_leaves(target, residual, owned_keys, spec.reserved_settings)
+                for (target, residual, _), spec in zip(contributors, json_specs, strict=True)
             )
         )
         document = json.dumps({**residuals, **rendered}, indent=2, ensure_ascii=False)
-        return Merged(owned_keys | settings, document, format="json")
+        guard_new = frozenset(key for spec in json_specs if spec.guard_new for key in spec.owns)
+        return Merged(owned_keys | settings, document, format="json", guard_new=guard_new)
 
     owned: set[str] = set()
     fragments: list[str] = []
@@ -596,7 +605,10 @@ def _apply_value_renderer(
 
 
 def _settings_leaves(
-    target: PermissionTarget, residual: dict[str, Any], generated: frozenset[str]
+    target: PermissionTarget,
+    residual: dict[str, Any],
+    generated: frozenset[str],
+    reserved: frozenset[str] = frozenset(),
 ) -> frozenset[str]:
     """The leaves a settings fragment sets in a file the harness shares with its own state.
 
@@ -612,6 +624,10 @@ def _settings_leaves(
         raise LoadoutError(
             f"permissions.{target.name}: the settings fragment sets {', '.join(clash)}, "
             f"which the {target.name} slice generates; remove it from the fragment"
+        )
+    if protected := sorted(set(residual) & reserved):
+        raise LoadoutError(
+            f"permissions.{target.name}: the settings fragment cannot manage {', '.join(protected)}"
         )
     return frozenset(key_name(path) for path, _ in leaf_values(residual))
 
@@ -644,8 +660,13 @@ def _attach_records(
         if isinstance(spec, MergedJsonSpec) and target.settings:
             first = resolve_item(manifest.sources, target.settings[0], SETTINGS)
             path = first.path.with_suffix(".owned")
-            present = _settings_leaves(target, residual, spec.owns)
-            owned |= owned_now(read_record(path), present)
+            present = _settings_leaves(target, residual, spec.owns, spec.reserved_settings)
+            recorded = read_record(path)
+            if spec.reserved_settings and (
+                protected := overlapping_keys(recorded, spec.reserved_settings)
+            ):
+                raise LoadoutError(f"{path}: the settings record cannot manage {sorted(protected)}")
+            owned |= owned_now(recorded, present)
             records.append((path, render_record(present)))
             continue
         if not isinstance(spec, MergedTomlSpec) or not callable(spec.owns):
@@ -667,7 +688,7 @@ def _attach_records(
         records.append((path, render_record(present)))
     if not records:
         return document
-    return Merged(owned, document.document, tuple(records), document.format, evicted)
+    return replace(document, owned=owned, records=tuple(records), evicted=evicted)
 
 
 def compose_permission_document(
@@ -1266,8 +1287,21 @@ def _expand_module_config(
     label = f"{target.harness}.{MODULE_CONFIG_SUBDIR}"
     for destination in target.destinations:
         base = context.destination(str(destination), label)
+        protected = (
+            antigravity_private_paths(base, context.destination(ANTIGRAVITY_SETTINGS, label))
+            if target.harness == "antigravity"
+            else ()
+        )
         for relative, source in files:
             path = base / Path(str(relative))
+            canonical = path.resolve() if protected else path
+            if protected and (
+                relative.parts[0].casefold() in ANTIGRAVITY_MODULE_RESERVED
+                or any(canonical.is_relative_to(root) for root in protected)
+            ):
+                raise LoadoutError(
+                    f"{label}: {relative} belongs to Antigravity's configuration manager"
+                )
             _claim(path, label, claimed)
             outputs[path] = Copied(source=source)
 
@@ -1725,10 +1759,25 @@ def harness_documents(
             by_kits[reaching.paths] = {
                 name: project_slice_document(root, name, reaching) for name in PROJECT_DOCUMENTS
             }
-        documents.update(
-            {(harness, name): document for name, document in by_kits[reaching.paths].items()}
-        )
+        for name, document in by_kits[reaching.paths].items():
+            documents[harness, name] = (
+                _hooks_for(harness, *document) if name == "hooks" else document
+            )
     return documents
+
+
+def _hooks_for(
+    harness: str, document: dict[str, Any], supplied: bool
+) -> tuple[dict[str, Any], bool]:
+    if harness == "antigravity":
+        native = document.get("antigravity", {})
+        if not isinstance(native, dict):
+            raise LoadoutError("hooks.json: antigravity must contain an object of named hooks")
+        return native, "antigravity" in document
+    if "antigravity" in document:
+        common = {name: value for name, value in document.items() if name != "antigravity"}
+        return common, bool(common)
+    return document, supplied
 
 
 def project_slice_document(
@@ -1881,17 +1930,25 @@ def skill_agents(
     *,
     read_partial: ReadPartial = load_partial,
 ) -> list[str]:
-    remaining = list(selected)
-    if "codex" not in selected:
-        return remaining
-    shared = frozenset(SHARED_SKILL_READERS).intersection(selected)
-    if len(shared) > 1 and (
-        not rendered
-        or len({render_skill(skill, agent, read_partial=read_partial) for agent in shared}) == 1
-    ):
-        remaining = [agent for agent in remaining if agent not in SHARED_SKILL_READERS]
-        remaining.insert(0, "codex")
-    return remaining
+    writers = [agent for agent in selected if writes_shared_skills(agent)]
+    if not writers:
+        return list(selected)
+    writer, *other_writers = writers
+    readers = [agent for agent in selected if agent in SHARED_SKILL_READERS]
+    if len(readers) == 1:
+        return list(selected)
+    if not rendered:
+        return [writer, *(agent for agent in selected if agent not in readers)]
+    documents = {agent: render_skill(skill, agent, read_partial=read_partial) for agent in readers}
+    for agent in other_writers:
+        if documents[agent] != documents[writer]:
+            raise LoadoutError(
+                f"{SHARED_PROJECT_SKILLS}/{skill.name}/{SKILL_DOCUMENT} differs for "
+                f"{writer} and {agent}, which write to the same folder"
+            )
+    if len(set(documents.values())) == 1:
+        return [writer, *(agent for agent in selected if agent not in readers)]
+    return [agent for agent in selected if agent not in other_writers]
 
 
 def skill_harnesses(config: ProjectConfig) -> tuple[str, ...]:
@@ -1975,7 +2032,7 @@ def _expand_skill_catalog(
 
 
 def _unselected_readers(placed: PersonalSkill, declared: Sequence[str]) -> tuple[str, ...]:
-    if "codex" not in placed.agents:
+    if not any(writes_shared_skills(agent) for agent in placed.agents):
         return ()
     return tuple(
         agent for agent in declared if agent in SHARED_SKILL_READERS and agent not in placed.agents
@@ -1985,7 +2042,7 @@ def _unselected_readers(placed: PersonalSkill, declared: Sequence[str]) -> tuple
 def _shared_reader_note(placed: PersonalSkill, readers: Sequence[str]) -> str:
     return (
         f"stealth {placed.source}: its skill {placed.skill.name} is written to "
-        f"{PROJECT_PRESET['codex']['skills'].output}, so the personal copy also reaches "
+        f"{SHARED_PROJECT_SKILLS}, so the personal copy also reaches "
         f"{', '.join(readers)}"
     )
 
@@ -1997,7 +2054,7 @@ def _replacing_shared_folder(
     shared = frozenset(SHARED_SKILL_READERS)
     if not (
         placed.skill.local
-        and "codex" in {*placed.agents, *selected}
+        and any(writes_shared_skills(agent) for agent in (*placed.agents, *selected))
         and shared.intersection(placed.agents)
         and shared.intersection(selected)
     ):
@@ -2010,7 +2067,7 @@ def _shared_folder_note(placed: PersonalSkill, original: PersonalSkill) -> str:
     readers = [agent for agent in placed.agents if agent not in original.agents]
     return (
         f"stealth {placed.source}: its skill {placed.skill.name} replaces the team's in "
-        f"{PROJECT_PRESET['codex']['skills'].output}, so the personal copy also reaches "
+        f"{SHARED_PROJECT_SKILLS}, so the personal copy also reaches "
         f"{', '.join(readers)}"
     )
 

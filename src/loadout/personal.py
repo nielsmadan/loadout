@@ -700,7 +700,7 @@ def personal_documents(
 
     held = bool(inputs.report.held)
     outputs: dict[Path, Output] = {}
-    for harness in ("claude", "droid", "pi"):
+    for harness in ("antigravity", "claude", "droid", "pi"):
         if found := parts.instructions.get(harness):
             texts = tuple(part.text for part in found)
             known = facts() if harness == "claude" else NO_FACTS

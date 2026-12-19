@@ -42,6 +42,7 @@ from .stealth_kits import (
     stealth_servers,
     stealth_skill_trees,
 )
+from .stealth_preset import STEALTH_PRESET
 
 STEALTH_TABLE = "stealth"
 KITS_KEY = "kits"
@@ -49,6 +50,7 @@ KITS_KEY = "kits"
 _SLICES = frozenset({"instructions", "mcp", "permissions", "skills"})
 
 STEALTH_SLICES: dict[str, frozenset[str]] = dict.fromkeys(KNOWN_HARNESSES, _SLICES)
+STEALTH_SLICES["antigravity"] = frozenset(STEALTH_PRESET["antigravity"])
 
 STEALTH_EXTRAS: dict[str, frozenset[str]] = {
     harness: frozenset(
@@ -227,6 +229,8 @@ def parse_targets(targets: list[str], path: Path) -> StealthSettings:
 def _reason(harness: str | None, key: str) -> str:
     if key == "mcp-permissions" and harness in (None, "claude"):
         return "Claude's MCP approvals are in `permissions`"
+    if harness == "antigravity" and key in {"permissions", "settings"}:
+        return "Antigravity's project permissions are managed by Antigravity outside the checkout"
     return _REFUSED_KEYS.get(key, "a stealth source does not render it")
 
 
@@ -274,6 +278,8 @@ def _refuse_key(path: Path, harness: str, key: str, value: object) -> None:
     if key in allowed:
         if key == "mcp" and value is not False:
             raise LoadoutError(f"{path}: {harness}.mcp: {_MCP_REFUSAL}")
+        return
+    if harness == "antigravity" and key == "permissions" and value is False:
         return
     raise LoadoutError(
         f"{path}: {harness}.{key} is refused in a stealth source: {_reason(harness, key)}"

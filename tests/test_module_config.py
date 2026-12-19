@@ -233,3 +233,16 @@ def test_an_opencode_plugin_lands_beside_the_generated_hooks_plugin(
     plugins = tmp_path / "xdg" / "opencode" / "plugins"
     assert (plugins / "tracker.ts").read_text(encoding="utf-8") == PLUGIN
     assert (plugins / "loadout-hooks.js").is_file()
+
+
+@pytest.mark.parametrize("name", ["Config.json", "Projects/my.json", "Plugins/p/plugin.json"])
+def test_antigravity_module_files_cannot_alias_private_state(tmp_path: Path, name: str) -> None:
+    root = build(tmp_path, "[antigravity]\n", {f"antigravity/{name}": "{}"})
+    with pytest.raises(LoadoutError, match="configuration manager"):
+        render_global(register(root))
+
+
+def test_antigravity_module_script_lands_beside_hooks(tmp_path: Path, fake_home: Path) -> None:
+    root = build(tmp_path, "[antigravity]\n", {"antigravity/scripts/guard.sh": "exit 0\n"})
+    write_all(register(root))
+    assert (fake_home / ".gemini/config/scripts/guard.sh").read_text() == "exit 0\n"

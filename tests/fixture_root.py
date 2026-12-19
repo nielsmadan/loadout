@@ -51,14 +51,21 @@ PROJECT_FOREIGN = {
 }
 
 
-def build_project_root(destination: Path) -> Path:
+def build_project_root(destination: Path, *, include_antigravity: bool = False) -> Path:
     directory = destination / "loadout"
     directory.mkdir(parents=True, exist_ok=True)
-    quoted = ", ".join(f'"{harness}"' for harness in PROJECT_HARNESSES)
+    other_harnesses = ", ".join(f'"{harness}"' for harness in PROJECT_HARNESSES)
+    quoted = f'"antigravity", {other_harnesses}' if include_antigravity else other_harnesses
+    policies = (
+        f"\n[servers.jina]\nharnesses = [{other_harnesses}]\n"
+        f"\n[servers.docs]\nharnesses = [{other_harnesses}]\n"
+        if include_antigravity
+        else ""
+    )
     kits = ", ".join(f'"{name}"' for name in PROJECT_KITS)
     fragments = ", ".join(f'"{name}"' for name in PROJECT_INSTRUCTIONS)
     (directory / "config.toml").write_text(
-        f"harnesses = [{quoted}]\nkits = [{kits}]\ninstructions = [{fragments}]\n",
+        f"harnesses = [{quoted}]\nkits = [{kits}]\ninstructions = [{fragments}]\n{policies}",
         encoding="utf-8",
     )
     for name in PROJECT_KITS:

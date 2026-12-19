@@ -15,6 +15,7 @@ on upstream documentation only.
 | Claude | **yes**: `model`, `effort`; `context: fork` + `agent` | Markdown + YAML frontmatter | `~/.claude/agents/`, `.claude/agents/` | `sonnet`, `opus`, `haiku`, `fable`, a full ID, `inherit` | `effort` |
 | Codex | no | **TOML** | `~/.codex/agents/*.toml`, `.codex/agents/*.toml` | an OpenAI model ID | `model_reasoning_effort` |
 | Cursor | no | Markdown + `key: value` frontmatter, read without YAML unquoting | `~/.cursor/agents/`, `.cursor/agents/` | `inherit` or a model ID | none; in the ID, `<id>[effort=high]` ([cursor.md](cursor.md#agents-subagents)) |
+| Antigravity | [Skill fields](antigravity.md#destinations) | Markdown + YAML frontmatter | `~/.gemini/config/agents/`, `.agents/agents/` | `inherit`, `flash`, `pro` | [no documented agent effort](antigravity.md#destinations) |
 | Devin | `model` is in the binary's skill field list; what it does was not observed | Markdown + YAML frontmatter | `${XDG_CONFIG_HOME:-~/.config}/devin/agents/`, `.devin/agents/` | Devin's names: a family such as `swe` or `opus`, or a full slug | none; a session option, and the agent loader rejects `effort` ([devin.md](devin.md#agents)) |
 | OpenCode | no | Markdown + YAML frontmatter | `~/.config/opencode/agents/`, `.opencode/agents/` | `provider/model-id` | none documented |
 | Droid | no | Markdown + YAML frontmatter ("custom droids") | `~/.factory/droids/`, `.factory/droids/` | `inherit`, a public model ID, `custom:<id>` | `reasoningEffort` |

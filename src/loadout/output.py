@@ -50,6 +50,7 @@ class Merged:
     format: Literal["toml", "json"] = "toml"
     # Owned only to be stripped (`$remove`): the harness writing one back is no edit.
     evicted: frozenset[str] = frozenset()
+    guard_new: frozenset[str] = frozenset()
 
     @property
     def guarded(self) -> frozenset[str]:

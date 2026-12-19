@@ -5,6 +5,9 @@ targets = ["~/stealth-fixture*"]
 name = "fixture"
 path = "."
 
+[antigravity]
+instructions = ["personal", "workflow"]
+
 [claude]
 instructions = ["personal", "workflow"]
 settings = "local"
@@ -27,3 +30,6 @@ instructions = ["workflow", "personal"]
 
 [pi]
 instructions = ["personal", "workflow"]
+
+[servers.docs]
+harnesses = ["claude", "codex", "cursor", "devin", "droid", "opencode", "pi"]

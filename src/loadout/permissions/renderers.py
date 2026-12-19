@@ -13,7 +13,9 @@ import tomlkit
 
 from ..adapters import render_opencode_adapter, render_pi_adapter
 from ..errors import LoadoutError
+from ..harnesses import ANTIGRAVITY_TRUST
 from ..hooks import (
+    render_antigravity_hooks,
     render_claude_hooks,
     render_codex_hooks,
     render_cursor_hooks,
@@ -29,6 +31,7 @@ from ..plugins import (
 from ..servers import (
     Server,
     is_http,
+    render_antigravity_servers,
     render_claude_global_servers,
     render_claude_project_servers,
     render_codex_servers,
@@ -40,7 +43,9 @@ from ..servers import (
 )
 from ..toml_paths import key_name, key_path, leaf_values, overlapping_keys
 from .rules import (
+    DECISIONS,
     MCP_SEED,
+    Decision,
     Rules,
     dedupe,
     exact_command,
@@ -71,7 +76,9 @@ CATEGORIES = ("allow", "deny", "ask")
 # a default: pi-permission-system merges the project `bash` map over the global
 # one, so an unstated `*` there would override the global catch-all. Devin writes
 # `Exec(*)` only for a stated default, in whichever list states it.
-CATCH_ALL_RENDERERS = frozenset({"devin", "devin-project", "opencode", "pi", "pi-project"})
+CATCH_ALL_RENDERERS = frozenset(
+    {"antigravity", "devin", "devin-project", "opencode", "pi", "pi-project"}
+)
 
 
 @dataclass(frozen=True)
@@ -156,6 +163,8 @@ class MergedJsonSpec:
 
     fn: Callable[[Rules, dict[str, Any]], dict[str, Any]]
     owns: frozenset[str]
+    reserved_settings: frozenset[str] = frozenset()
+    guard_new: bool = False
 
 
 @dataclass(frozen=True)
@@ -927,6 +936,86 @@ def render_devin_project(rules: Rules, base: dict[str, Any]) -> dict[str, Any]:
     return config
 
 
+ANTIGRAVITY_CATCH_ALL = "command(*)"
+_ANTIGRAVITY_WORD = r"[A-Za-z0-9_./:@%+=,-]+"
+_ANTIGRAVITY_PREFIX = re.compile(rf"{_ANTIGRAVITY_WORD}(?: {_ANTIGRAVITY_WORD})*")
+_ANTIGRAVITY_MCP = re.compile(r"[A-Za-z0-9._-]+/(?:[A-Za-z0-9._-]+|\*)")
+
+
+def antigravity_prefix(command: str) -> bool:
+    return (
+        not command.startswith(("=", "regex:"))
+        and _ANTIGRAVITY_PREFIX.fullmatch(command) is not None
+    )
+
+
+def antigravity_mcp_target(entry: str) -> bool:
+    return _ANTIGRAVITY_MCP.fullmatch(entry) is not None
+
+
+def _antigravity_shell_prefix(entry: str, decision: str) -> str | None:
+    prefix: str | None
+    if is_glob(entry):
+        if decision == "allow":
+            return None
+        prefix = devin_word_prefix(entry)
+    else:
+        prefix = prefix_form(entry, decision)
+    if prefix is not None and not antigravity_prefix(prefix):
+        raise LoadoutError(
+            f"antigravity: cannot render {decision} {entry!r} as a literal word prefix"
+        )
+    return prefix
+
+
+def _antigravity_check_default(rules: Rules, shell: Mapping[Decision, list[str]]) -> None:
+    if rules.default is None:
+        return
+    weaker = DECISIONS[: DECISIONS.index(rules.default)]
+    if any(shell[decision] for decision in weaker):
+        raise LoadoutError(
+            f'antigravity: shell.default = "{rules.default}" would override explicit shell '
+            "rules with a less restrictive decision; use explicit prefixes for the commands "
+            "that need review or denial"
+        )
+
+
+def render_antigravity(rules: Rules, content: dict[str, Any]) -> dict[str, Any]:
+    shell = {
+        decision: [
+            prefix
+            for entry in rules.shell(decision)
+            if (prefix := _antigravity_shell_prefix(entry, decision)) is not None
+        ]
+        for decision in DECISIONS
+    }
+    _antigravity_check_default(rules, shell)
+    for entry in rules.ask:
+        if not is_exact(entry) or rules.default in {"ask", "deny"}:
+            continue
+        command = exact_command(entry)
+        if command not in shell["ask"] and command not in shell["deny"]:
+            raise LoadoutError(
+                f"antigravity: cannot render exact ask {entry!r}; use a word prefix to keep "
+                "the command subject to review"
+            )
+    permissions: dict[str, list[str]] = {}
+    for decision in DECISIONS:
+        mcp = rules.mcp(decision)
+        if (
+            invalid := next((entry for entry in mcp if not antigravity_mcp_target(entry)), None)
+        ) is not None:
+            raise LoadoutError(
+                f"antigravity: cannot render MCP {decision} {invalid!r}; use server/tool or server/*"
+            )
+        permissions[decision] = dedupe(
+            [f"command({prefix})" for prefix in shell[decision]]
+            + [f"mcp({entry})" for entry in mcp]
+            + ([ANTIGRAVITY_CATCH_ALL] if rules.default == decision else [])
+        )
+    return {"permissions": permissions}
+
+
 PROJECT_CATEGORIES = ("allow", "ask", "deny")
 
 CODEX_PROJECT_DECISION = {"allow": "allow", "ask": "prompt", "deny": "forbidden"}
@@ -1052,6 +1141,17 @@ RENDERERS: dict[
     | MergedTomlSpec
     | MergedJsonSpec,
 ] = {
+    "antigravity": MergedJsonSpec(
+        render_antigravity,
+        frozenset({"permissions"}),
+        frozenset({ANTIGRAVITY_TRUST}),
+        guard_new=True,
+    ),
+    "antigravity-settings": MergedJsonSpec(
+        lambda _rules, _content: {}, frozenset(), frozenset({"permissions", ANTIGRAVITY_TRUST})
+    ),
+    "antigravity-hooks": DocumentJsonSpec(render_antigravity_hooks),
+    "antigravity-servers": DocumentJsonSpec(render_antigravity_servers),
     "claude": JsonSpec(render_claude),
     "claude-hooks": ValueSpec(render_claude_hooks),
     "codex-hooks": ValueSpec(render_codex_hooks),

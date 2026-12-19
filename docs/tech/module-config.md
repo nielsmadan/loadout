@@ -92,10 +92,14 @@ surfaces the difference.
 
 ## Other harnesses
 
-Claude, Cursor, Devin, Droid, OpenCode and Pi all have a global `module-config` entry, rooted at
-the harness's config directory (`~/.factory` for Droid, `~/.cursor` for Cursor, where user hooks
+Antigravity, Claude, Cursor, Devin, Droid, OpenCode and Pi all have a global `module-config` entry, rooted at
+the harness's config directory (`~/.gemini/config` for Antigravity, `~/.factory` for Droid, `~/.cursor` for Cursor, where user hooks
 run, `${XDG_CONFIG_HOME:-~/.config}/devin` for Devin, for hook scripts). Claude, OpenCode and Pi each exercise the mechanism
 differently — which is the point of it being harness-neutral rather than a Pi special case.
+
+Antigravity hook scripts can live in `module-config/antigravity/scripts/`. The global
+root reserves `config.json`, `projects/` and `plugins/`, including case variants, to
+protect [state managed by Antigravity](../reference/antigravity.md#permissions).
 
 **Claude's case is hook scripts.** The hooks slice registers a command *by path*
 (`~/.claude/hooks/enforce-fix-failures.sh`); module-config puts the file at that path. Two

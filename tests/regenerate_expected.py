@@ -59,7 +59,7 @@ def render_everything() -> dict[str, str]:
                 files[key] = content
 
     with tempfile.TemporaryDirectory() as directory:
-        root = build_project_root(Path(directory))
+        root = build_project_root(Path(directory), include_antigravity=True)
         for path, content in render_project(root).items():
             # A skill's supporting files are named rather than rendered, so the
             # expected tree holds their bytes: the comparison is about what lands

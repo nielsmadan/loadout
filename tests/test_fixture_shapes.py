@@ -14,6 +14,7 @@ import json
 from pathlib import Path
 
 from fixture_root import PROJECT_INSTRUCTIONS
+from loadout.harnesses import KNOWN_HARNESSES
 from loadout.manifest import MANIFEST_NAME, load_manifest
 from loadout.permissions.merge import merge_rules
 from loadout.permissions.rules import (
@@ -249,10 +250,22 @@ def test_the_project_hooks_fragment_declares_an_event_with_a_command() -> None:
     assert [
         hook
         for entries in document.values()
+        if isinstance(entries, list)
         for entry in entries
         for hook in entry.get("hooks", ())
         if hook.get("command")
     ], "no event carries a command"
+
+
+def test_antigravity_fixture_covers_named_hooks_and_word_prefix_policy() -> None:
+    hooks = json.loads((PROJECT_FIXTURES / "hooks.json").read_text(encoding="utf-8"))
+    guard = hooks["antigravity"]["project-guard"]
+    assert guard["enabled"] is False
+    assert guard["PreToolUse"][0]["matcher"] == "run_command|read_file"
+    assert guard["Stop"][0]["command"]
+    assert any(entry.endswith(" *") for entry in RULES.ask)
+    manifest = load_manifest(FIXTURE.parent / MANIFEST_NAME)
+    assert any(target.renderer == "antigravity" for target in manifest.permissions)
 
 
 GLOBAL_SERVER_RENDERERS = {"claude-servers", "codex-servers", "codex-config", "pi-servers"}
@@ -276,7 +289,7 @@ STEALTH_FIXTURE = Path(__file__).parent / "fixtures" / "stealth"
 
 def test_the_stealth_fixture_declares_every_harness_and_one_differing_fragment_order() -> None:
     manifest = load_stealth_manifest(STEALTH_FIXTURE)
-    assert manifest.harnesses == ("claude", "codex", "cursor", "devin", "droid", "opencode", "pi")
+    assert manifest.harnesses == tuple(sorted(KNOWN_HARNESSES))
     orders = {t.name: t.fragments for t in manifest.manifest.targets}
     assert len(set(orders.values())) == 2
 

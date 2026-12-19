@@ -20,6 +20,7 @@ from .kits import tree_hash
 SHARED_SKILLS = "~/.agents/skills"
 
 STARTS = {
+    "antigravity": "type /loadout",
     "claude": "type /loadout",
     "codex": "type $loadout",
     "cursor": "type /loadout",

@@ -9,6 +9,7 @@ from .errors import LoadoutError
 
 __all__ = [
     "ADAPTABLE_TYPES",
+    "ANTIGRAVITY_EVENTS",
     "CLAUDE_EVENTS",
     "CODEX_EVENTS",
     "CURSOR_EVENTS",
@@ -19,6 +20,7 @@ __all__ = [
     "cursor_hooks",
     "devin_hooks",
     "foreign_variables",
+    "render_antigravity_hooks",
     "render_claude_hooks",
     "render_codex_hooks",
     "render_cursor_hooks",
@@ -417,6 +419,55 @@ def render_devin_hooks(document: Mapping[str, Any]) -> dict[str, Any]:
     return devin_hooks(document)[0]
 
 
+ANTIGRAVITY_TOOL_EVENTS = frozenset({"PreToolUse", "PostToolUse"})
+ANTIGRAVITY_EVENTS = ANTIGRAVITY_TOOL_EVENTS | {
+    "SessionStart",
+    "PreInvocation",
+    "PostInvocation",
+    "Stop",
+}
+
+
+def _antigravity_handlers(event: str, entries: Any, label: str) -> list[Any]:
+    if not isinstance(entries, list):
+        raise LoadoutError(f"{label} must be a list")
+    if event not in ANTIGRAVITY_TOOL_EVENTS:
+        return entries
+    handlers: list[Any] = []
+    for group in entries:
+        if not isinstance(group, Mapping) or not isinstance(group.get("hooks"), list):
+            raise LoadoutError(f"{label} needs groups with a hooks list")
+        if not isinstance(group.get("matcher", ""), str):
+            raise LoadoutError(f"{label} matcher must be a string")
+        handlers.extend(group["hooks"])
+    return handlers
+
+
+def render_antigravity_hooks(document: Mapping[str, Any]) -> dict[str, Any]:
+    commands: dict[str, Any] = {}
+    for name, named in document.items():
+        label = f"antigravity: hook {name!r}"
+        if not isinstance(named, Mapping) or not name:
+            raise LoadoutError(f"{label} must be a named object of events")
+        if not isinstance(named.get("enabled", True), bool):
+            raise LoadoutError(f"{label} enabled must be a boolean")
+        for event, entries in named.items():
+            if event not in ANTIGRAVITY_EVENTS:
+                continue
+            handlers = _antigravity_handlers(event, entries, f"{label} {event}")
+            for handler in handlers:
+                if (
+                    not isinstance(handler, Mapping)
+                    or not isinstance(handler.get("command"), str)
+                    or not handler["command"].strip()
+                    or handler.get("type", "command") != "command"
+                ):
+                    raise LoadoutError(f"{label} {event} needs command handlers")
+            commands[f"{name}.{event}"] = [{"hooks": handlers}]
+    _reject_foreign_variables(commands, "antigravity")
+    return copy.deepcopy(dict(document))
+
+
 def adaptable_document(
     document: Mapping[str, Any], adaptable: frozenset[str] = ADAPTABLE_TYPES
 ) -> tuple[dict[str, Any], tuple[str, ...]]:
@@ -477,6 +528,7 @@ def adaptable_document(
 # 16 `CODEX_*` variables, all of them config-dir, auth or protocol. So this is
 # not a translation loadout declines to do; there is nothing to translate into.
 HARNESS_PREFIXES = {
+    "antigravity": "ANTIGRAVITY_",
     "claude": "CLAUDE_",
     "codex": "CODEX_",
     "cursor": "CURSOR_",

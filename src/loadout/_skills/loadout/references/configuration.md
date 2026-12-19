@@ -61,13 +61,13 @@ outside a known slice remain harness-owned and stay in place.
 | `mcp-permissions` | `permissions.toml` in a stealth source that targets the repository | `loadout/permissions.toml` | MCP policy from selected `permissions.toml` sources |
 | `mcp` | unsupported | `loadout/mcp.toml` | `mcp.toml` from selected sources |
 | `instructions` | unsupported | `loadout/config.toml` and `loadout/instructions/*.md` | manifest selection and `instructions/*.md` fragments |
-| `skills` | `skills/<name>.local/SKILL.md` in a stealth source, replacing the shared skill of that name | supported for `claude`, `codex`, `cursor`, `devin`, `droid`, `opencode`, `pi` via `loadout/skills/<name>/SKILL.md` | `skills/<name>/SKILL.md` from selected sources |
-| `agents` | unsupported | supported for `claude`, `codex`, `cursor`, `devin`, `droid`, `opencode`, `pi` via `loadout/agents/<name>.md` | `agents/<name>.md` from selected sources |
-| `settings` | unsupported | supported for `claude`, `devin`, `droid`, `opencode` via `loadout/settings/<harness>.json` | supported for `claude`, `cursor`, `devin`, `droid`, `opencode` via `settings/<name>.json` fragments, and for Pi only when `[pi]` also declares `plugins`; Codex uses `defaults` |
+| `skills` | `skills/<name>.local/SKILL.md` in a stealth source, replacing the shared skill of that name | supported for `antigravity`, `claude`, `codex`, `cursor`, `devin`, `droid`, `opencode`, `pi` via `loadout/skills/<name>/SKILL.md` | `skills/<name>/SKILL.md` from selected sources |
+| `agents` | unsupported | supported for `antigravity`, `claude`, `codex`, `cursor`, `devin`, `droid`, `opencode`, `pi` via `loadout/agents/<name>.md` | `agents/<name>.md` from selected sources |
+| `settings` | unsupported | supported for `claude`, `devin`, `droid`, `opencode` via `loadout/settings/<harness>.json` | supported for `antigravity`, `claude`, `cursor`, `devin`, `droid`, `opencode` via `settings/<name>.json` fragments, and for Pi only when `[pi]` also declares `plugins`; Codex uses `defaults` |
 | `defaults` | unsupported | unsupported | Codex top-level and nested settings via `defaults/<name>.json` fragments |
-| `hooks` | unsupported | Cursor, Devin and Droid via `loadout/hooks.json` | `hooks/<name>.json` fragments selected by harnesses offering hooks |
+| `hooks` | unsupported | Antigravity, Cursor, Devin and Droid via `loadout/hooks.json` | `hooks/<name>.json` fragments selected by harnesses offering hooks |
 | `plugins` | unsupported | Droid via `loadout/plugins.json` | `plugins/<name>.json` fragments selected by harnesses offering plugins |
-| `module-config` | unsupported | unsupported | supported for `claude`, `cursor`, `devin`, `droid`, `opencode`, `pi` via `module-config/<harness>/<relative path>`; Codex unsupported |
+| `module-config` | unsupported | unsupported | supported for `antigravity`, `claude`, `cursor`, `devin`, `droid`, `opencode`, `pi` via `module-config/<harness>/<relative path>`; Codex unsupported |
 | `kits` | unsupported | the `kits` list and vendored copies under `loadout/kits/` | definitions under `kits/<name>/` in selected sources |
 | `harnesses` | unsupported | `harnesses` in `loadout/config.toml` | declared harness blocks |
 | `profiles` | unsupported | unsupported | `loadout.toml` plus `<profile>.toml` files |
@@ -86,7 +86,7 @@ cannot bypass a scope-widening confirmation.
 For personal and project requests, read `harnesses` from `<repo>/loadout/config.toml`. The personal
 permission tier uses the same configured harness list as project scope.
 
-For global requests, read top-level harness blocks named `[claude]`, `[codex]`, `[cursor]`,
+For global requests, read top-level harness blocks named `[antigravity]`, `[claude]`, `[codex]`, `[cursor]`,
 `[devin]`, `[droid]`, `[opencode]`, and `[pi]` after profile inheritance. `[all]` supplies defaults but never
 declares a harness. Harness membership selects the known preset destinations.
 
@@ -118,17 +118,26 @@ slices and the harness's own keys; `loadout/settings/claude.json`, `devin.json`,
 Devin's `read_config_from`, and sync renders the file from it plus
 the slices. It is the whole of those keys, not a delta: a key missing from it is dropped from the
 output. Without one, sync keeps those keys from the file on disk, so before creating one, copy
-into it every key of the current file that no slice writes. Codex, Cursor and Pi have no project
+into it every key of the current file that no slice writes. Antigravity, Codex, Cursor and Pi have no project
 settings source: Cursor reads only permissions from `.cursor/cli.json`. Init writes the settings source gitignored when the file it adopted was untracked, so check whether Git ignores it before calling a change there shared.
 
-Project MCP server definitions reach Claude, Cursor, Devin (`.devin/mcp_config.json`), Droid,
+Project MCP server definitions reach Antigravity (`.agents/mcp_config.json`), Claude, Cursor, Devin (`.devin/mcp_config.json`), Droid,
 OpenCode and Pi (`.pi/mcp.json`). Codex
 project scope writes no server config; a stealth source writes Codex servers. Global MCP server definitions render
-for all seven configured harnesses. Claude's output owns only `mcpServers` in `.claude.json`; Droid
+for all eight configured harnesses. Claude's output owns only `mcpServers` in `.claude.json`; Droid
 writes `.factory/mcp.json`.
 
-Project skills reach all seven harnesses. Codex reads `.agents/skills`, and so do Cursor, Devin,
+Project skills reach all eight harnesses. Antigravity and Codex read `.agents/skills`, and so do Cursor, Devin,
 OpenCode and Pi.
+
+For `antigravity` (agy 1.6.0+), put model and review mode in the global `[antigravity]`
+settings fragment. Keep trust local. Use global permissions only. A command prefix can
+match extra arguments, even with anchored regex tokens. Leave plugin enablement to agy.
+Exclude Antigravity from servers requiring `auth_env_var`. Never inline a secret as a workaround.
+Global instructions, skills, agents, MCP, hooks and module files live under `~/.gemini/config/`.
+The CLI settings file lives in `~/.gemini/antigravity-cli/`. Projects share `AGENTS.md`
+and `.agents/skills/` with Codex. Keep skill bytes identical. Review `.agents/hooks.json`
+before a headless run. Project agents in `.agents/agents/` may need workspace trust.
 
 Cursor has no ask list. An `ask` entry is left to Cursor's `approvalMode`, and an `allow` that
 would also cover an `ask` is not rendered for Cursor, so that command still prompts there. Tell
@@ -184,7 +193,7 @@ the same server.
 
 Global module configuration is copied byte-for-byte from
 `module-config/<harness>/<relative path>` to that harness's configuration directory. Claude, Cursor,
-Devin, Droid, OpenCode and Pi offer this slice; Codex does not. The relative path is authored by the module and must not
+Antigravity, Devin, Droid, OpenCode and Pi offer this slice; Codex does not. The relative path is authored by the module and must not
 be derived from its package name. An OpenCode plugin's `.ts` file belongs here rather than under
 `plugins`, which renders enablement OpenCode has no list for.
 
@@ -253,7 +262,7 @@ one section. Before deleting the repeat from a fragment, find every harness bloc
 no other harness loses the rule, and apply the deletion only once the user approves.
 
 Agents (subagents) are `agents/<name>.md` in a global source, or `loadout/agents/<name>.md` in a
-project, and reach every configured harness: Claude, Codex (as TOML), Cursor, Devin, Droid (as a
+project, and reach every configured harness: Antigravity, Claude, Codex (as TOML), Cursor, Devin, Droid (as a
 custom droid), OpenCode and Pi (which needs the `pi-subagents` package). The frontmatter takes `description`
 (required), an optional `name` equal to the file name, `model` and `effort`; the body is the
 agent's instructions, with `::: <harness>` and `::: !<harness>` sections. `model` is `inherit` or a
@@ -261,7 +270,7 @@ per-harness map, one indented `<harness>: <model>` line each; a harness left out
 parent's model, and OpenCode's needs the `provider/model-id` form. A single model name for every
 harness is an error, because no name means the same model everywhere. `effort` is one of `off`,
 `minimal`, `low`, `medium`, `high`, `xhigh`, `max`, translated per harness (a missing level becomes
-the nearest lower one, with a note; Cursor, Devin and OpenCode have no effort, and Cursor takes it
+the nearest lower one, with a note; Antigravity, Cursor, Devin and OpenCode have no effort, and Cursor takes it
 in the model, as `cursor: <model>[effort=high]`), or a per-harness map written verbatim. Anything
 harness-specific, such as Claude's `tools`, goes in a block keyed by that harness; Droid's `droid:`
 block takes only `tools`, `mcpServers` and `version`, and any other key is refused because Droid
@@ -346,7 +355,7 @@ message (or says `overlays.toml` cannot be read). Then use `loadout stealth`, `-
 2. Edit the stealth folder, never the files it renders. Its source layout is a global source's:
    `instructions/<name>.md`, `permissions.toml`, `mcp.toml`, `skills/` and `settings/<name>.json`
    (Claude and Droid), named in its `loadout.toml`. The rendered files are
-   `CLAUDE.local.md`, `.claude/settings.local.json`, `.claude/skills/`, `.codex/config.toml`,
+   `.agents/AGENTS.md`, `.agents/mcp_config.json`, `CLAUDE.local.md`, `.claude/settings.local.json`, `.claude/skills/`, `.codex/config.toml`,
    `.codex/rules/<name>.rules`, `.agents/skills/`, `.cursor/rules/<name>.mdc`, `.cursor/cli.json`,
    `.cursor/mcp.json`, `.cursor/skills/`, `.devin/rules/<name>.md`, `.devin/config.local.json`,
    `.devin/mcp_config.local.json`, `.devin/skills/`, `.factory/AGENTS.md`, `.factory/mcp.json`,

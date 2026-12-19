@@ -67,9 +67,14 @@ class SliceOutput:
 DIRECTORY_SLICES = ("skills", "agents")
 # Factory calls its subagents droids, and keeps them in a folder of that name.
 DROID_AGENTS_DIRECTORY = "droids"
+ANTIGRAVITY_CONFIG = "~/.gemini/config"
+ANTIGRAVITY_SETTINGS = "~/.gemini/antigravity-cli/settings.json"
+ANTIGRAVITY_TRUST = "trustedWorkspaces"
+SHARED_PROJECT_SKILLS = ".agents/skills"
 # The harnesses that read the cross-harness `.agents/skills` folder, at both scopes.
-SHARED_SKILL_READERS = ("codex", "cursor", "devin", "opencode", "pi")
+SHARED_SKILL_READERS = ("antigravity", "codex", "cursor", "devin", "opencode", "pi")
 DISPLAY_NAMES = {
+    "antigravity": "Antigravity",
     "claude": "Claude",
     "codex": "Codex",
     "cursor": "Cursor",
@@ -91,6 +96,27 @@ CLAUDE_IMPORTS: dict[str, frozenset[str]] = {
 # look right and are not — see docs/reference/overview.md, which records how each
 # was verified. Keeping them here means a manifest never spells one out.
 GLOBAL_PRESET: dict[str, dict[str, SliceOutput]] = {
+    "antigravity": {
+        "skills": SliceOutput(destination=f"{ANTIGRAVITY_CONFIG}/skills"),
+        "agents": SliceOutput(destination=f"{ANTIGRAVITY_CONFIG}/agents"),
+        "instructions": SliceOutput(destination=f"{ANTIGRAVITY_CONFIG}/AGENTS.md"),
+        "module-config": SliceOutput(destination=ANTIGRAVITY_CONFIG),
+        "permissions": SliceOutput(renderer="antigravity", destination=ANTIGRAVITY_SETTINGS),
+        "settings": SliceOutput(
+            renderer="antigravity-settings",
+            destination=ANTIGRAVITY_SETTINGS,
+            takes_settings=True,
+            preserve=(ANTIGRAVITY_TRUST,),
+        ),
+        "hooks": SliceOutput(
+            renderer="antigravity-hooks",
+            destination=f"{ANTIGRAVITY_CONFIG}/hooks.json",
+            source_slice="hooks",
+        ),
+        "mcp": SliceOutput(
+            renderer="antigravity-servers", destination=f"{ANTIGRAVITY_CONFIG}/mcp_config.json"
+        ),
+    },
     "claude": {
         "skills": SliceOutput(destination="${CLAUDE_CONFIG_DIR:-~/.claude}/skills"),
         "agents": SliceOutput(destination="${CLAUDE_CONFIG_DIR:-~/.claude}/agents"),
@@ -369,6 +395,7 @@ _DROID_MODEL_KEYS = (
 # Every slice that writes the file with its settings fragment, so the keys are covered with
 # `permissions = false` too.
 MODEL_KEYS: dict[str, tuple[str, ...]] = {
+    "antigravity-settings": ("model",),
     "claude": _CLAUDE_MODEL_KEYS,
     "claude-hooks": _CLAUDE_MODEL_KEYS,
     "claude-plugins": _CLAUDE_MODEL_KEYS,

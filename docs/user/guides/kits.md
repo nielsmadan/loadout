@@ -62,7 +62,7 @@ kits/python/
 ```
 
 Every file is optional. The kit directory name is the name projects use. `hooks.json`
-reaches Cursor, Devin and Factory Droid, the harnesses with project hooks, and `plugins.json`
+reaches Antigravity, Cursor, Devin and Factory Droid, the harnesses with project hooks, and `plugins.json`
 reaches Factory Droid only.
 
 A skill in a directory kit can share a Markdown block from the kit's `partials/` directory.

@@ -224,9 +224,10 @@ def test_holds_stealth_source_tells_a_stealth_source_from_a_global_manifest(tmp_
     assert not holds_stealth(tmp_path / "scalar")
 
 
-def test_every_harness_allows_the_same_slices_and_only_claude_and_droid_take_settings() -> None:
+def test_stealth_slice_and_settings_availability() -> None:
     assert {h: sorted(s) for h, s in STEALTH_SLICES.items()} == {
-        h: ["instructions", "mcp", "permissions", "skills"] for h in STEALTH_SLICES
+        **{h: ["instructions", "mcp", "permissions", "skills"] for h in STEALTH_SLICES},
+        "antigravity": ["instructions", "mcp", "skills"],
     }
     assert sorted(h for h, extras in STEALTH_EXTRAS.items() if "settings" in extras) == [
         "claude",

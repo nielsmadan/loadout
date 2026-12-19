@@ -4,9 +4,7 @@ Harness configuration divides into eight kinds — **settings, instructions, per
 mcp, plugins, skills, agents**. Each harness stores them in a different place, and the boundaries
 between them differ too: what is one file on one harness is three on another.
 
-**Antigravity is recorded here but is not a target** — loadout emits nothing for it, per
-[0012](../decisions/0012-antigravity-is-dropped-until-it-matures.md). Its column stays because
-the verified negatives below are precisely what a decision to re-add would have to overturn.
+Antigravity entries were rechecked 2026-12-20 against [agy 1.6.1](antigravity.md).
 
 Cursor CLI was added 2026-11-08 and has a Summary column only; its per-kind detail is in
 [cursor.md](cursor.md), against the 2026.11.05 bundle.
@@ -46,8 +44,8 @@ filename in another harness proves nothing.
 | hooks | ✓ declarative | ✓ declarative | ✓ declarative | ✓ declarative | ✓ declarative | ✓ **in code** | ✓ **in code** | ✓ declarative |
 | mcp | ✓ CLI only | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | plugins | ✓ | ✓ | ✓ app-installed | ✓ account-installed | ✓ | ✓ npm | ✓ | ✓ |
-| skills | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ project only |
-| agents | ✓ | ✓ TOML | ✓ | ✓ | ✓ | ✓ | ✓ via `pi-subagents` | not verified |
+| skills | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| agents | ✓ | ✓ TOML | ✓ | ✓ | ✓ | ✓ | ✓ via `pi-subagents` | ✓ |
 
 Four structural facts fall out of the detail below, and each matters more than any individual
 path.
@@ -63,13 +61,13 @@ while keeping hooks and MCP definitions separate. Codex splits settings (`config
 permissions (`rules/`) and hooks (`hooks.json`) into three. Pi splits them four ways. Any design
 assuming one slice ↔ one file is wrong on four of six harnesses.
 
-**All seven supported harnesses have hooks; five declare them and two register them in code.**
-Claude, Codex, Cursor, Devin and Droid take a JSON document of events. OpenCode and Pi have no hooks *file*, which is
+**All eight supported harnesses have hooks; six declare them and two register them in code.**
+Antigravity, Claude, Codex, Cursor, Devin and Droid take a JSON document of events. OpenCode and Pi have no hooks *file*, which is
 not the same as having no hooks — both expose a documented event API that a TypeScript
 plugin/extension subscribes to, and Pi's is larger than Claude's.
 
 **Only Claude and OpenCode have a verified machine-wide managed tier.** Droid's is not verified;
-Codex, Pi and Antigravity have none.
+See the managed tier table for the earlier binary scans.
 
 ## What loadout writes is narrower than this page, and the preset is not a capability map
 
@@ -106,7 +104,7 @@ a false gap when read together.
 Both halves are now closed, in the direction the vocabulary always meant. The policy slice renamed
 to **`mcp-permissions`** — its outputs already said so (`mcp-permissions.json`,
 `mcp-permissions.toml`) — which freed `mcp` for what the table below, and every upstream document,
-already meant by it: server definitions. `mcp` now renders `<source>/mcp.toml` to nine of the ten
+already meant by it: server definitions. `mcp` now renders `<source>/mcp.toml` to fifteen of the sixteen
 harness/scope destinations, all but Codex's project scope; see [servers.md](../tech/servers.md) for the
 slice — the format, why Pi's project destination is `.pi/mcp.json`, why Codex's project source
 has none (only a stealth source writes one), and how Claude's global entry co-owns `.claude.json`.
@@ -134,7 +132,7 @@ Four of the six harnesses recorded here read a shared, harness-neutral directory
 
 | slice | Claude | Codex | Droid | OpenCode | Pi | Antigravity |
 |---|---|---|---|---|---|---|
-| skills | | `~/.agents/skills/`, `.agents/skills/` | | `~/.agents/skills/`, `.agents/skills/` | `~/.agents/skills/`, `.agents/skills/` | `.agents/skills/`, `.agents/skills.json` |
+| skills | | `~/.agents/skills/`, `.agents/skills/` | | `~/.agents/skills/`, `.agents/skills/` | `~/.agents/skills/`, `.agents/skills/` | `~/.agents/skills/`, `.agents/skills/`, `.agents/skills.json` |
 | plugins | | `~/.agents/plugins/`, `.agents/plugins/` | | | | `.agents/plugins/` |
 | instructions | | | | | | `.agents/rules/` |
 | hooks | | | | | | `.agents/hooks.json` |
@@ -149,7 +147,7 @@ is the broadest adopter, with `rules/`, `hooks.json`, `plugins/`, `skills/`, `sk
 `agents/` beneath it.
 
 The practical consequence for the skills slice: writing `~/.agents/skills/<name>/` once serves
-Codex, OpenCode and Pi, and `.agents/skills/` serves Codex, OpenCode, Pi and Antigravity at project
+Antigravity, Codex, Cursor, Devin, OpenCode and Pi, and `.agents/skills/` serves the same readers at project
 scope (OpenCode's project row corrected 2026-08-16 from upstream) — leaving only Claude and Droid
 needing their own directories. Loadout's project preset writes Codex's skills there, and
 Cursor's, Devin's, OpenCode's and Pi's too when their rendered copies are byte-identical to Codex's. Pi can
@@ -181,7 +179,7 @@ Observed top-level keys, to show how little the vocabularies overlap:
 - **OpenCode** — `$schema`, `model`, `provider`, `permission`, `mcp`
 - **Pi** — `lastChangelogVersion`, `theme`, `defaultProvider`, `defaultModel`,
   `defaultThinkingLevel`, `enabledModels`, `packages`
-- **Antigravity** — `~/.gemini/antigravity-cli/settings.json` held only `permissions`
+- **Antigravity** — `~/.gemini/antigravity-cli/settings.json` includes `permissions`, `model` and `trustedWorkspaces`
 
 Pi's `lastChangelogVersion` is present in the file but is not part of its settings vocabulary:
 verified negative against Pi 0.84.1's shipped `docs/settings.md` **All Settings** enumeration.
@@ -193,8 +191,7 @@ from the live destination and refuses it in a versioned settings fragment.
 different vocabularies (`opus` vs `openrouter/deepseek/deepseek-v4-flash-0731`), so even that one
 does not translate.
 
-`~/.gemini/settings.json` also exists but was **empty** on this machine, so its schema and its
-relationship to the `antigravity-cli/` one are unverified.
+`~/.gemini/settings.json` belongs to Gemini CLI ([migration evidence](antigravity.md#destinations)).
 
 ## instructions
 
@@ -205,7 +202,7 @@ relationship to the `antigravity-cli/` one are unverified.
 | Droid | `~/.factory/AGENTS.md` | `AGENTS.md` |
 | OpenCode | `~/.config/opencode/AGENTS.md` | `AGENTS.md`; also `CLAUDE.md`, `opencode.md` |
 | Pi | `~/.pi/agent/AGENTS.md` | `AGENTS.md` |
-| Antigravity | `~/.gemini/GEMINI.md` | `.agents/rules/` |
+| Antigravity | `~/.gemini/config/AGENTS.md` | `AGENTS.md`, `.agents/rules/` |
 
 **OpenCode has two mechanisms and they are not alternatives.** The table row is the global rules
 document — upstream: *"You can also have global rules in a `~/.config/opencode/AGENTS.md` file.
@@ -248,7 +245,7 @@ stripped before the content is injected into Claude's context."* For a `CLAUDE.m
 | Droid | `~/.factory/settings.json` → command lists | `.factory/settings.json` → command lists |
 | OpenCode | `~/.config/opencode/opencode.json` → `permission` | `opencode.json` → `permission` |
 | Pi | `~/.pi/agent/extensions/pi-permission-system/config.json` | `.pi/extensions/pi-permission-system/config.json` |
-| Antigravity | `~/.gemini/antigravity-cli/settings.json` → `permissions` | none known |
+| Antigravity | `~/.gemini/antigravity-cli/settings.json` → `permissions` | `~/.gemini/config/projects/<id>.json` ([evidence](antigravity.md#permissions)) |
 
 Matcher semantics, pattern shapes and resolution order are
 in the per-harness pages — do not re-derive them from these paths.
@@ -382,7 +379,7 @@ event mapping, what each can and cannot express, and the payload fields neither 
 | Droid | `~/.factory/mcp.json` → `mcpServers` | `.factory/mcp.json` → `mcpServers` |
 | OpenCode | `~/.config/opencode/opencode.json` → `mcp` | `opencode.json` → `mcp` |
 | Pi | `~/.pi/agent/mcp.json` | `.pi/mcp.json` |
-| Antigravity | `~/.gemini/config/mcp_config.json` | |
+| Antigravity | `~/.gemini/config/mcp_config.json` | `.agents/mcp_config.json` |
 
 **Pi 1.4.0 has built-in MCP.** Its shipped `docs/mcp.md`: "Pi reads user-level servers from
 `~/.pi/agent/mcp.json` and project servers from `.pi/mcp.json`. Project configuration is read only
@@ -448,7 +445,7 @@ What loadout renders from one portable reference, and what it reports instead of
 | Droid | `~/.factory/skills/<name>/` | `.factory/skills/<name>/` |
 | OpenCode | `~/.config/opencode/skills/<name>/`, `~/.claude/skills/`, `~/.agents/skills/` | `.opencode/skills/`, `.claude/skills/`, `.agents/skills/` |
 | Pi | `~/.pi/agent/skills/`, `~/.agents/skills/` | `.pi/skills/`, `.agents/skills/` |
-| Antigravity | **none** | `.agents/skills/`, `.agents/skills.json` |
+| Antigravity | `~/.gemini/config/skills/`, `~/.agents/skills/`, `~/.gemini/skills/`, `~/.gemini/antigravity-cli/skills/` | `~/.agents/skills/`, `.agents/skills/`, `.agents/skills.json` |
 
 Codex scans `.agents/skills` from the current directory through the repository root and also
 reads the user-scoped `~/.agents/skills`. Verified against the
@@ -490,21 +487,18 @@ are unique across all locations"* — which reads as "duplicates are your proble
 precedence rule. Treated as unverified until a probe settles it; see
 [scopes.md](../scopes.md#still-open).
 
-**Antigravity has no global skills directory** — a verified negative rather than a blank. The
-1.1.11 binary contains no home-relative skills path of any kind: no `~/.agents/`, no
-`~/.gemini/**/skills`. Every skills path in it is project-relative `.agents/skills/` or its own
-bundled `assets/external/skills/` and `antigravity-cli/builtin/skills/`.
+[Antigravity 1.6.1](antigravity.md#runtime-evidence) discovered all four personal locations.
 
-Every other harness has its own skills directory at global scope, so `~/.agents/skills/` is an
+Every harness has its own skills directory at global scope, so `~/.agents/skills/` is an
 *additional* location for Codex, OpenCode and Pi rather than the only one. At project scope the
 reverse holds: `.agents/skills/` is the only option for Codex and Antigravity, while OpenCode and
 Pi — which both read it — have `.opencode/skills/` and `.pi/skills/` as alternatives.
 
-All seven have a skills mechanism. An earlier draft of this page recorded Pi and Antigravity as
+All eight have a skills mechanism. An earlier draft of this page recorded Pi and Antigravity as
 having none, on the evidence that no skills were *installed* for them on this machine — a
 mistake, and exactly the inference the never-generalise rule forbids.
 
-Pi's shipped `docs/skills.md` is the most explicit of the seven and worth reading directly. Two
+Pi's shipped `docs/skills.md` is the most explicit of the eight and worth reading directly. Two
 details from it that no other harness documents:
 
 - Discovery differs by directory. In `~/.pi/agent/skills/` and `.pi/skills/`, a bare root `.md`
@@ -570,6 +564,7 @@ Subagents: a named prompt with its own model that the main agent delegates to.
 
 | harness | global | project | format | identity |
 |---|---|---|---|---|
+| Antigravity | `~/.gemini/config/agents/` | `.agents/agents/` | Markdown + frontmatter | `name` |
 | Claude | `~/.claude/agents/` | `.claude/agents/` | Markdown + frontmatter | `name` |
 | Codex | `~/.codex/agents/` | `.codex/agents/` | TOML, body in `developer_instructions` | `name` |
 | Droid | `~/.factory/droids/` | `.factory/droids/` | Markdown + frontmatter | `name`, file name if absent |
@@ -594,7 +589,7 @@ Distinct from both plugins (enablement) and settings (the harness's own file): t
 configuration an installed module reads for itself. Pi fixes the directory and leaves the
 filename to each module, so there are two shapes in use and neither is derivable from a
 module's name. Enumerated, with the verified negatives, in
-[module-config.md](../tech/module-config.md); loadout renders it at global scope for Claude, Droid,
+[module-config.md](../tech/module-config.md); loadout renders it at global scope for Antigravity, Claude, Cursor, Devin, Droid,
 OpenCode and Pi.
 
 ## Managed / enterprise tier
@@ -606,7 +601,7 @@ OpenCode and Pi.
 | Droid | not verified | Factory documentation and Droid 0.218.2 inspection did not establish this tier |
 | Codex | none | 0 references, no `/Library` path |
 | Pi | none | 0 references |
-| Antigravity | none | 0 references |
+| Antigravity | unverified for 1.6.1 | 0 references in the 1.1.11 scan |
 
 Only Claude has an explicit managed-settings mechanism. OpenCode has the directory but no
 `managed-settings`-style naming, so what it reads there is unverified.
@@ -615,13 +610,8 @@ Only Claude has an explicit managed-settings mechanism. OpenCode has the directo
 
 Each is a real gap, not a judgement that the feature is absent:
 
-- `~/.gemini/settings.json` schema — the file was empty on this machine, and its relationship to
-  `~/.gemini/antigravity-cli/settings.json` is unknown.
-- Plugin **enablement** mechanism for Antigravity. It has a marketplace and did not reveal how a
-  plugin is switched on. (Codex's was established on 2026-08-10 and is in the plugins table
-  above.)
 - What OpenCode reads from `/Library/Application Support/opencode/`.
-- Project-scope paths for mcp on Pi and Antigravity, and for hooks on Codex, OpenCode and Pi.
+- Project-scope paths for mcp on Pi, and for hooks on Codex, OpenCode and Pi.
 - Whether Codex's `~/.agents/plugins/` is read at global scope or only resolved as a marketplace
   script path.
 - Droid's machine-wide managed tier. Factory documents an org-managed settings layer

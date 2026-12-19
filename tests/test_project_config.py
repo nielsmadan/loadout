@@ -21,9 +21,9 @@ def test_parses_the_harness_list(tmp_path: Path) -> None:
     assert load_project_config(path) == ProjectConfig(harnesses=("claude", "codex"))
 
 
-def test_known_harnesses_are_the_seven_supported_names() -> None:
+def test_known_harnesses_are_the_eight_supported_names() -> None:
     assert (
-        frozenset({"claude", "codex", "cursor", "devin", "droid", "opencode", "pi"})
+        frozenset({"antigravity", "claude", "codex", "cursor", "devin", "droid", "opencode", "pi"})
         == KNOWN_HARNESSES
     )
 

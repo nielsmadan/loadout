@@ -149,7 +149,11 @@ def test_live_roots_expand_using_supplied_home() -> None:
     roots = live_roots(
         Path("/isolated/home"), {"CLAUDE_CONFIG_DIR": "~/custom", "XDG_CONFIG_HOME": "~/xdg"}
     )
-    assert roots[0].source == Path("/isolated/home/custom")
+    assert {m.source for m in roots if m.harnesses == ("antigravity",)} == {
+        Path("/isolated/home/.gemini/config"),
+        Path("/isolated/home/.gemini/antigravity-cli/settings.json"),
+    }
+    assert any(m.source == Path("/isolated/home/custom") for m in roots)
     assert any(m.source == Path("/isolated/home/custom/.claude.json") for m in roots)
     assert any(m.source == Path("/isolated/home/.factory") for m in roots)
     relocated = live_roots(Path("/isolated/home"), {"FACTORY_HOME_OVERRIDE": "~/factory-home"})

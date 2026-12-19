@@ -57,6 +57,14 @@ RUNTIME_FILES = frozenset(
 )
 # Written by the OS into any folder, never by a harness.
 UNMANAGED_NAMES = frozenset({".DS_Store"})
+ANTIGRAVITY_MODULE_RESERVED = ("config.json", "projects", "plugins")
+
+
+def antigravity_private_paths(config: Path, settings: Path) -> tuple[Path, ...]:
+    return tuple(
+        path.resolve()
+        for path in (settings, *(config / name for name in ANTIGRAVITY_MODULE_RESERVED))
+    )
 
 
 def dot_entry(name: str) -> bool:

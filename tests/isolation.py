@@ -4,6 +4,8 @@ and the benchmark helpers clear the same ones, so neither can reach a real confi
 from __future__ import annotations
 
 HARNESS_VARIABLES = (
+    "ANTIGRAVITY_GEMINI_DIR",
+    "GEMINI_HOME",
     "CLAUDE_CONFIG_DIR",
     "CODEX_HOME",
     "CURSOR_CONFIG_DIR",

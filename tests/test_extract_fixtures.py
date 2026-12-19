@@ -45,6 +45,7 @@ EXPECTED = Path(__file__).parent / "fixtures" / "expected"
 # [claude] block writes Claude's settings.json, held under destinations/.
 GLOBAL_DESTINATIONS = {"settings.json": "claude"}
 GLOBAL_RENDERERS = {
+    "antigravity.json": "antigravity",
     "claude.json": "claude",
     "claude-mcp.json": "claude-mcp-permissions",
     "codex.rules": "codex",

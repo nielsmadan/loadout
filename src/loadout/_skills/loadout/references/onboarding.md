@@ -51,7 +51,8 @@ left to keep. Each verdict (`allow`, `ask`, `deny`) keeps its list:
 `[shell]` and `[mcp]` entries are not Claude's alone: they render for every configured harness
 that can express them. An exact entry renders for Claude, Cursor, Devin, OpenCode and Pi, while
 Codex and Droid leave an exact `allow` or `ask` to their own approval and treat an exact `deny` as a
-prefix. Cursor has no `ask` at all: it leaves one to its `approvalMode` and drops an `allow` covering
+prefix. Antigravity also skips exact allows and widens exact denies. It requires a covering
+review or denial for an exact ask. Cursor has no `ask` at all: it leaves one to its `approvalMode` and drops an `allow` covering
 it. Devin has no glob: it drops an `allow` glob and widens an `ask` or `deny` glob to the words
 before its `*`, and it drops an `allow` that falls inside an `ask`. Tell the user which harnesses
 each moved rule now reaches.

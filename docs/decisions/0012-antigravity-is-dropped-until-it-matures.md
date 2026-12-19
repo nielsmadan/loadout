@@ -1,6 +1,6 @@
 # 0012 — Antigravity is dropped until it matures
 
-**Status:** accepted (2026-08-10). Reverses the inclusion of `antigravity` as a target harness;
+**Status:** superseded by [0066](0066-antigravity-returns.md). Originally accepted (2026-08-10). Reverses the inclusion of `antigravity` as a target harness;
 `docs/reference/antigravity.md` and the Antigravity column in
 [config.md](../reference/config.md) are kept as a record of what was verified.
 

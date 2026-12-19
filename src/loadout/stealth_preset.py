@@ -7,12 +7,17 @@ from pathlib import Path, PurePosixPath
 from typing import Any
 
 from .composition import HEADER
-from .harnesses import SliceOutput
+from .harnesses import SHARED_PROJECT_SKILLS, SliceOutput
 from .json_paths import JsonPath
 
 CLAUDE_LOCAL = "CLAUDE.local.md"
 
 STEALTH_PRESET: dict[str, dict[str, SliceOutput]] = {
+    "antigravity": {
+        "instructions": SliceOutput(output=".agents/AGENTS.md"),
+        "mcp": SliceOutput(output=".agents/mcp_config.json"),
+        "skills": SliceOutput(output=SHARED_PROJECT_SKILLS),
+    },
     "claude": {
         "instructions": SliceOutput(output=CLAUDE_LOCAL),
         "permissions": SliceOutput(output=".claude/settings.local.json"),
@@ -22,7 +27,7 @@ STEALTH_PRESET: dict[str, dict[str, SliceOutput]] = {
         "instructions": SliceOutput(output=".codex/config.toml"),
         "mcp": SliceOutput(output=".codex/config.toml"),
         "permissions": SliceOutput(output=".codex/rules"),
-        "skills": SliceOutput(output=".agents/skills"),
+        "skills": SliceOutput(output=SHARED_PROJECT_SKILLS),
     },
     "cursor": {
         "instructions": SliceOutput(output=".cursor/rules"),

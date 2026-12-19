@@ -429,3 +429,29 @@ def test_a_removed_key_written_back_is_never_called_newly_managed(
     assert loadout.main(["sync", "--root", str(tmp_path)]) == 0
 
     assert [line for line in capsys.readouterr().out.splitlines() if "now managed" in line] == []
+
+
+def test_enabling_antigravity_policy_after_model_sync_preserves_an_unadopted_deny(
+    tmp_path: Path, fake_home: Path
+) -> None:
+    register(tmp_path)
+    manifest = tmp_path / "loadout.toml"
+    settings = tmp_path / "settings/cli.json"
+    settings.parent.mkdir()
+    settings.write_text('{"model":"pro"}')
+    config = '[[source]]\nname="test"\npath="."\n[antigravity]\nsettings="cli"\n'
+    manifest.write_text(config + "permissions=false\n")
+    target = fake_home / ".gemini/antigravity-cli/settings.json"
+    target.parent.mkdir(parents=True)
+    policy = {"deny": ["command(git push)"]}
+    target.write_text(json.dumps({"permissions": policy}))
+    assert loadout.main(["sync", "--global"]) == 0
+    assert json.loads(target.read_text()) == {"permissions": policy, "model": "pro"}
+
+    manifest.write_text(config)
+    assert loadout.main(["sync", "--global"]) == 1
+    assert json.loads(target.read_text())["permissions"] == policy
+
+    target.write_text('{"model":"pro"}')
+    assert loadout.main(["sync", "--global"]) == 0
+    assert json.loads(target.read_text())["permissions"] == {"allow": [], "ask": [], "deny": []}

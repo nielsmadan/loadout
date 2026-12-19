@@ -87,6 +87,8 @@ NOT_INVERTED: set[str] = {
     # a document rather than a record — so the inverse is not merely unwritten, it
     # is not determinable from the input extraction gets.
     "codex-settings",
+    # The settings contributor takes ownership from the settings fragment recorded beside it.
+    "antigravity-settings",
 }
 
 INVERTED = sorted(EXTRACTORS)
@@ -506,7 +508,26 @@ def _devin_carried(rules: Rules) -> Rules:
     )
 
 
+def _antigravity_carried(rules: Rules) -> Rules:
+    return Rules(
+        allow=tuple(e for e in rules.allow if not is_glob(e) and not is_exact(e)),
+        ask=tuple(
+            dict.fromkeys(
+                _devin_prefix(e) if is_glob(e) else e for e in rules.ask if not is_exact(e)
+            )
+        ),
+        deny=tuple(
+            dict.fromkeys(_devin_prefix(e) if is_glob(e) else exact_command(e) for e in rules.deny)
+        ),
+        mcp_allow=rules.mcp_allow,
+        mcp_ask=rules.mcp_ask,
+        mcp_deny=rules.mcp_deny,
+        default=rules.default,
+    )
+
+
 PROJECTIONS = {
+    "antigravity": _antigravity_carried,
     "cursor": _cursor_carried,
     "devin": _devin_carried,
     "devin-project": _devin_carried,
@@ -539,7 +560,19 @@ def _devin_refuses(rules: Rules) -> bool:
     return any(is_glob(e) and not _devin_prefix(e) for e in (*rules.ask, *rules.deny))
 
 
+def _antigravity_refuses(rules: Rules) -> bool:
+    carried = _antigravity_carried(rules)
+    if _devin_refuses(rules) or (rules.default in {"ask", "deny"} and carried.allow):
+        return True
+    if rules.default == "deny" and carried.ask:
+        return True
+    return rules.default not in {"ask", "deny"} and any(
+        is_exact(entry) and entry[1:] not in (*carried.ask, *carried.deny) for entry in rules.ask
+    )
+
+
 REFUSES: dict[str, Callable[[Rules], bool]] = {
+    "antigravity": _antigravity_refuses,
     "droid": lambda rules: any(is_glob(entry) for entry in rules.deny),
     "devin": _devin_refuses,
     "devin-project": _devin_refuses,

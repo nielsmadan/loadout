@@ -31,7 +31,7 @@ WHOLE_FOLDER_RENDERERS = frozenset({"codex", "codex-project"})
 # Each harness's loading rule for an entry at the top of its skills or agents folder,
 # verified against its code (docs/reference/config.md, "What a harness loads from a skills
 # or agents folder").
-ROOT_FILES_IGNORED = frozenset({"claude", "codex", "cursor", "devin", "droid"})
+ROOT_FILES_IGNORED = frozenset({"antigravity", "claude", "codex", "cursor", "devin", "droid"})
 SKILL_DOCUMENT = "SKILL.md"
 
 Readers = frozenset[tuple[str, str]]
@@ -143,6 +143,10 @@ def _inert(entry: Path, readers: Readers, *, follow_links: bool) -> bool:
 
 def harness_ignores(entry: Path, slice_name: str, harness: str) -> bool:
     if slice_name == "agents":
+        if harness == "antigravity":
+            if entry.is_dir():
+                return not _holds(entry, "agent.md")
+            return entry.suffix != ".md" or not _frontmatter(entry)
         return harness == "claude" and entry.suffix == ".md" and not _frontmatter(entry)
     if slice_name != "skills":
         return False

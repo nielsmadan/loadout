@@ -114,7 +114,7 @@ writes that Git still tracks is named in a `WARNING` with the `git rm -r --cache
 untracks it, and `check` reports the same as a note rather than drift, since the file is as
 rendered.
 
-Of the eighteen documents a project can generate, four are also the harness's own settings files:
+Of the twenty documents a project can generate, four are also the harness's own settings files:
 `.claude/settings.json`, `.devin/config.json`, `.factory/settings.json` and `opencode.json`. Loadout writes its own keys
 into them (permissions, MCP servers, plugins) and keeps the rest; see
 [shared settings files](#shared-settings-files). Edit permission rules in the Loadout source.
@@ -147,7 +147,8 @@ Which permission files are written with no rules in them is in the same
 
 ### Skills
 
-Codex's copy of a skill goes to `.agents/skills/`. When Codex is selected and its copy is
+Antigravity and Codex both write to `.agents/skills/`. Keep their variants identical.
+When either is selected and its copy is
 byte-identical to Cursor's, Devin's, OpenCode's and Pi's, whichever of those are selected, the one
 copy in `.agents/skills/` serves them all; otherwise Cursor's goes to `.cursor/skills/`, Devin's to
 `.devin/skills/`, OpenCode's to `.opencode/skills/` and Pi's to `.pi/skills/`.
@@ -161,7 +162,7 @@ code. When Codex and OpenCode need different variants of the same skill, also se
 
 ### MCP servers
 
-`loadout/mcp.toml` reaches Claude (`.mcp.json`), Cursor (`.cursor/mcp.json`), Devin
+`loadout/mcp.toml` reaches Antigravity (`.agents/mcp_config.json`), Claude (`.mcp.json`), Cursor (`.cursor/mcp.json`), Devin
 (`.devin/mcp_config.json`), Droid (`.factory/mcp.json`), OpenCode
 (`opencode.json`'s `mcp` key) and Pi (`.pi/mcp.json`, read once the project is trusted). Codex gets
 none at project scope; a [stealth source](stealth.md) writes Codex servers. A kit contributes its

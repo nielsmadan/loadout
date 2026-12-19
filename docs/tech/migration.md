@@ -96,19 +96,20 @@ Project scope, relative to the repository root:
 | `.factory` | `settings.json`, `hooks.json`, `mcp.json`, `skills/`, `droids/` |
 | `.opencode` | `skills/`, `agents/` |
 | `.pi` | `extensions/pi-permission-system/config.json`, `skills/`, `agents/` |
-| `.agents` | `skills/`, for Codex only, see below |
+| `.agents` | `skills/`, for Antigravity and Codex, plus Antigravity’s `agents/`, `hooks.json` and `mcp_config.json` |
 | repository | `opencode.json`, `opencode.jsonc`, `.mcp.json`, and every `AGENTS.md`, `AGENTS.override.md`, `CLAUDE.md`, `CLAUDE.local.md` and `opencode.md` outside the harness roots |
 
-Codex, Cursor, Devin, OpenCode and Pi all read `.agents/skills`, but init adopts a shared file only for a harness
-whose loadout output is that folder, since anything else renders to another one and the
-reconstruction would find the original missing. That is Codex in project scope, whose project
-skills render to `.agents/skills`, and no harness in global scope, where every skill renders to
-the harness's own folder (`SHARED_SKILL_WRITERS` in `discovery.py`, derived from the presets).
-So `~/.agents/skills` stays where it is and the harnesses that read it keep reading it there, and a
-project's `.agents/skills` is adopted for Codex alone; OpenCode and Pi go on reading the copy
-loadout renders there.
+Antigravity and Codex are project writers of `.agents/skills`. Init groups by destination
+so that two writers retain one original. Global presets write private skills folders, so
+`~/.agents/skills` stays in place. Antigravity also has two global roots. Scan the user
+content in `~/.gemini/config` and the CLI settings in `~/.gemini/antigravity-cli` separately.
+Init adopts flat Markdown agents and top-level skills. It retains directory-form agents
+and versioned skills with their dependencies. When Antigravity is selected, both scopes
+limit imported servers using `auth_env_var` to their original harnesses. An empty shared
+hook file stays in place if only native Antigravity hooks would be generated.
+Keep trust state out of versioned settings.
 
-With Codex selected, loadout renders one `.agents/skills` copy of a skill for every reader of
+With Antigravity or Codex selected, loadout renders one `.agents/skills` copy for each reader of
 that folder whose copy would be the same bytes, which an adopted skill's always are. So a skill
 copied by hand into `.opencode/skills` or `.pi/skills` as well as `.agents/skills` is adopted once,
 and the reader's own copy is retired rather than rendered back. Copies that differ are still left

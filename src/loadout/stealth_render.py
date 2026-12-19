@@ -25,6 +25,7 @@ from .permissions.renderers import (
 from .permissions.rules import EMPTY_RULES, Rules
 from .personal import AdoptedFacts, PersonalSource, adopted_claude_servers, permission_target
 from .servers import (
+    render_antigravity_servers,
     render_claude_servers,
     render_cursor_servers,
     render_devin_servers,
@@ -166,6 +167,14 @@ def _json_outputs(stealth: StealthManifest, root: Path) -> list[tuple[Path, str,
     if permission_target(manifest, "pi", "mcp") is not None and servers:
         refuse_mcp_namespace_overlap("pi", rules, servers)
         put("pi", "mcp", stealth_seams.serialize_json(render_pi_servers(servers)))
+    if permission_target(manifest, "antigravity", "mcp") is not None:
+        antigravity_servers = dict(stealth.view("antigravity").servers)
+        if antigravity_servers:
+            put(
+                "antigravity",
+                "mcp",
+                stealth_seams.serialize_json(render_antigravity_servers(antigravity_servers)),
+            )
     return placed
 
 
@@ -296,7 +305,7 @@ def render_stealth(
     servers = dict(stealth.view("claude").servers)
 
     placed: list[tuple[Path, str, StealthOutput]] = []
-    for harness in ("claude", "droid", "pi"):
+    for harness in ("antigravity", "claude", "droid", "pi"):
         if (text := _instructions(stealth, harness, facts)) is not None:
             relative = str(STEALTH_PRESET[harness]["instructions"].output)
             placed.append((target_root / relative, f"{harness}.instructions", text))

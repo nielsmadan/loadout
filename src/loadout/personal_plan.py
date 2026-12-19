@@ -314,7 +314,7 @@ def _held_documents(
     }
     composite = {
         root / str(STEALTH_PRESET[harness]["instructions"].output)
-        for harness in ("claude", "codex", "droid", "pi")
+        for harness in ("antigravity", "claude", "codex", "droid", "pi")
     }
     return tuple(
         path

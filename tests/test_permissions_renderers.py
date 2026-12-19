@@ -80,12 +80,13 @@ def test_only_the_declared_renderers_seed_a_catch_all() -> None:
     for name, spec in RENDERERS.items():
         if not isinstance(spec, JsonSpec | MergedJsonSpec):
             continue
-        document = spec.fn(Rules(allow=("pwd",), default="deny"), {})
+        document = spec.fn(Rules(deny=("pwd",), default="deny"), {})
         permission = document.get("permission", {})
         bash = permission.get("bash", {}) if isinstance(permission, dict) else {}
         lists = document.get("permissions", {})
         devin = isinstance(lists, dict) and "Exec(*)" in lists.get("ask", ())
-        if bash.get("*") == "deny" or devin:
+        antigravity = isinstance(lists, dict) and "command(*)" in lists.get("deny", ())
+        if bash.get("*") == "deny" or devin or antigravity:
             seeds.add(name)
     assert seeds == set(CATCH_ALL_RENDERERS)
 

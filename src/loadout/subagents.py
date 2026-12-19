@@ -54,6 +54,7 @@ EXTENSION = {"codex": ".toml"}
 # model ID, and which options a model accepts depends on the model. Devin's effort is
 # a session option its agent loader refuses.
 EFFORTLESS = {
+    "antigravity": ("Antigravity", ""),
     "cursor": ("Cursor", "; give it in the model, as cursor: <model>[effort=<level>]"),
     "devin": ("Devin", ""),
     "opencode": ("OpenCode", ""),
@@ -286,7 +287,7 @@ def _models(block: tuple[str, list[str]] | None, label: str) -> dict[str, str]:
             return {}
         raise LoadoutError(
             f"{label}: model {_unquote(value)!r} would name one model for every harness, and "
-            f"no model name means the same thing in all seven; give a per-harness map, one "
+            "model names vary by harness; give a per-harness map, one "
             f"indented `<harness>: <model>` line each, or `inherit`"
         )
     models = _harness_map(children, label, "model")

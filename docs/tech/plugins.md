@@ -54,6 +54,7 @@ schema, so the harness decides. (Validation invented from one machine's files is
 | Droid | `~/.factory/settings.json` → `enabledPlugins`, `extraKnownMarketplaces` | enablement plus each used marketplace registration |
 | Pi | `~/.pi/agent/settings.json` → `packages` | the source, or an object carrying its filters |
 | OpenCode | — | nothing; the file goes through module-config, see below |
+| Antigravity | — | [The language server owns enablement](../reference/antigravity.md#permissions) |
 | Devin | — | nothing; a user's plugins live in their Devin account, not in a local file ([devin.md](../reference/devin.md#plugins)) |
 
 **Claude's is the fourth slice landing in `settings.json`**, after settings, permissions and

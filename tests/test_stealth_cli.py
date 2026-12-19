@@ -1969,6 +1969,8 @@ OLD_BLOCK = (
     "# <<< loadout overlay work\n"
 )
 STEALTH_OUTPUTS = [
+    ".agents/AGENTS.md",
+    ".agents/mcp_config.json",
     ".agents/skills/probe/SKILL.md",
     ".agents/skills/probe/reference.md",
     ".claude/settings.local.json",

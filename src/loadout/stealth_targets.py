@@ -26,6 +26,7 @@ SkipKind = Literal[
 RecordedFate = Literal["present", "gone", "unreachable"]
 
 _HOME_TEMPLATES = {
+    "antigravity": "~/.gemini",
     "claude": "${CLAUDE_CONFIG_DIR:-~/.claude}",
     "codex": "${CODEX_HOME:-~/.codex}",
     "cursor": "~/.cursor",

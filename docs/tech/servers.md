@@ -69,19 +69,23 @@ the way they vote on which decision is stricter. One section holding both would 
 rules keyed by which field is being read — the kind of thing that reads fine when written and
 produces a defect later.
 
-## Fourteen destinations, thirteen built
+## Sixteen destinations, fifteen built
 
-Seven harnesses, two scopes:
+Eight harnesses, two scopes:
 
 | harness | global | project |
 |---|---|---|
 | Claude | `${CLAUDE_CONFIG_DIR:-~}/.claude.json` → `mcpServers` | `.mcp.json` |
 | Codex | `~/.codex/config.toml` → `[mcp_servers.*]` | **none for a project source** — a [stealth source](#codex-project-config-applies-in-a-trusted-project) writes `.codex/config.toml` |
 | Cursor | `~/.cursor/mcp.json` (not under `CURSOR_CONFIG_DIR`) | `.cursor/mcp.json` |
+| Antigravity | `~/.gemini/config/mcp_config.json` | `.agents/mcp_config.json` |
 | Devin | `${XDG_CONFIG_HOME:-~/.config}/devin/mcp_config.json` | `.devin/mcp_config.json` |
 | Droid | `${FACTORY_HOME_OVERRIDE:-~}/.factory/mcp.json` | `.factory/mcp.json` |
 | OpenCode | `${XDG_CONFIG_HOME:-~/.config}/opencode/opencode.json` → `mcp` | `opencode.json` → `mcp` |
 | Pi | `${PI_CODING_AGENT_DIR:-~/.pi/agent}/mcp.json` | `.pi/mcp.json` |
+
+Antigravity uses `mcpServers` and `serverUrl`. The [1.6.1 HTTP probe](../reference/antigravity.md#runtime-evidence)
+observed unexpanded headers, so `antigravity-servers` refuses `auth_env_var`.
 
 Renderers, keyed the way `RENDERERS` in `permissions/renderers.py` names them: `claude-servers`
 (global — the per-entry map wrapped in `{"mcpServers": …}`, a `MergedJsonSpec` that owns only the
