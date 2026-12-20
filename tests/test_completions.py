@@ -277,6 +277,6 @@ def test_fish_suggests_public_commands_without_the_internal_hook(tmp_path: Path)
         check=True,
         env={**os.environ, "HOME": str(tmp_path)},
     )
-    suggestions = set(result.stdout.splitlines())
+    suggestions = {line.split("\t", 1)[0] for line in result.stdout.splitlines()}
     assert {"sync", "check", "init", "kit", "integrate", "stealth"} <= suggestions
     assert "hook-event" not in suggestions
