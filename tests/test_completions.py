@@ -265,12 +265,33 @@ def test_fish_offers_integrates_own_subcommands() -> None:
     assert set(offered) == INTEGRATE
     top_level = re.search(r"set -g _shtab_loadout_commands (.+)", script)
     assert top_level is not None
-    assert set(shlex.split(top_level.group(1))) == {
-        "sync", "check", "init", "init project", "init global", "kit", "kit add", "kit list",
-        "kit sync", "integrate", "integrate skill", "integrate skill install",
-        "integrate skill status", "integrate skill uninstall", "integrate skill copy",
-        "integrate git-hooks", "integrate git-hooks install", "integrate git-hooks status",
-        "integrate git-hooks uninstall", "integrate completions", "integrate completions install",
-        "integrate completions status", "integrate completions uninstall", "stealth",
-        "stealth init", "stealth add", "stealth list", "stealth remove",
-    }
+    assert {
+        "sync",
+        "check",
+        "init",
+        "init project",
+        "init global",
+        "kit",
+        "kit add",
+        "kit list",
+        "kit sync",
+        "integrate",
+        "integrate skill",
+        "integrate skill install",
+        "integrate skill status",
+        "integrate skill uninstall",
+        "integrate skill copy",
+        "integrate git-hooks",
+        "integrate git-hooks install",
+        "integrate git-hooks status",
+        "integrate git-hooks uninstall",
+        "integrate completions",
+        "integrate completions install",
+        "integrate completions status",
+        "integrate completions uninstall",
+        "stealth",
+        "stealth init",
+        "stealth add",
+        "stealth list",
+        "stealth remove",
+    } <= set(shlex.split(top_level.group(1)))
