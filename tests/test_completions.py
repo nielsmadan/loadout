@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import argparse
+import os
 import re
+import shlex
 import shutil
 import subprocess
 from pathlib import Path
@@ -172,7 +174,15 @@ class TestCli:
         assert result.stdout.split() == ["--json"]
 
 
-@pytest.mark.parametrize("shell", ["zsh", "fish"])
+@pytest.mark.parametrize("shell", ["bash", "zsh", "fish"])
+def test_shell_completions_hide_internal_hook_and_keep_runtime_dispatch(shell: str) -> None:
+    parser = build_parser()
+    script = render(shell, parser)
+    assert "hook-event" not in script
+    assert parser.parse_args(["hook-event", "pre-commit"]).command == "hook-event"
+
+
+@pytest.mark.parametrize("shell", ["bash", "zsh", "fish"])
 def test_the_script_parses_in_its_own_shell(shell: str, tmp_path: Path) -> None:
     """Review 5.13: a shell that is not installed skips rather than passes."""
     if shutil.which(shell) is None:
@@ -248,8 +258,25 @@ def test_bash_offers_integrates_own_subcommands(tmp_path: Path) -> None:
 
 
 def test_fish_offers_integrates_own_subcommands() -> None:
+    script = render("fish", build_parser())
     offered = re.findall(
         r"_shtab_loadout_using integrate; and test \$_shtab_loadout_npos -eq 0' -a (\S+)",
-        render("fish", build_parser()),
+        script,
     )
     assert set(offered) == INTEGRATE
+
+
+@pytest.mark.skipif(shutil.which("fish") is None, reason="needs fish")
+def test_fish_suggests_public_commands_without_the_internal_hook(tmp_path: Path) -> None:
+    script = tmp_path / "loadout.fish"
+    script.write_text(render("fish", build_parser()))
+    result = subprocess.run(
+        ["fish", "--no-config", "-c", f"source {shlex.quote(str(script))}; complete -C 'loadout '"],
+        capture_output=True,
+        text=True,
+        check=True,
+        env={**os.environ, "HOME": str(tmp_path)},
+    )
+    suggestions = {line.split("\t", 1)[0] for line in result.stdout.splitlines()}
+    assert {"sync", "check", "init", "kit", "integrate", "stealth"} <= suggestions
+    assert "hook-event" not in suggestions

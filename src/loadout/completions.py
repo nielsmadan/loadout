@@ -8,6 +8,7 @@ fresh render, which is what makes a stale script visible after an upgrade.
 from __future__ import annotations
 
 import argparse
+import copy
 import os
 import re
 import shlex
@@ -42,14 +43,26 @@ class CompletionState(Enum):
 
 def render(shell: str, parser: argparse.ArgumentParser) -> str:
     """The script, with the marker after zsh's `#compdef` line, which must stay first."""
-    script = shtab.complete(parser, shell=shell)
+    public = _public_parser(parser)
+    script = shtab.complete(public, shell=shell)
     if shell == "zsh":
         script = _direct_children_only(
-            script, _subcommands(parser, shtab.wordify(f"_shtab_{parser.prog}"))
+            script, _subcommands(public, shtab.wordify(f"_shtab_{parser.prog}"))
         )
     lines = script.splitlines()
     at = 1 if lines and lines[0].startswith("#compdef") else 0
     return "\n".join([*lines[:at], MARKER, *lines[at:]]).rstrip("\n") + "\n"
+
+
+def _public_parser(parser: argparse.ArgumentParser) -> argparse.ArgumentParser:
+    public = copy.deepcopy(parser)
+    for action in public._actions:
+        if isinstance(action, argparse._SubParsersAction):
+            action._choices_actions = [
+                choice for choice in action._choices_actions if choice.dest != "hook-event"
+            ]
+            action.choices.pop("hook-event", None)
+    return public
 
 
 def _subcommands(parser: argparse.ArgumentParser, prefix: str) -> dict[str, frozenset[str]]:
