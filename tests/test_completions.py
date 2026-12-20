@@ -151,7 +151,7 @@ class TestCli:
             text=True,
             check=True,
         )
-        typed = {"sync", "check", "init", "kit", "integrate", "stealth", "hook-event"}
+        typed = {"sync", "check", "init", "kit", "integrate", "stealth"}
         assert set(result.stdout.split()) == typed
 
     @pytest.mark.skipif(shutil.which("bash") is None, reason="needs bash")
@@ -172,7 +172,12 @@ class TestCli:
         assert result.stdout.split() == ["--json"]
 
 
-@pytest.mark.parametrize("shell", ["zsh", "fish"])
+@pytest.mark.parametrize("shell", ["bash", "zsh", "fish"])
+def test_the_internal_hook_event_is_not_suggested(shell: str) -> None:
+    assert "hook-event" not in render(shell, build_parser())
+
+
+@pytest.mark.parametrize("shell", ["bash", "zsh", "fish"])
 def test_the_script_parses_in_its_own_shell(shell: str, tmp_path: Path) -> None:
     """Review 5.13: a shell that is not installed skips rather than passes."""
     if shutil.which(shell) is None:

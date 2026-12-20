@@ -43,6 +43,7 @@ class CompletionState(Enum):
 def render(shell: str, parser: argparse.ArgumentParser) -> str:
     """The script, with the marker after zsh's `#compdef` line, which must stay first."""
     script = shtab.complete(parser, shell=shell)
+    script = _hide_internal_hook_event(shell, script)
     if shell == "zsh":
         script = _direct_children_only(
             script, _subcommands(parser, shtab.wordify(f"_shtab_{parser.prog}"))
@@ -50,6 +51,15 @@ def render(shell: str, parser: argparse.ArgumentParser) -> str:
     lines = script.splitlines()
     at = 1 if lines and lines[0].startswith("#compdef") else 0
     return "\n".join([*lines[:at], MARKER, *lines[at:]]).rstrip("\n") + "\n"
+
+
+def _hide_internal_hook_event(shell: str, script: str) -> str:
+    if shell == "bash":
+        return re.sub(r"(?<![A-Za-z0-9_])hook-event(?![A-Za-z0-9_])", "", script)
+    if shell == "fish":
+        script = re.sub(r"(?<![A-Za-z0-9_])hook-event(?![A-Za-z0-9_])", "", script)
+        return re.sub(r"(--command|--condition) '[^']*hook-event[^']*'", r"\1 ''", script)
+    return script
 
 
 def _subcommands(parser: argparse.ArgumentParser, prefix: str) -> dict[str, frozenset[str]]:
