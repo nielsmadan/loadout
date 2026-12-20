@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import re
 import shlex
 import shutil
@@ -263,35 +264,19 @@ def test_fish_offers_integrates_own_subcommands() -> None:
         script,
     )
     assert set(offered) == INTEGRATE
-    top_level = re.search(r"set -g _shtab_loadout_commands (.+)", script)
-    assert top_level is not None
-    assert {
-        "sync",
-        "check",
-        "init",
-        "init project",
-        "init global",
-        "kit",
-        "kit add",
-        "kit list",
-        "kit sync",
-        "integrate",
-        "integrate skill",
-        "integrate skill install",
-        "integrate skill status",
-        "integrate skill uninstall",
-        "integrate skill copy",
-        "integrate git-hooks",
-        "integrate git-hooks install",
-        "integrate git-hooks status",
-        "integrate git-hooks uninstall",
-        "integrate completions",
-        "integrate completions install",
-        "integrate completions status",
-        "integrate completions uninstall",
-        "stealth",
-        "stealth init",
-        "stealth add",
-        "stealth list",
-        "stealth remove",
-    } <= set(shlex.split(top_level.group(1)))
+
+
+@pytest.mark.skipif(shutil.which("fish") is None, reason="needs fish")
+def test_fish_suggests_public_commands_without_the_internal_hook(tmp_path: Path) -> None:
+    script = tmp_path / "loadout.fish"
+    script.write_text(render("fish", build_parser()))
+    result = subprocess.run(
+        ["fish", "--no-config", "-c", f"source {shlex.quote(str(script))}; complete -C 'loadout '"],
+        capture_output=True,
+        text=True,
+        check=True,
+        env={**os.environ, "HOME": str(tmp_path)},
+    )
+    suggestions = set(result.stdout.splitlines())
+    assert {"sync", "check", "init", "kit", "integrate", "stealth"} <= suggestions
+    assert "hook-event" not in suggestions

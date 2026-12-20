@@ -61,9 +61,7 @@ def _public_parser(parser: argparse.ArgumentParser) -> argparse.ArgumentParser:
             action._choices_actions = [
                 choice for choice in action._choices_actions if choice.dest != "hook-event"
             ]
-            action.choices = {
-                name: child for name, child in action.choices.items() if name != "hook-event"
-            }
+            action.choices.pop("hook-event", None)
     return public
 
 
