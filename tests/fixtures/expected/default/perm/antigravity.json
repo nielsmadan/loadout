@@ -1,0 +1,25 @@
+{
+  "permissions": {
+    "allow": [
+      "command(alpha)",
+      "command(beta sub)",
+      "command(eta)",
+      "command(theta check --fast)",
+      "mcp(svc/*)",
+      "mcp(web.two/read)",
+      "command(*)"
+    ],
+    "ask": [
+      "command(theta check)",
+      "command(kappa run)",
+      "mcp(svc/write)"
+    ],
+    "deny": [
+      "command(zeta)",
+      "command(iota push)",
+      "command(nu wipe)",
+      "mcp(blocked/*)",
+      "mcp(svc/purge)"
+    ]
+  }
+}

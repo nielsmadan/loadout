@@ -1,0 +1,22 @@
+{
+  "project-guard": {
+    "enabled": false,
+    "PreToolUse": [
+      {
+        "matcher": "run_command|read_file",
+        "hooks": [
+          {
+            "command": "./loadout/guard.sh"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "type": "command",
+        "command": "./loadout/finish.sh",
+        "timeout": 10
+      }
+    ]
+  }
+}
