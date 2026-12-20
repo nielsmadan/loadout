@@ -43,10 +43,11 @@ class CompletionState(Enum):
 
 def render(shell: str, parser: argparse.ArgumentParser) -> str:
     """The script, with the marker after zsh's `#compdef` line, which must stay first."""
-    script = shtab.complete(_public_parser(parser), shell=shell)
+    public = _public_parser(parser)
+    script = shtab.complete(public, shell=shell)
     if shell == "zsh":
         script = _direct_children_only(
-            script, _subcommands(_public_parser(parser), shtab.wordify(f"_shtab_{parser.prog}"))
+            script, _subcommands(public, shtab.wordify(f"_shtab_{parser.prog}"))
         )
     lines = script.splitlines()
     at = 1 if lines and lines[0].startswith("#compdef") else 0

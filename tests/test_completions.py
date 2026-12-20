@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import re
+import shlex
 import shutil
 import subprocess
 from pathlib import Path
@@ -173,8 +174,11 @@ class TestCli:
 
 
 @pytest.mark.parametrize("shell", ["bash", "zsh", "fish"])
-def test_the_internal_hook_event_is_not_suggested(shell: str) -> None:
-    assert "hook-event" not in render(shell, build_parser())
+def test_shell_completions_hide_internal_hook_and_keep_runtime_dispatch(shell: str) -> None:
+    parser = build_parser()
+    script = render(shell, parser)
+    assert "hook-event" not in script
+    assert parser.parse_args(["hook-event", "pre-commit"]).command == "hook-event"
 
 
 @pytest.mark.parametrize("shell", ["bash", "zsh", "fish"])
@@ -253,8 +257,20 @@ def test_bash_offers_integrates_own_subcommands(tmp_path: Path) -> None:
 
 
 def test_fish_offers_integrates_own_subcommands() -> None:
+    script = render("fish", build_parser())
     offered = re.findall(
         r"_shtab_loadout_using integrate; and test \$_shtab_loadout_npos -eq 0' -a (\S+)",
-        render("fish", build_parser()),
+        script,
     )
     assert set(offered) == INTEGRATE
+    top_level = re.search(r"set -g _shtab_loadout_commands (.+)", script)
+    assert top_level is not None
+    assert set(shlex.split(top_level.group(1))) == {
+        "sync", "check", "init", "init project", "init global", "kit", "kit add", "kit list",
+        "kit sync", "integrate", "integrate skill", "integrate skill install",
+        "integrate skill status", "integrate skill uninstall", "integrate skill copy",
+        "integrate git-hooks", "integrate git-hooks install", "integrate git-hooks status",
+        "integrate git-hooks uninstall", "integrate completions", "integrate completions install",
+        "integrate completions status", "integrate completions uninstall", "stealth",
+        "stealth init", "stealth add", "stealth list", "stealth remove",
+    }
