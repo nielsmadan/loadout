@@ -31,9 +31,10 @@ def apply_json(existing: str, owned: frozenset[str], document: str) -> str:
 
     `apply_toml` works line-wise because a round trip loses comments, another tool's
     managed block and multi-line strings. **JSON has none of those**, and Python
-    preserves key order, so parsing loses nothing. Verified against Claude Code
-    2.1.251's ~465KB `.claude.json`: `json.dumps(indent=2, ensure_ascii=False)`
-    reproduces it byte for byte, bar a trailing newline.
+    preserves key order, so parsing loses nothing but spelling: Claude Code writes some
+    non-ASCII characters as `\\u` escapes, which a round trip writes out raw. So when
+    every owned key already holds what the document has, `existing` comes back as it
+    is, and a file the harness rewrote reads as unchanged.
 
     Owned keys are assigned **in place** for the same reason `apply_toml` replaces
     where content already sits: popping and re-adding would move the key to the end
@@ -54,6 +55,8 @@ def apply_json(existing: str, owned: frozenset[str], document: str) -> str:
         raise LoadoutError("a merged JSON fragment must be an object")
     order = {path: index for index, path in enumerate(_paths(incoming))}
     paths = sorted((key_path(name) for name in owned), key=lambda p: (order.get(p, len(order)), p))
+    if existing.strip() and all(_holds(base, incoming, path) for path in paths):
+        return existing
     for path in paths:
         value = _at(incoming, path)
         if value is _ABSENT:
@@ -88,6 +91,13 @@ def _at(document: dict[str, Any], path: KeyPath) -> Any:
             return _ABSENT
         value = value[part]
     return value
+
+
+def _holds(base: dict[str, Any], incoming: dict[str, Any], path: KeyPath) -> bool:
+    current, wanted = _at(base, path), _at(incoming, path)
+    if current is _ABSENT or wanted is _ABSENT:
+        return current is wanted
+    return json_text.same_value(current, wanted)
 
 
 def _place(document: dict[str, Any], path: KeyPath, value: Any) -> None:

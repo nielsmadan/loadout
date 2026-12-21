@@ -158,6 +158,23 @@ def test_applying_what_is_already_there_is_identity() -> None:
     assert apply_json(JSON_LIVE, JSON_OWNED, same) == JSON_LIVE
 
 
+def test_a_harness_escaped_character_survives_when_the_owned_keys_match() -> None:
+    """Claude Code writes some characters as `\\u` escapes; re-serialising wrote them
+    raw, so `check` reported the file as changed after every save Claude made."""
+    live = JSON_LIVE.replace('"numStartups": 2724', '"tip": "a \\u2014 b"')
+    same = json.dumps({"mcpServers": json.loads(live)["mcpServers"]})
+
+    assert apply_json(live, JSON_OWNED, same) == live
+
+
+def test_an_escaped_character_is_still_merged_when_an_owned_key_changes() -> None:
+    live = JSON_LIVE.replace('"numStartups": 2724', '"tip": "a \\u2014 b"')
+    applied = json.loads(apply_json(live, JSON_OWNED, document("other")))
+
+    assert applied["tip"] == "a \u2014 b"
+    assert list(applied["mcpServers"]) == ["other"]
+
+
 def test_an_owned_key_is_replaced_where_it_sits() -> None:
     """Not popped and re-added. Moving it to the end would reshuffle the file
     every time the harness rewrote it, which `check` would report as drift."""
