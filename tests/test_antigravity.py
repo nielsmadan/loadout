@@ -73,8 +73,7 @@ def test_permissions_render_and_extract_without_widening_exact_allows() -> None:
         Rules(deny=("bad-*",)),
         Rules(allow=("regex:git",)),
         Rules(mcp_deny=("docs/delete*",)),
-        Rules(default="deny", allow=("git status",)),
-        Rules(default="ask", allow=("git status",)),
+        Rules(default="ask", ask=("=git push",)),
     ],
 )
 def test_permissions_refuse_unsafe_policy_translations(rules: Rules) -> None:
@@ -82,6 +81,24 @@ def test_permissions_refuse_unsafe_policy_translations(rules: Rules) -> None:
     assert isinstance(spec, MergedJsonSpec)
     with pytest.raises(LoadoutError, match="antigravity"):
         spec.fn(rules, {})
+
+
+def test_a_shell_default_is_left_to_agent_mode() -> None:
+    spec = RENDERERS["antigravity"]
+    assert isinstance(spec, MergedJsonSpec)
+    rendered = spec.fn(Rules(default="allow", deny=("git push",)), {})
+    assert rendered == {"permissions": {"allow": [], "ask": [], "deny": ["command(git push)"]}}
+
+
+def test_extracting_a_catch_all_reports_that_antigravity_will_not_render_it() -> None:
+    extracted = extract("antigravity", {"permissions": {"allow": ["command(*)"]}})
+    assert extracted.rules.default == "allow"
+    assert [note.text for note in extracted.notes] == [
+        (
+            "antigravity: allow command(*) is not rendered; Antigravity's agentMode decides "
+            "commands no rule matches"
+        )
+    ]
 
 
 def test_name_is_preserved_when_extracting_native_hooks() -> None:

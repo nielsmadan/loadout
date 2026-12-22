@@ -81,7 +81,7 @@ handled oppositely:
 | `allow`, `ask` | omitted, so the command falls through to the harness's own approval |
 | `deny` | written as its prefix (Antigravity and Codex) or word run (Droid), which blocks more, never less |
 
-Antigravity requires a review or denial default or a restriction naming the same command for an exact ask.
+Antigravity requires a restriction naming the same command for an exact ask.
 Both omissions and widening are reported by `loadout sync`. Adoption must never grant more than the source granted. An
 exact entry may not contain `*`: every harness that writes it bare would read that as a wildcard.
 
@@ -107,19 +107,19 @@ renderer emits only the `<entry> *` form.
 ### The catch-all default
 
 `[shell] default` sets the verdict for everything no rule matches. It is authored for
-**Antigravity, OpenCode, Pi and Devin** — not because every other harness cannot express a catch-all, but because
+**OpenCode, Pi and Devin** — not because every other harness cannot express a catch-all, but because
 of where each keeps one and who owns that key:
 
 | harness | catch-all lives in | loadout |
 |---|---|---|
 | OpenCode | `permission.bash["*"]`, first key of the map it renders | authors it |
 | Pi | `permission.bash["*"]`, same | authors it; at project scope only when the source states one, since the project map is merged over the global one |
-| Antigravity | `command(*)` in global policy | refuses defaults that override less restrictive explicit prefixes |
 | Devin | `Exec(*)` in `permissions.allow` or `permissions.ask` | authors it only when the source states one; `default = "deny"` renders as ask, with a notice, since a deny of everything would also block what the source allows |
 | Claude | `permissions.defaultMode`, in the same `settings.json` | **preserves** it — hand-maintained through the settings slice, and `render_claude` copies it back rather than writing a second spelling |
 | Codex | `approval_policy` in `config.toml` | writes the global file's `mcp_servers`, plugin tables and `defaults`, so a `defaults/codex.json` fragment sets it there; the project's `.codex/config.toml` it does not write |
 | Droid | session autonomy level | reports that the portable default is not represented |
 | Cursor | `approvalMode` in `cli-config.json` | reports it; the key is a CLI setting beside the `permissions` key loadout owns |
+| Antigravity | `agentMode` in `settings.json` | reports it; the settings slice sets `agentMode`, and init reports an adopted `command(*)` as lost |
 
 Claude's is a deliberate narrowing, not an inability: `defaultMode` sits inside the very map
 `render_claude` rebuilds. Codex's rules file is the one that genuinely has nowhere to put it —

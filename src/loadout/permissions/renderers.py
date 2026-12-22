@@ -45,7 +45,6 @@ from ..toml_paths import key_name, key_path, leaf_values, overlapping_keys
 from .rules import (
     DECISIONS,
     MCP_SEED,
-    Decision,
     Rules,
     dedupe,
     exact_command,
@@ -76,9 +75,7 @@ CATEGORIES = ("allow", "deny", "ask")
 # a default: pi-permission-system merges the project `bash` map over the global
 # one, so an unstated `*` there would override the global catch-all. Devin writes
 # `Exec(*)` only for a stated default, in whichever list states it.
-CATCH_ALL_RENDERERS = frozenset(
-    {"antigravity", "devin", "devin-project", "opencode", "pi", "pi-project"}
-)
+CATCH_ALL_RENDERERS = frozenset({"devin", "devin-project", "opencode", "pi", "pi-project"})
 
 
 @dataclass(frozen=True)
@@ -968,18 +965,6 @@ def _antigravity_shell_prefix(entry: str, decision: str) -> str | None:
     return prefix
 
 
-def _antigravity_check_default(rules: Rules, shell: Mapping[Decision, list[str]]) -> None:
-    if rules.default is None:
-        return
-    weaker = DECISIONS[: DECISIONS.index(rules.default)]
-    if any(shell[decision] for decision in weaker):
-        raise LoadoutError(
-            f'antigravity: shell.default = "{rules.default}" would override explicit shell '
-            "rules with a less restrictive decision; use explicit prefixes for the commands "
-            "that need review or denial"
-        )
-
-
 def render_antigravity(rules: Rules, content: dict[str, Any]) -> dict[str, Any]:
     shell = {
         decision: [
@@ -989,9 +974,8 @@ def render_antigravity(rules: Rules, content: dict[str, Any]) -> dict[str, Any]:
         ]
         for decision in DECISIONS
     }
-    _antigravity_check_default(rules, shell)
     for entry in rules.ask:
-        if not is_exact(entry) or rules.default in {"ask", "deny"}:
+        if not is_exact(entry):
             continue
         command = exact_command(entry)
         if command not in shell["ask"] and command not in shell["deny"]:
@@ -1011,7 +995,6 @@ def render_antigravity(rules: Rules, content: dict[str, Any]) -> dict[str, Any]:
         permissions[decision] = dedupe(
             [f"command({prefix})" for prefix in shell[decision]]
             + [f"mcp({entry})" for entry in mcp]
-            + ([ANTIGRAVITY_CATCH_ALL] if rules.default == decision else [])
         )
     return {"permissions": permissions}
 

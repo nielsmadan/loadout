@@ -78,7 +78,7 @@ servers there, which project scope does not render. The files are in the
 | Command matching | Patterns | Literal prefixes | Word prefixes and globs | Word prefixes and exact commands | Literal list entries | Globs | Globs | Word prefixes |
 | Loadout trailing shell globs | Rendered | Skipped | Rendered; a deny glob past the first word widened, reported | Allow skipped; ask and deny widened to the words before `*`; reported | Skipped and reported | Rendered | Rendered | Allow skipped, ask and deny widened or refused |
 | Loadout exact shell entries (`=`) | Rendered | Allow and ask omitted, deny widened, reported | Rendered as `cmd:args` | Rendered as `ExecExact(…)` | Allow and ask omitted, deny widened, reported | Rendered | Rendered | Prefix limitations apply |
-| Loadout shell catch-all | Native settings instead | Separate approval setting | `approvalMode` instead | Rendered as `Exec(*)`; `deny` as ask | Session autonomy instead | Rendered | Rendered | `command(*)` when compatible with explicit rules |
+| Loadout shell catch-all | Native settings instead | Separate approval setting | `approvalMode` instead | Rendered as `Exec(*)`; `deny` as ask | Session autonomy instead | Rendered | Rendered | `agentMode` instead |
 
 Loadout expands bare commands where a harness needs a second rule for arguments and emits
 rules in the order required by last-match matchers. It cannot make every matcher equivalent.

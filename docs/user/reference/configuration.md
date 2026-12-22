@@ -1340,10 +1340,10 @@ command, so Loadout omits an exact `allow` or `ask` for them, leaving the comman
 approval, and renders an exact `deny` as its prefix, which blocks more rather than less.
 `loadout sync` reports each one.
 
-Antigravity writes a stated shell default as `command(*)`. A default that would override
-an explicit, less restrictive command rule is refused. Omit the default to use the CLI’s
-review mode. Antigravity omits exact allows, widens exact denies to word prefixes, and
-refuses an exact ask unless a default or a rule for the same command requires review or denial. A trailing glob in
+Antigravity does not take the shell default: commands no rule matches go to its
+`agentMode`, which the settings slice sets, and `loadout sync` reports the default as
+not rendered. Antigravity omits exact allows, widens exact denies to word prefixes, and
+refuses an exact ask unless a rule for the same command requires review or denial. A trailing glob in
 an allow cannot safely become a word prefix because the prefix also allows the bare
 command. Use a plain prefix when that is what you want. Ask and deny globs widen to
 the preceding whole words. A restriction with no safe prefix stops sync.

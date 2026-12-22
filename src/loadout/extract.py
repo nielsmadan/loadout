@@ -2179,6 +2179,13 @@ def extract_antigravity(document: Any) -> Extraction:
         for entry in entries:
             if entry == ANTIGRAVITY_CATCH_ALL:
                 defaults.append(decision)
+                notes.append(
+                    Note(
+                        "lost",
+                        f"antigravity: {decision} {entry} is not rendered; Antigravity's agentMode "
+                        "decides commands no rule matches",
+                    )
+                )
                 continue
             action, _, target = (
                 entry[:-1].partition("(")

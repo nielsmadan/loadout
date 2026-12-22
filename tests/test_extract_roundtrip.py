@@ -522,7 +522,6 @@ def _antigravity_carried(rules: Rules) -> Rules:
         mcp_allow=rules.mcp_allow,
         mcp_ask=rules.mcp_ask,
         mcp_deny=rules.mcp_deny,
-        default=rules.default,
     )
 
 
@@ -562,11 +561,7 @@ def _devin_refuses(rules: Rules) -> bool:
 
 def _antigravity_refuses(rules: Rules) -> bool:
     carried = _antigravity_carried(rules)
-    if _devin_refuses(rules) or (rules.default in {"ask", "deny"} and carried.allow):
-        return True
-    if rules.default == "deny" and carried.ask:
-        return True
-    return rules.default not in {"ask", "deny"} and any(
+    return _devin_refuses(rules) or any(
         is_exact(entry) and entry[1:] not in (*carried.ask, *carried.deny) for entry in rules.ask
     )
 
