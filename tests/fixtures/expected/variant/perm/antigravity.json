@@ -6,8 +6,7 @@
       "command(eta)",
       "command(theta check --fast)",
       "mcp(svc/*)",
-      "mcp(web.two/read)",
-      "command(*)"
+      "mcp(web.two/read)"
     ],
     "ask": [
       "command(theta check)",
