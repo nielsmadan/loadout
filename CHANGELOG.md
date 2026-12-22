@@ -8,6 +8,30 @@ are called out under **Breaking changes**.
 Don't edit this file by hand or add an `Unreleased` section; `curtains` refuses to release while
 one is present.
 
+## 0.15.0 - 2026-12-22
+
+### Features
+
+- Remove the folders stealth retirement emptied
+- Stop stealth init asking for confirmation
+- Let stealth add re-register a folder under its own name
+- Show how many checkouts each stealth source matches in stealth list
+- Keep a backup of a file stealth --force replaces or deletes
+- Add ::: !harness sections for every harness except those named
+- Let sync and check find the nearest manifest from a subfolder
+- Let kit add and kit list work on the stealth folder they run in
+- Sync after kit add and kit sync, with --no-sync to skip it
+- Add kit remove
+- Say when a stealth CLAUDE.local.md starts or stops importing AGENTS.md
+- Add Antigravity CLI support
+
+### Fixes
+
+- Stop reporting a vanished stealth target as retired
+- Take over a harness lock its holder abandoned
+- Keep the numbers a harness wrote in its JSON files as written
+- Repair checks for dependency update #13 (#14)
+
 ## 0.14.0 - 2026-12-04
 
 ### Features
