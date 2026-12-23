@@ -65,6 +65,8 @@ Install the bundled `/loadout` skill, so your agents can make those edits for yo
 
     loadout sync [--root PATH | --global | --stealth NAME] [--profile NAME] [--force]
     loadout check [--root PATH | --global | --stealth NAME] [--profile NAME] [--json | --staged]
+    loadout sync --target NAME [--force]
+    loadout check --target NAME [--json]
     loadout init global [DIR] [--harness NAME]... [--registration keep|replace] [--dry-run] [--json] [--yes]
     loadout init project [--root PATH] [--harness NAME]... [--dry-run] [--json] [--yes]
     loadout kit add [NAME] [--linked | --vendored] [--root PATH | --stealth NAME] [--yes] [--no-sync]

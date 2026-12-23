@@ -37,8 +37,9 @@ someone who only uses project scope.
 The file is machine state: never version-controlled and never generated. It is not the only thing
 loadout keeps on the machine. `sync` records what it wrote, per root, in
 `$XDG_CONFIG_HOME/loadout/written/` (a stealth source's own record is in `stealth-written/`, and the
-stealth sources themselves are registered in [`stealth.toml`](#stealthtoml)), and init's backups and a refused sync's full diff,
-`sync-abort.diff`, and the lock files sync takes, in `stealth-locks/`, live under
+stealth sources themselves are registered in [`stealth.toml`](#stealthtoml); a
+[named target's](#named-targets) record is in `target-written/`), and init's backups and a refused sync's full diff,
+`sync-abort.diff` (`sync-abort-<name>.diff` for a target), and the lock files sync takes, in `stealth-locks/`, live under
 `$XDG_STATE_HOME/loadout/` (`~/.local/state/loadout/` when unset).
 None of it is stamped into a generated file
 ([0008](https://github.com/nielsmadan/loadout/blob/main/docs/decisions/0008-generated-files-carry-no-machine-state.md);
@@ -46,6 +47,70 @@ see also [0010](https://github.com/nielsmadan/loadout/blob/main/docs/decisions/0
 and [0021](https://github.com/nielsmadan/loadout/blob/main/docs/decisions/0021-global-init-records-project-harness-defaults.md)).
 A destination template also reads environment variables at render time; see
 [destination templates](#destination-templates).
+
+## Named targets
+
+A named target is a second global configuration on the same machine, with its own source,
+profile and harness homes. It does not replace the machine configuration's source, and nothing
+switches between them: each run names the one it means.
+
+```toml title="~/.config/loadout/targets.toml"
+[targets.work]
+source = "~/agent-config/work"
+profile = "default"
+
+[targets.work.env]
+CLAUDE_CONFIG_DIR = "~/agent-homes/work/claude"
+CODEX_HOME = "~/agent-homes/work/codex"
+PI_CODING_AGENT_DIR = "~/agent-homes/work/pi"
+```
+
+The file sits beside `config.toml`. Run `loadout sync --target work` and
+`loadout check --target work`; see [named targets](../guides/global.md#named-targets).
+
+| Key | Meaning |
+| --- | --- |
+| `source` | Required. The directory holding the target's `loadout.toml`; absolute or `~/`, with no `..` |
+| `profile` | Optional; without it, `default`. The machine configuration's `profile` does not apply |
+| `env` | Required and non-empty. The harness homes the target writes, each absolute or `~/`, with no `..` |
+
+A target name is 1 to 64 lowercase letters, digits, `_` or `-`, starting with a letter or
+digit. `env` takes only the variables that move a harness's home: `CLAUDE_CONFIG_DIR`,
+`CODEX_HOME`, `PI_CODING_AGENT_DIR`, `CURSOR_CONFIG_DIR`, `XDG_CONFIG_HOME` (OpenCode and
+Devin) and `FACTORY_HOME_OVERRIDE` (Droid, whose home is `.factory` inside it). A target run
+ignores these variables as the shell has them set, and resolves every other variable as usual.
+Start each harness with the same values, or it will not read what the target wrote.
+
+A target writes only inside the homes it names. A source that renders anywhere else is refused
+before anything is written, so give a variable for every harness the source declares.
+Antigravity, and Cursor's rules, skills, agents, hooks and MCP servers, have fixed homes, so a
+target cannot include them.
+
+A target run needs to see where the default configuration writes. It refuses when one of
+these variables points into a target's home, as in a shell or agent session started with a
+target's values, since that may also be where the default really writes. Run it with the
+default's own values; when the default uses the usual homes, unset them:
+
+```sh
+env -u CLAUDE_CONFIG_DIR -u CODEX_HOME loadout sync --target work
+```
+
+It also refuses when the default configuration does not render, so fix that first. A
+registered source that has moved or lost its `loadout.toml` does not block a target, as long as
+no harness home the default may use and nothing it has recorded overlaps the target's homes.
+
+No home may overlap another target's home, any target's source, the registered source, a
+harness's usual home (such as `~/.claude` or `~/.config/opencode`) or loadout's own folders,
+including by way of a symlink. The default
+configuration may not write inside a target's home either, and a harness home it writes into,
+relocated by a variable, may not contain a target's home. These checks run before anything is
+written, `--force` does not override them, and an invalid `targets.toml` stops the default
+`sync` too.
+
+A record that cannot be read refuses the runs that would have to stay out of what it names.
+Delete it only if its configuration no longer writes there. A target is known by its name:
+renaming or removing one leaves its files and `target-written/<name>.json`, which you delete by
+hand.
 
 ## Global manifest
 
@@ -73,7 +138,8 @@ This example also requires `instructions/workflow.md`, `settings/claude.json`, a
 `defaults/codex.json` in the source. Remove a named selection if you do not need it.
 
 A `loadout.toml` renders only from this machine's registered source, the directory the machine
-config names. Anywhere else, a project included, a root `loadout.toml` is refused with exit 3
+config names, or through `--target` from the source a [named target](#named-targets) declares.
+Anywhere else, a project included, a root `loadout.toml` is refused with exit 3
 before anything is read or written, so a cloned repository or a pull request cannot write under
 your home directory
 ([0031](https://github.com/nielsmadan/loadout/blob/main/docs/decisions/0031-global-scope-renders-only-from-the-registered-source.md)).
