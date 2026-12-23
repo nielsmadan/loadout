@@ -254,6 +254,42 @@ carries the mtime it last set. What is still written without the lock, or judged
 Droid also locks its global `settings.json`, with a protocol of its own that loadout does not join
 yet; see [architecture.md](architecture.md#known-gaps).
 
+## Named targets
+
+A [named target](../user/reference/configuration.md#named-targets) is a global render with its
+own environment and record
+([0067](../decisions/0067-named-global-targets.md)). `targets.py` reads `targets.toml` and
+holds the path comparison; `target_guard.py` decides what a run may write and retire.
+
+- The target's destinations resolve against the process environment with every harness
+  relocation replaced by its `env`. loadout's own folders still come from the process.
+- `Isolation.enforce` runs on the planned outputs and orphans before the guard, `adopt` or any
+  write, in `sync`, `check`, `init global` and `skill uninstall`. A target run accepts only
+  paths inside its homes that no root record or other target's record names. A default run
+  refuses paths inside a target's home, over loadout's targets file or target records, or in a
+  target's record. An orphan that would be refused and is already gone is dropped from the
+  record once the run goes ahead.
+- Records are read with `legible_destinations`: one that cannot be read, or a record folder that
+  cannot be listed, refuses. `written/` and `target-written/` resolving to one folder refuses.
+- `default_scope` also refuses when the registered source overlaps a target's home.
+- `require_no_target_session` refuses any global run whose `XDG_CONFIG_HOME` selects another
+  loadout folder while the usual one declares targets, or cannot say whether it does.
+- A target run refuses when a relocation variable points into any target's home. It then
+  renders the default configuration and refuses if that writes into the target's home, or if
+  it does not render. With no machine config, or no manifest in the registered source, there
+  is nothing to render: the native and relocated harness homes and every root record's
+  destinations must be clear of the target's homes, in either direction.
+- A relocation of `XDG_CONFIG_HOME` covers every home derived from it: OpenCode's, Devin's and
+  Cursor's (`harnesses.DERIVED_DEFAULTS`).
+- The record is `$XDG_CONFIG_HOME/loadout/target-written/<name>.json`. A link or a second hard
+  link there is refused. `prune_vanished` does not run for a target. It
+  deletes a vanished root's record only when everything it names is inside that root, so a
+  moved global source's destinations stay claimed whatever is registered. A record it keeps,
+  or cannot interpret, counts for targets alone: unmanaged reporting and stealth claims skip
+  every vanished root, and a stealth source's list of clones skips the kept ones.
+- `stealth_lock.global_lock` is a `flock` on the configuration folder, so it adds no file.
+  Project and kit notices do not run for a target.
+
 ## Numbers in a JSON file loadout shares
 
 A JSON file loadout merges into (`~/.claude.json`, a settings file a harness also writes, a
@@ -429,6 +465,11 @@ out of it.
 
 ### Locks
 
+- One `flock` on `$XDG_CONFIG_HOME/loadout/` for a whole global write: a global `sync`,
+  `sync --target`, `check --target`, `init global` and `skill uninstall`. Once `targets.toml`
+  exists, a folder that cannot be locked refuses; without it, the run carries on unlocked. It is
+  taken before the source folder's lock, and it is that lock when the source is the
+  configuration folder.
 - One `flock` per stealth folder for the whole run, in
   `$XDG_STATE_HOME/loadout/stealth-locks/stealth-<key>.lock`.
 - One `flock` on the project folder itself for a whole `loadout sync` of a project, so two syncs of one clone do not interleave. It is a lock on the directory, not a file in

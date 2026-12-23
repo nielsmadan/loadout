@@ -114,6 +114,33 @@ def project_lock(root: Path) -> Iterator[None]:
 
 
 @contextmanager
+def global_lock(folder: Path, *, required: bool) -> Iterator[None]:
+    """One writer of this machine's global configurations at a time, default or named, held
+    on the folder their records are in. A folder that does not exist is not locked, and
+    without `required` neither is one that cannot be."""
+    fd: int | None = None
+    try:
+        try:
+            fd = os.open(folder, os.O_RDONLY | os.O_DIRECTORY)
+            _acquire(
+                fd,
+                lambda: (
+                    "another loadout process is writing this machine's global configuration; "
+                    "nothing was written, so run this again when it has finished"
+                ),
+            )
+        except FileNotFoundError:
+            pass
+        except OSError as error:
+            if required:
+                raise LoadoutError(f"{folder}: cannot be locked: {error.strerror}") from None
+        yield
+    finally:
+        if fd is not None:
+            os.close(fd)
+
+
+@contextmanager
 def file_lock(path: Path) -> Iterator[None]:
     with _flocked(_lock_file("file", path), str(path)):
         yield

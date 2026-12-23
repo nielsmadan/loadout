@@ -71,7 +71,11 @@ def orphan_drift(orphans: Mapping[Path, WrittenEntry]) -> list[Drift]:
 
 
 def retire(
-    orphans: Mapping[Path, WrittenEntry], recorded: Iterable[Path], *, within: Path | None = None
+    orphans: Mapping[Path, WrittenEntry],
+    recorded: Iterable[Path],
+    *,
+    within: Path | None = None,
+    environ: Mapping[str, str] | None = None,
 ) -> list[Path]:
     """Delete each orphaned file, or strip loadout's keys from a shared one.
 
@@ -85,7 +89,7 @@ def retire(
             # Deleted by a sync stopped before it pruned, or by hand: prune what it emptied.
             prune_emptied(path, skill_folders=skill_folders, within=within)
             continue
-        with harness_lock(path):
+        with harness_lock(path, environ):
             if entry.kind == "merged":
                 existing = read_document(path)
                 if existing is None:

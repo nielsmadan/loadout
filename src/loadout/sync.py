@@ -62,6 +62,7 @@ from .project import gitignore_entries
 from .retirement import orphan_drift, orphaned, retire, stripped
 from .state import SyncState, sync_state
 from .surgery import DocumentFormat
+from .targets import Enforce
 from .toml_paths import contains, key_path
 from .unmanaged import describe_unmanaged, unmanaged_entries
 from .written import (
@@ -680,8 +681,8 @@ def retire_orphans(
     orphans = orphaned(state.written, outputs)
     if not orphans:
         return [], 0
-    retired = retire(orphans, state.written)
-    record_written(root, {}, dropped=orphans)
+    retired = retire(orphans, state.written, environ=state.environ)
+    record_written(root, {}, dropped=orphans, target=state.target)
     if not state.project:
         return retired, 0
     # Gone, whether retiring deleted it just now or it was deleted by hand before.
@@ -719,7 +720,7 @@ def deploy(  # noqa: PLR0913
             root, _in_project(root, (*outputs, *output_record_paths(outputs), *orphans)), outputs
         )
     sources = sources or digests()
-    written = write_outputs(outputs, sources, read)
+    written = write_outputs(outputs, sources, read, state.environ)
     # A shared document that would stay empty is never created, so it is no record of
     # loadout's to undo (review 3, batch 2.5), and an entry from when it was is dropped:
     # its hashes would judge the next one the harness makes (review 4, batch 2.2).
@@ -728,6 +729,7 @@ def deploy(  # noqa: PLR0913
         root,
         {path: entry for path, entry in recorded.items() if path.is_file()},
         dropped=[path for path in recorded if not path.is_file()],
+        target=state.target,
     )
     if not state.project:
         return written, 0
@@ -837,12 +839,14 @@ class ClassifiedDrift:
     held: Mapping[Path, Drift]
 
 
-def classified_drift(
+def classified_drift(  # noqa: PLR0913
     root: Path,
     profile: str,
     context: RenderContext | None = None,
     model_files: Mapping[Path, ModelFile] = NO_MODEL_FILES,
     preserved: Mapping[Path, tuple[str, ...]] = NO_PRESERVED,
+    *,
+    enforce: Enforce | None = None,
 ) -> ClassifiedDrift:
     """Every drifted path, retirements included, with its kind from the guard's verdict.
 
@@ -851,12 +855,16 @@ def classified_drift(
     model change is not drift: sync answers it without being asked (ADR 0060), unless
     the source changed too.
     """
-    rendered, project = render_all_detailed(root, profile, context or RenderContext())
-    found_state = sync_state(root)
-    view = planned_view(root, rendered, project, found_state.written, read_personal(root))
+    context = context or RenderContext()
+    rendered, project = render_all_detailed(root, profile, context)
+    found_state = sync_state(root, context.target, context.environ)
+    record = read_personal(root, target=context.target)
+    view = planned_view(root, rendered, project, found_state.written, record)
     outputs = view.outputs
     state = replace(found_state, written=view.written)
     orphans = orphaned(state.written, outputs)
+    if enforce is not None:
+        enforce((*outputs, *output_record_paths(outputs)), orphans)
     # First, since it refuses an unsafe orphan before any orphan is read, as the reads
     # below would.
     judged = judged_outputs(
