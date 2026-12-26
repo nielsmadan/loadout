@@ -119,23 +119,39 @@ class WrittenEntry:
         return hashed & frozenset(self.owned) if hashed else frozenset(self.owned)
 
 
-def written_state_path(root: Path, env: Mapping[str, str] | None = None) -> Path:
-    """One record per root, named by the root's resolved path.
+def written_state_path(
+    root: Path, env: Mapping[str, str] | None = None, *, target: str | None = None
+) -> Path:
+    """One record per root, named by the root's resolved path, or per named target, by its
+    name: a target's source may move to another checkout or revision and stay the target.
 
     Keyed by a hash rather than the path itself so the name is filesystem-safe; the
     path is stored inside the file so it stays inspectable by hand.
     """
+    if target is not None:
+        return config_dir(env) / "target-written" / f"{target}.json"
     key = sha256(str(root.resolve()).encode())[:16]
     return config_dir(env) / "written" / f"{key}.json"
 
 
-def read_written(root: Path, env: Mapping[str, str] | None = None) -> dict[Path, WrittenEntry]:
+def legible_destinations(record: Path) -> tuple[Path, ...] | None:
+    """Every destination `record` names, or None when it cannot say."""
+    document = _document(record)
+    if not isinstance(document, dict) or document.get("version") != VERSION:
+        return None
+    entries = document.get("written")
+    return tuple(map(Path, entries)) if isinstance(entries, dict) else None
+
+
+def read_written(
+    root: Path, env: Mapping[str, str] | None = None, *, target: str | None = None
+) -> dict[Path, WrittenEntry]:
     """The record, or empty when there is none to be had.
 
     Absent, unreadable, malformed and version-bumped all mean the same thing to the
     caller: no baseline, behave as before the record existed.
     """
-    return _entries(_document(written_state_path(root, env)))
+    return _entries(_document(written_state_path(root, env, target=target)))
 
 
 def _document(record: Path) -> object:
@@ -308,6 +324,7 @@ def record_written(  # noqa: PLR0913
     common_dir: Path | None = None,
     created: Iterable[Path] | None = None,
     contributors: Iterable[str] | None = None,
+    target: str | None = None,
 ) -> Path | None:
     """Merge this run's writes into the record, keeping what earlier runs wrote.
 
@@ -316,7 +333,7 @@ def record_written(  # noqa: PLR0913
     every time a target was deleted. Only `dropped`, what retirement has dealt with,
     leaves the record.
     """
-    path = written_state_path(root, env)
+    path = written_state_path(root, env, target=target)
     previous = _document(path)
     kept = _personal(previous)
     merged = dict(_entries(previous))
@@ -415,8 +432,10 @@ def _personal(document: object) -> PersonalRecord:
     )
 
 
-def read_personal(root: Path, env: Mapping[str, str] | None = None) -> PersonalRecord:
-    return _personal(_document(written_state_path(root, env)))
+def read_personal(
+    root: Path, env: Mapping[str, str] | None = None, *, target: str | None = None
+) -> PersonalRecord:
+    return _personal(_document(written_state_path(root, env, target=target)))
 
 
 def roots_naming_stealth(name: str, env: Mapping[str, str] | None = None) -> tuple[Path, ...]:

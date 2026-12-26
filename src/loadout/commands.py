@@ -24,7 +24,7 @@ from .emit import (
     render_all_detailed,
 )
 from .errors import LoadoutError, UsageError
-from .files import Drift, DriftKind, pi_settings_as_read, refuse_unparsable
+from .files import Drift, DriftKind, UnparsableDocument, pi_settings_as_read, refuse_unparsable
 from .git_privacy import still_tracked
 from .guarded_write import read_bytes
 from .kit_catalog import load_catalogs
@@ -49,8 +49,8 @@ from .kits import (
     vendored_path,
     write_project_config,
 )
-from .machine import Registration, fixed, registration, state_dir
-from .manifest import ModelChangePolicy
+from .machine import Registration, config_dir, fixed, registered_at, registration, state_dir
+from .manifest import ModelChangePolicy, manifest_path
 from .model_changes import (
     ModelChange,
     ModelChangeScope,
@@ -89,6 +89,7 @@ from .project import (
     project_config_path,
 )
 from .resolve import ResolvedItem
+from .retirement import orphaned
 from .skill_installation import (
     SkillSourceLocation,
     SourceSkillState,
@@ -100,15 +101,23 @@ from .skill_installation import (
 )
 from .skills import discover_skills, same_skill_tree
 from .state import SyncState, sync_state
-from .stealth_lock import project_lock
+from .stealth_lock import project_lock, same_path
 from .sync import (
     Unaccepted,
     classified_drift,
     judged_outputs,
     refuse_unparsable_orphans,
 )
+from .target_guard import (
+    Scope,
+    default_scope,
+    global_write,
+    require_no_target_session,
+    target_scope,
+)
+from .targets import Target
 from .unmanaged import unmanaged_entries
-from .written import PersonalRecord, prune_vanished, read_personal
+from .written import PersonalRecord, prune_vanished, read_personal, record_written
 
 KitMode = Literal["linked", "vendored"]
 
@@ -188,7 +197,14 @@ def cmd_skill_uninstall(
     if not _confirm_skill_change("uninstall", location.path, yes):
         print("declined; no changes made")
         return 0
-    removed = uninstall_skill_source(location, root=root, profile=profile)
+    with global_write():
+        isolation = default_scope().isolation
+        removed = uninstall_skill_source(
+            location,
+            root=root,
+            profile=profile,
+            enforce=None if isolation is None else isolation.enforce,
+        )
     print(
         f"uninstalled loadout skill from source {location.source}: {location.path} "
         f"({len(removed)} generated files removed)"
@@ -256,15 +272,30 @@ WITHHELD_REMOVED_ABORT = (
 ABORT_DIFF = "sync-abort.diff"
 
 
+def _abort_diff(scope: Scope) -> str:
+    return ABORT_DIFF if scope.target is None else f"sync-abort-{scope.target}.diff"
+
+
 def _write_full_diff(lines: list[str]) -> Path | None:
+    return _write_diff(lines, ABORT_DIFF)
+
+
+def _write_diff(lines: list[str], name: str) -> Path | None:
     """The untruncated diff, so an abort the terminal shortened stays reviewable; None
     when the state directory cannot hold it, which must not turn the abort into a crash."""
-    path = state_dir() / ABORT_DIFF
+    path = state_dir() / name
     try:
         atomic_install(path, FrozenFile("".join(lines).encode("utf-8"), 0o600), path.parent)
     except OSError:
         return None
     return path
+
+
+def _source_lock(root: Path, *, held_global: bool) -> contextlib.AbstractContextManager[None]:
+    # The global lock is a flock on the config folder, so a second one there would wait on it.
+    if held_global and same_path(root, config_dir()):
+        return contextlib.nullcontext()
+    return project_lock(root)
 
 
 def cmd_sync(
@@ -276,13 +307,90 @@ def cmd_sync(
     removal: Removal = NO_REMOVAL,
 ) -> int:
     root = root.absolute()
-    # One read of the registration decides the gate, the render and the guard.
-    registered = fixed(registration())
-    refuse_unregistered_global(root, RenderContext(registration=registered))
-    with project_lock(root):
-        team, personal = _sync_locked(root, profile, force, registered, removal)
+    renders_global = manifest_path(root).is_file()
+    with global_write() if renders_global else contextlib.nullcontext():
+        # One read of the registration decides the gate, the render and the guard.
+        registered = fixed(registration())
+        if renders_global:
+            require_no_target_session()
+        refuse_unregistered_global(root, RenderContext(registration=registered))
+        with _source_lock(root, held_global=renders_global):
+            scope = default_scope() if renders_global else Scope()
+            team, personal = _sync_locked(root, profile, force, registered, removal, scope=scope)
     # A teammate's commit must not make every checkout's hook fail on a personal refusal.
     return team if from_hook else max(team, personal)
+
+
+def _describe_target(target: Target) -> list[str]:
+    return [
+        f"target {target.name}: source {target.source}, profile {target.profile}",
+        *(f"  {variable}={value}" for variable, value in target.env.items()),
+    ]
+
+
+def cmd_sync_target(name: str, force: bool = False) -> int:
+    """Sync one named target: its source's global scope, into its own homes."""
+    with global_write(required=True):
+        target, scope, notes = target_scope(name, "sync")
+        print("\n".join(_describe_target(target)))
+        for note in notes:
+            print(f"note: {note}")
+        registered = registered_at(target.source)
+        try:
+            with _source_lock(target.source, held_global=True):
+                code, _ = _sync_locked(
+                    target.source, target.profile, force, registered, NO_REMOVAL, scope=scope
+                )
+        except UnparsableDocument as error:
+            raise LoadoutError(scope.advise(str(error))) from error
+    return code
+
+
+def cmd_check_target(name: str, *, as_json: bool = False) -> int:
+    with global_write(required=True):
+        target, scope, notes = target_scope(name, "check")
+        if not as_json:
+            print("\n".join(_describe_target(target)))
+        try:
+            found = _check_findings(
+                target.source, target.profile, registered_at(target.source), scope
+            )
+        except UnparsableDocument as error:
+            raise LoadoutError(scope.advise(str(error))) from error
+    found = replace(found, notes=[*notes, *found.notes])
+    if not as_json:
+        return _report_check(target.source, found, scope)
+    result = _result_document(found)
+    result["target"] = {
+        "name": target.name,
+        "source": str(target.source),
+        "profile": target.profile,
+        "env": {variable: str(value) for variable, value in target.env.items()},
+    }
+    print(json.dumps(result, indent=2))
+    return int(result["exit_code"])
+
+
+def _isolated(
+    root: Path, scope: Scope, before: SyncState, view: PersonalView
+) -> tuple[SyncState, PersonalView, frozenset[Path]]:
+    """Refuse what is not this configuration's before the guard, which may write adopted
+    values, and whatever `--force` says. Returns the stale entries passed over, set aside
+    here and dropped from the record only once the run goes ahead."""
+    if scope.isolation is None:
+        return before, view, frozenset()
+    gone = scope.isolation.enforce(
+        (*view.outputs, *output_record_paths(view.outputs)),
+        orphaned(view.written, view.outputs),
+    )
+    kept = {path: entry for path, entry in view.written.items() if path not in gone}
+    remaining = {path: entry for path, entry in before.written.items() if path not in gone}
+    return replace(before, written=remaining), replace(view, written=kept), gone
+
+
+def _forget_stale(root: Path, gone: frozenset[Path], scope: Scope) -> None:
+    if gone:
+        record_written(root, {}, dropped=gone, target=scope.target)
 
 
 def _sync_locked(  # noqa: PLR0913
@@ -292,22 +400,25 @@ def _sync_locked(  # noqa: PLR0913
     registered: Callable[[], Registration],
     removal: Removal,
     *,
+    scope: Scope,
     adopted: frozenset[tuple[Path, str]] = frozenset(),
 ) -> tuple[int, int]:
-    context = RenderContext(registration=registered, personal=sync_tier(root, removal.retiring))
+    context = scope.context(registered, sync_tier(root, removal.retiring))
     models = model_policy(root, profile, context)
     preserved = preserved_keys(root, profile, context)
-    prune_vanished()
-    read = pi_settings_as_read()
+    if scope.target is None:
+        prune_vanished()
+    read = pi_settings_as_read(scope.environ)
     # Rendered once and reused for the guard, the write and the record, so what is
     # recorded is provably what was written rather than a third render of it.
     rendered, project = render_all_detailed(root, profile, context)
     # The root as sync finds it, before writing anything.
-    before = sync_state(root)
-    record = read_personal(root)
+    before = sync_state(root, scope.target, scope.environ)
+    record = read_personal(root, target=scope.target)
     view = planned_view(
         root, rendered, project, before.written, record, context=context, retiring=removal.retiring
     )
+    before, view, gone = _isolated(root, scope, before, view)
     documents = {
         path: output for path in view.personal if isinstance(output := view.outputs[path], Merged)
     }
@@ -318,17 +429,21 @@ def _sync_locked(  # noqa: PLR0913
     sources = digests()
     guarded = _Guarded(view)
     if not force:
-        found = _guard(_GuardRun(state, view, record, sources, context, models, preserved), removal)
+        run_guard = _GuardRun(state, view, record, sources, context, models, preserved, scope)
+        found = _guard(run_guard, removal)
         if found is None:
             return 1, 0
         guarded = found
-        rerender = _answer_model_changes(root, guarded.model_changes, models, adopted)
+        rerender = _answer_model_changes(root, guarded.model_changes, models, adopted, scope)
         if rerender is None:
             return 1, 0
         if rerender:
             # The source now holds the harness's values: render from it again.
-            return _sync_locked(root, profile, force, registered, removal, adopted=rerender)
+            return _sync_locked(
+                root, profile, force, registered, removal, scope=scope, adopted=rerender
+            )
     view = guarded.view
+    _forget_stale(root, gone, scope)
     common: Path | None = None
     if view.active:
         view, common = record_ahead(root, view, (rendered, project), before, record)
@@ -356,14 +471,15 @@ def _sync_locked(  # noqa: PLR0913
     done = finish_writes(run, deployed)
     # Only the abort it described made the full diff worth keeping.
     with contextlib.suppress(OSError):
-        (state_dir() / ABORT_DIFF).unlink(missing_ok=True)
+        (state_dir() / _abort_diff(scope)).unlink(missing_ok=True)
     _report_written(root, view, deployed, done)
     _report_notices(root, profile, context)
     # Reported, never stopped on: sync overwrites nothing there, so stopping would
     # only block the outputs it does own.
     # The state as sync left it: the record from before names what was just retired
     # (review 5, batch 2.6).
-    for path in unmanaged_entries(sync_state(root), view.outputs, profile):
+    after = sync_state(root, scope.target, scope.environ)
+    for path in unmanaged_entries(after, view.outputs, profile):
         advice = UNMANAGED_LINK_ADVICE if path.is_symlink() else UNMANAGED_ADVICE
         print(f"WARNING: {_display(path, root)} is {advice}", file=sys.stderr)
     for unit in _tracked_outputs(root, view.team) if before.project else ():
@@ -387,6 +503,7 @@ class _GuardRun:
     context: RenderContext
     models: ModelChangeScope
     preserved: Mapping[Path, tuple[str, ...]]
+    scope: Scope
 
 
 @dataclass(frozen=True)
@@ -412,7 +529,9 @@ def _guard(run: _GuardRun, removal: Removal) -> _Guarded | None:
     edits = removal_edits(run.record, modified, removal)
     blocking = [item for item in modified if item.path not in {*edits.released, *edits.left}]
     if blocking:
-        _report_abort(root, blocking, sentences=not removal.retiring, models=models)
+        _report_abort(
+            root, blocking, sentences=not removal.retiring, models=models, scope=run.scope
+        )
         if removal.retiring:
             personal = recorded_edits(run.record, modified)
             _report_removal_way_out(root, min(removal.retiring), blocking, personal)
@@ -425,7 +544,9 @@ def _guard(run: _GuardRun, removal: Removal) -> _Guarded | None:
     )
 
 
-def _adopt(root: Path, changes: Sequence[ModelChange], models: ModelChangeScope) -> bool:
+def _adopt(
+    root: Path, changes: Sequence[ModelChange], models: ModelChangeScope, scope: Scope
+) -> bool:
     """Write the harness's values into the source before rendering from it (ADR 0060)."""
     contents = read_fragments(changes, models.files)
     found, refusals = adoptions(changes, models.files, contents)
@@ -433,8 +554,10 @@ def _adopt(root: Path, changes: Sequence[ModelChange], models: ModelChangeScope)
         for refusal in refusals:
             print(f"WARNING: {_refusal_line(root, refusal)}", file=sys.stderr)
         print(
-            "\nSync aborted — nothing was written. Fix what the warnings name, or run "
-            "`loadout sync --force` to put the source's values back.",
+            scope.advise(
+                "\nSync aborted — nothing was written. Fix what the warnings name, or run "
+                "`loadout sync --force` to put the source's values back."
+            ),
             file=sys.stderr,
         )
         return False
@@ -456,18 +579,19 @@ def _answer_model_changes(
     changes: Sequence[ModelChange],
     models: ModelChangeScope,
     adopted: frozenset[tuple[Path, str]],
+    scope: Scope,
 ) -> frozenset[tuple[Path, str]] | None:
     """The keys just adopted, to render again from; empty to go on writing; None to stop.
     After adopting, a key still differing means something else decides it."""
     if adopted:
         unadopted = [change for change in changes if _holds(change, adopted)]
         if unadopted:
-            _report_unadopted(root, unadopted)
+            _report_unadopted(root, unadopted, scope)
             return None
         return frozenset()
     if not changes or models.policy != "adopt":
         return frozenset()
-    if not _adopt(root, changes, models):
+    if not _adopt(root, changes, models, scope):
         return None
     return frozenset((change.path, item.key) for change in changes for item in change.changes)
 
@@ -476,7 +600,7 @@ def _holds(change: ModelChange, adopted: frozenset[tuple[Path, str]]) -> bool:
     return any((change.path, item.key) in adopted for item in change.changes)
 
 
-def _report_unadopted(root: Path, changes: Sequence[ModelChange]) -> None:
+def _report_unadopted(root: Path, changes: Sequence[ModelChange], scope: Scope) -> None:
     for change in changes:
         keys = ", ".join(item.key for item in change.changes)
         verb = "differ" if len(change.changes) > 1 else "differs"
@@ -486,9 +610,11 @@ def _report_unadopted(root: Path, changes: Sequence[ModelChange]) -> None:
             file=sys.stderr,
         )
     print(
-        "\nSync aborted — the source fragments hold the adopted values, but the files were not "
-        "written. Find what overrides them, or run `loadout sync --force` to write the source's "
-        "values.",
+        scope.advise(
+            "\nSync aborted — the source fragments hold the adopted values, but the files were "
+            "not written. Find what overrides them, or run `loadout sync --force` to write the "
+            "source's values."
+        ),
         file=sys.stderr,
     )
 
@@ -600,6 +726,7 @@ def _report_abort(
     *,
     sentences: bool = True,
     models: ModelChangeScope,
+    scope: Scope,
 ) -> None:
     full: list[str] = []
     truncated = False
@@ -625,12 +752,12 @@ def _report_abort(
     for sentence in (
         [*_abort_sentences(shown), *_abort_sentences(unshown, shown=False)] if sentences else []
     ):
-        print(f"\n{sentence}", file=sys.stderr)
+        print(f"\n{scope.advise(sentence)}", file=sys.stderr)
     # A blocking prompt the reader cannot see all of is one they learn to
     # skip, and skipping this one means reaching for --force, which is the
     # thing it exists to prevent. Whatever the terminal truncates, the file
     # holds in full — the decision stays reviewable.
-    if truncated and (kept := _write_full_diff(full)) is not None:
+    if truncated and (kept := _write_diff(full, _abort_diff(scope))) is not None:
         print(f"\nThe complete diff is at {kept}", file=sys.stderr)
 
 
@@ -664,23 +791,24 @@ def _report_notices(root: Path, profile: str, context: RenderContext) -> None:
     Until this existed the four reports behind it reached nobody, and one was
     visible only by opening the generated JavaScript.
     """
-    for notice in collect_notices(root, profile, context=context):
+    for notice in collect_notices(root, profile, context.environ, context=context):
         print(f"note: {notice.render()}")
 
 
 def _check_notes(root: Path, profile: str, context: RenderContext) -> list[str]:
     """Advisory findings, then each generated path Git still tracks: the files are as
     rendered, so that is a note rather than drift, as it is for sync."""
-    state = sync_state(root)
-    recorded = read_personal(root)
+    state = sync_state(root, context.target, context.environ)
+    recorded = read_personal(root, target=context.target)
     kept = {*recorded.personal, *recorded.pending}
     tracked = (
         _tracked_outputs(root, [path for path in state.written if path not in kept])
         if state.project
         else ()
     )
+    found = collect_notices(root, profile, context.environ, context=context)
     return [
-        *(notice.render() for notice in collect_notices(root, profile, context=context)),
+        *(notice.render() for notice in found),
         *map(still_tracked_note, tracked),
     ]
 
@@ -722,12 +850,19 @@ class _CheckFindings:
     policy: ModelChangePolicy
 
 
-def _check_findings(root: Path, profile: str) -> _CheckFindings:
+def _check_findings(
+    root: Path, profile: str, registered: Callable[[], Registration], scope: Scope
+) -> _CheckFindings:
     """What `check` reports, text and JSON alike; a change adopt would refuse is drift."""
-    context = RenderContext(registration=fixed(registration()), personal=sync_tier(root))
+    context = scope.context(registered, sync_tier(root))
     models = model_policy(root, profile, context)
     found = classified_drift(
-        root, profile, context, models.judged, preserved_keys(root, profile, context)
+        root,
+        profile,
+        context,
+        models.judged,
+        preserved_keys(root, profile, context),
+        enforce=None if scope.isolation is None else scope.isolation.enforce,
     )
     adopting = models.policy == "adopt"
     refusals: list[Refusal] = []
@@ -746,11 +881,23 @@ def _check_findings(root: Path, profile: str) -> _CheckFindings:
         ),
         *(f"the next `loadout sync` {_refusal_line(root, refusal)}" for refusal in refusals),
     ]
-    return _CheckFindings([*drift, *held.values()], changes, notes, models.policy)
+    advised = list(map(scope.advise, notes))
+    return _CheckFindings([*drift, *held.values()], changes, advised, models.policy)
+
+
+def _root_findings(root: Path, profile: str) -> tuple[_CheckFindings, Scope]:
+    """A root's own check, held to the named targets' homes when it renders global scope."""
+    registered = fixed(registration())
+    refuse_unregistered_global(root, RenderContext(registration=registered))
+    scope = default_scope() if manifest_path(root).is_file() else Scope()
+    return _check_findings(root, profile, registered, scope), scope
 
 
 def check_result(root: Path, profile: str) -> dict[str, Any]:
-    found = _check_findings(root, profile)
+    return _result_document(_root_findings(root, profile)[0])
+
+
+def _result_document(found: _CheckFindings) -> dict[str, Any]:
     drift = found.drift
     return {
         "status": "drift" if drift else "clean",
@@ -780,7 +927,11 @@ def cmd_check(root: Path, profile: str, *, as_json: bool = False) -> int:
     # `check` used to end every drift with "run `loadout sync`" even where sync was
     # about to refuse, sending the reader in a circle and teaching them --force. Ask
     # the guard the same question sync will, and say which answer applies.
-    found = _check_findings(root, profile)
+    found, scope = _root_findings(root, profile)
+    return _report_check(root, found, scope)
+
+
+def _report_check(root: Path, found: _CheckFindings, scope: Scope) -> int:
     drift = found.drift
     for note in found.notes:
         print(f"note: {note}")
@@ -792,7 +943,7 @@ def cmd_check(root: Path, profile: str, *, as_json: bool = False) -> int:
         print_styled(f"DRIFT ({item.kind}): {rel}", BOLD_YELLOW, sys.stderr)
         if item.kind != "missing":
             report_diff(list(diff_lines(rel, item.actual, item.expected, context=3)))
-    summary = drift_summary(drift)
+    summary = drift_summary(drift, scope.sync)
     print(f"\n{summary[0]}", file=sys.stderr)
     for line in summary[1:]:
         print(line, file=sys.stderr)

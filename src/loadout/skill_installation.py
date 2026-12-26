@@ -27,6 +27,7 @@ from .skills import discover_skills
 from .sources import select_overrides
 from .state import sync_state
 from .sync import unaccepted_outputs
+from .targets import Enforce
 
 OWNER_MARKER = ".loadout-bundle.toml"
 _OWNER = "loadout-bundled-skill"
@@ -308,7 +309,7 @@ def install_skill_source(location: SkillSourceLocation, bundle: Path) -> bool:
                 quarantine_root.rmdir()
 
 
-def _accepted_outputs(root: Path, profile: str) -> dict[Path, bytes]:
+def _accepted_outputs(root: Path, profile: str, enforce: Enforce | None) -> dict[Path, bytes]:
     """The generated copies of the bundled skill, each as it is now, once sync's guard
     accepts every one of them as loadout's own (ADR 0022): what the source renders, what
     was committed, or what sync last wrote."""
@@ -322,6 +323,8 @@ def _accepted_outputs(root: Path, profile: str) -> dict[Path, bytes]:
     for path, output in outputs.items():
         if isinstance(output, Merged) and any(path.is_relative_to(d) for d in directories):
             raise LoadoutError(f"skill output {path} unexpectedly requires a merged document")
+    if enforce is not None:
+        enforce([path for path in outputs if any(path.is_relative_to(d) for d in directories)], ())
     refused = [
         entry
         for entry in unaccepted_outputs(sync_state(root), outputs)
@@ -448,6 +451,7 @@ def uninstall_skill_source(
     *,
     root: Path,
     profile: str,
+    enforce: Enforce | None = None,
 ) -> tuple[Path, ...]:
     state, _ = _classify(location.path, location.bundle_hash)
     if state is SourceSkillState.MISSING:
@@ -457,6 +461,6 @@ def uninstall_skill_source(
     if state is SourceSkillState.MODIFIED:
         raise LoadoutError(f"{location.path} was modified after installation; left unchanged")
 
-    outputs = _accepted_outputs(root, profile)
+    outputs = _accepted_outputs(root, profile, enforce)
     overrides = skill_override_removals(root, profile, (location,))
     return _remove_source_and_outputs(location, state, outputs, overrides)

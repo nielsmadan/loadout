@@ -19,7 +19,14 @@ class SyncState:
     root: Path
     project: bool
     written: Mapping[Path, WrittenEntry]
+    # The named target whose record this is, and what its destinations resolve against.
+    target: str | None = None
+    environ: Mapping[str, str] | None = None
 
 
-def sync_state(root: Path) -> SyncState:
-    return SyncState(root, project_config_path(root).is_file(), read_written(root))
+def sync_state(
+    root: Path, target: str | None = None, environ: Mapping[str, str] | None = None
+) -> SyncState:
+    """A named target renders global scope alone, so it never holds a project."""
+    project = target is None and project_config_path(root).is_file()
+    return SyncState(root, project, read_written(root, target=target), target, environ)

@@ -113,6 +113,44 @@ If you are adopting an existing setup, first move the configuration you want to 
 source. Sync may refuse an output containing changes it cannot recognise. Review its diff and
 follow [protected edits](../troubleshooting.md#files-modified-outside-loadout).
 
+## Named targets
+
+Use a named target when a second set of agents on this machine needs different configuration,
+in harness homes of its own. Declare it beside the machine configuration:
+
+```toml title="~/.config/loadout/targets.toml"
+[targets.work]
+source = "~/agent-config/work"
+
+[targets.work.env]
+CLAUDE_CONFIG_DIR = "~/agent-homes/work/claude"
+CODEX_HOME = "~/agent-homes/work/codex"
+```
+
+The source is an ordinary global source with a `loadout.toml` that declares only harnesses the
+target gives a home, here `[claude]` and `[codex]`. Preview it, then write it:
+
+```sh
+loadout check --target work
+loadout sync --target work
+```
+
+Both print the target's source, profile and homes first. `check` reports drift against the
+source as it is now, so an edit there shows on the next run. Start the harnesses for that set of
+agents with the same variables, for example `CODEX_HOME=~/agent-homes/work/codex codex`.
+
+Run `--target` commands from a shell that has the default configuration's harness variables,
+not a target's: see [named targets](../reference/configuration.md#named-targets).
+
+`sync --global` and `sync --target work` never write or retire each other's files, whichever
+runs last. A target keeps its own record under its name, so you can point its `source` at
+another checkout: the next sync retires what the old one wrote and the new one does not. To
+move a home, delete the files in the old one after checking them; sync names them and writes
+nothing until they are gone.
+
+Targets cover global scope only. They do not sync projects, stealth sources or kits. See
+[named targets](../reference/configuration.md#named-targets) for every key and limit.
+
 ## Keep the source portable
 
 Version-control the configuration source using your normal git workflow. On another machine,

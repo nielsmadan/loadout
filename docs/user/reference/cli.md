@@ -28,18 +28,34 @@ loadout check --staged
 | --- | --- | --- |
 | `--root PATH` | `sync`, `check` | Directory containing the source/project configuration, a stealth folder, or a repository a stealth source targets; a `loadout.toml` there renders only when the directory is this machine's registered global source, and then every [project that uses a kit](#kit-changes-across-projects) follows |
 | `--global` | `sync`, `check` | Resolve the source and default profile from this machine's configuration, then render every registered [stealth source](#stealth-sources), then every [project that uses a kit](#kit-changes-across-projects) |
+| `--target NAME` | `sync`, `check` | Render only the [named target](configuration.md#named-targets) `NAME`: its source's global scope, into its own homes. It takes no `--profile` or `--staged` (exit 2) |
 | `--stealth NAME` | `sync`, `check` | Render only the registered stealth source `NAME`, for every target it matches. `kit add`, `kit list` and `kit remove` take it too, to work on that stealth source's kits; see [kits](#kits) |
 | `--profile NAME` | `sync`, `check` | Select a global manifest profile; without it, the registered global source uses the machine's profile and any other root uses `default` |
 | `--force` | `sync` | Overwrite generated files protected as modified outside Loadout; for stealth sources, see [`--force`](#stealth-sources) |
 | `--json` | `check` | Emit `status`, `exit_code`, each out-of-sync `path`, each model change and any notes as JSON; not with `--staged` |
 | `--staged` | `check` | Validate what the Git index would commit, rendered in a temporary tree; this is what the pre-commit hook runs. Stealth sources are never part of it |
 
-`--root`, `--global` and `--stealth` are mutually exclusive. `--global` without a machine config exits 3 with
+`--root`, `--global`, `--stealth` and `--target` are mutually exclusive. `--global` without a machine config exits 3 with
 ``no machine config at <path>; run `loadout init global` first``.
+
+### Named targets
+
+`sync --target NAME` and `check --target NAME` read `targets.toml`, print the target's source,
+profile and homes, and act on those alone; no project, stealth source or kit is touched. The
+working directory and the machine configuration's source play no part. Drift, `--force` and
+`check --json` work as for a global sync, and `--json` adds a `target` object with `name`,
+`source`, `profile` and `env`.
+
+Exit 3 covers an unknown name, an invalid `targets.toml`, anything that would write or retire
+outside the homes that belong to the run, the default's included, and a target run that cannot
+tell where the default writes ([named targets](configuration.md#named-targets)); nothing is
+written.
+Global syncs and target checks wait up to 30 seconds for each other, then exit 3, `another
+loadout process is writing this machine's global configuration`.
 
 ### Which folder sync and check act on
 
-Without `--global` or `--stealth`, `sync` and `check` start at the working directory, or at
+Without `--global`, `--stealth` or `--target`, `sync` and `check` start at the working directory, or at
 `--root`, and walk up to the nearest folder holding a manifest: a project's `loadout/config.toml`,
 or the `loadout.toml` of the registered global source or a registered stealth folder. The walk
 stops at the repository's top level, or at the home folder outside a repository, so nothing

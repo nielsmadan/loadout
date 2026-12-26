@@ -268,6 +268,25 @@ registers changes nothing there, and an init that would change the registration 
 the link's target and printing the lines to put in it. Add them yourself, or replace the link
 with a regular file and run init again.
 
+A folder a [named target](reference/configuration.md#named-targets) declares as its source
+renders through `loadout sync --target NAME`, which the refusal names.
+
+## A named target refuses to sync
+
+Every refusal below exits 3 and writes nothing, and `--force` does not answer any of them.
+
+- `… would write outside what belongs to it`: a path is outside the target's homes, inside
+  another configuration's, or recorded by it. Give each configuration its own destinations. To
+  drop a harness the target has no home for, remove it from the target's source or add its
+  variable to `env`.
+- `… points into target NAME's home, so this run cannot tell …`: the shell has a target's
+  harness variables. Run the command with the `env -u …` form the message prints.
+- `cannot check that the default configuration stays out of …`: the default configuration does
+  not render, or its records cannot be read. Fix what the message names first.
+- `the record … cannot be read`: delete it only if its configuration no longer writes there.
+- `another loadout process is writing this machine's global configuration`: wait for it, then
+  run again.
+
 ## Sync waits, then fails naming a `.lock`
 
 `Claude Code holds …/.claude.json.lock` or `Pi holds …/settings.json.lock` (exit 3), after sync

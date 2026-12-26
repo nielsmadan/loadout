@@ -59,6 +59,7 @@ from .project import PROJECT_DIR, gitignore_entries, project_config_path
 from .skill_copy import cmd_skill_copy, copy_command
 from .state import sync_state
 from .sync import RenderedChange, compare_with_disk, deploy
+from .target_guard import default_scope, global_write
 from .written import written_state_path
 
 
@@ -700,8 +701,28 @@ def _apply(
     profile: str,
     render: tuple[RenderedChange, ...],
 ) -> int:
-    """Back up every path init can touch, apply and render; on any failure put every
-    path back, and on success drop the backup."""
+    """`_apply_guarded` under the lock and isolation every global write has (ADR 0067).
+    The skill offer waits for a person, so it is made once the lock is released."""
+    shared = prepared.plan.inventory.scope == "global"
+    lock = global_write() if shared else contextlib.nullcontext()
+    with contextlib.ExitStack() as unlocked, lock:
+        source = prepared.plan.inventory.source_root
+        isolation = default_scope(source).isolation if shared else None
+        if isolation is not None:
+            isolation.enforce(
+                (*prepared.touched(), *(change.path for change in render)),
+                (),
+            )
+        return _apply_guarded(options, prepared, profile, render, unlocked)
+
+
+def _apply_guarded(
+    options: InitOptions,
+    prepared: MigrationPreparation,
+    profile: str,
+    render: tuple[RenderedChange, ...],
+    unlocked: contextlib.ExitStack,
+) -> int:
     plan = prepared.plan
     delinked = prepared.delinked()
     backup = create_backup(
@@ -724,7 +745,7 @@ def _apply(
         reason = (
             STOPPED if isinstance(error, KeyboardInterrupt) else str(error) or type(error).__name__
         )
-        code = _failed(backup, plan, options, reason, interrupted)
+        code = _failed(backup, plan, options, reason, interrupted, unlocked=unlocked)
         if interrupted and not isinstance(error, KeyboardInterrupt):
             raise
         return code
@@ -763,8 +784,14 @@ def _touched(prepared: MigrationPreparation, render: tuple[RenderedChange, ...])
     return list(dict.fromkeys(prepared.canonical(path) for path in paths))
 
 
-def _failed(
-    backup: Backup, plan: MigrationPlan, options: InitOptions, reason: str, interrupted: bool
+def _failed(  # noqa: PLR0913
+    backup: Backup,
+    plan: MigrationPlan,
+    options: InitOptions,
+    reason: str,
+    interrupted: bool,
+    *,
+    unlocked: contextlib.ExitStack,
 ) -> int:
     code = INTERRUPTED if interrupted else 1
     try:
@@ -789,7 +816,7 @@ def _failed(
         file=sys.stderr,
     )
     # Stopped by the user: advise, but ask nothing more of them.
-    _offer_skill(harnesses, options, ask=not interrupted)
+    unlocked.callback(_offer_skill, harnesses, options, ask=not interrupted)
     return code
 
 

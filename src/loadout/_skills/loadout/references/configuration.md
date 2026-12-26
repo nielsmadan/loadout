@@ -36,9 +36,15 @@ directory, optionally the active profile, and optionally the default harnesses f
 init. Explicit `--harness` selections override that default; initialized projects keep their own
 configured harnesses.
 
-Global scope renders only from the registered source. A `loadout sync` or `loadout check` that
-names any other directory holding a `loadout.toml` exits 3 before reading it; report that refusal
-and never register a directory, or replace a registration, to get past it.
+Global scope renders only from the registered source, or through `--target NAME` from the source
+that `targets.toml`, beside the machine config, declares for that name. A `loadout sync` or
+`loadout check` that names any other directory holding a `loadout.toml` exits 3 before reading
+it; report that refusal and never register a directory, declare a target, or replace a
+registration, to get past it.
+
+A target has its own `source`, `profile` and `env`, the harness homes it writes. Edit its source,
+then run `loadout check --target NAME` and `loadout sync --target NAME` with the default
+configuration's harness variables, not the target's.
 
 If the scope is absent, use the onboarding reference when setup is requested. An ordinary settings
 change does not itself authorize a migration; report the missing setup.
