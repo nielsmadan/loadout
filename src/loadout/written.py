@@ -119,23 +119,39 @@ class WrittenEntry:
         return hashed & frozenset(self.owned) if hashed else frozenset(self.owned)
 
 
-def written_state_path(root: Path, env: Mapping[str, str] | None = None) -> Path:
-    """One record per root, named by the root's resolved path.
+def written_state_path(
+    root: Path, env: Mapping[str, str] | None = None, *, target: str | None = None
+) -> Path:
+    """One record per root, named by the root's resolved path, or per named target, by its
+    name: a target's source may move to another checkout or revision and stay the target.
 
     Keyed by a hash rather than the path itself so the name is filesystem-safe; the
     path is stored inside the file so it stays inspectable by hand.
     """
+    if target is not None:
+        return config_dir(env) / "target-written" / f"{target}.json"
     key = sha256(str(root.resolve()).encode())[:16]
     return config_dir(env) / "written" / f"{key}.json"
 
 
-def read_written(root: Path, env: Mapping[str, str] | None = None) -> dict[Path, WrittenEntry]:
+def legible_destinations(record: Path) -> tuple[Path, ...] | None:
+    """Every destination `record` names, or None when it cannot say."""
+    document = _document(record)
+    if not isinstance(document, dict) or document.get("version") != VERSION:
+        return None
+    entries = document.get("written")
+    return tuple(map(Path, entries)) if isinstance(entries, dict) else None
+
+
+def read_written(
+    root: Path, env: Mapping[str, str] | None = None, *, target: str | None = None
+) -> dict[Path, WrittenEntry]:
     """The record, or empty when there is none to be had.
 
     Absent, unreadable, malformed and version-bumped all mean the same thing to the
     caller: no baseline, behave as before the record existed.
     """
-    return _entries(_document(written_state_path(root, env)))
+    return _entries(_document(written_state_path(root, env, target=target)))
 
 
 def _document(record: Path) -> object:
@@ -211,7 +227,7 @@ def every_recorded_path(
             continue
         document = _document(record)
         root = _root(document)
-        if root is not None and written_state_path(root, env) == record:
+        if root is not None and written_state_path(root, env) == record and not vanished(root):
             paths.update(Path(name) for name in _names(document) if name.startswith(prefixes))
     return frozenset(paths)
 
@@ -253,8 +269,10 @@ def prune_vanished(env: Mapping[str, str] | None = None) -> None:
     """Delete the records of roots that no longer exist.
 
     Safe for the same reason losing a record is: without one, the guard accepts less
-    and retirement touches nothing. A root that cannot be stat'ed for any reason other
-    than being absent, such as a sandbox denying it, keeps its record.
+    and retirement touches nothing. A record naming files outside its root, as a global
+    source's does, stays: those files are still there, and a named target must stay out of
+    them. A root that cannot be stat'ed for any reason other than being absent, such as a
+    sandbox denying it, keeps its record.
     """
     try:
         records = sorted((config_dir(env) / "written").glob("*.json"))
@@ -263,15 +281,23 @@ def prune_vanished(env: Mapping[str, str] | None = None) -> None:
     for record in records:
         document = _document(record)
         root = _root(document)
-        if root is None or not _vanished(root):
+        if root is None or not vanished(root):
             continue
         common = _personal(document).common_dir
         if common is not None:
             _drop_block(common, root)
+        if _holds_claims(record, root):
+            continue
         try:
             record.unlink()
         except OSError:
             continue
+
+
+def _holds_claims(record: Path, root: Path) -> bool:
+    """Whether `record` names, or may name, files outside its root."""
+    recorded = legible_destinations(record)
+    return recorded is None or any(not path.resolve().is_relative_to(root) for path in recorded)
 
 
 def _drop_block(common_dir: Path, root: Path) -> None:
@@ -286,7 +312,7 @@ def _root(document: object) -> Path | None:
     return Path(root) if isinstance(root, str) and Path(root).is_absolute() else None
 
 
-def _vanished(path: Path) -> bool:
+def vanished(path: Path) -> bool:
     try:
         path.stat()
     except (FileNotFoundError, NotADirectoryError):
@@ -308,6 +334,7 @@ def record_written(  # noqa: PLR0913
     common_dir: Path | None = None,
     created: Iterable[Path] | None = None,
     contributors: Iterable[str] | None = None,
+    target: str | None = None,
 ) -> Path | None:
     """Merge this run's writes into the record, keeping what earlier runs wrote.
 
@@ -316,7 +343,7 @@ def record_written(  # noqa: PLR0913
     every time a target was deleted. Only `dropped`, what retirement has dealt with,
     leaves the record.
     """
-    path = written_state_path(root, env)
+    path = written_state_path(root, env, target=target)
     previous = _document(path)
     kept = _personal(previous)
     merged = dict(_entries(previous))
@@ -415,12 +442,21 @@ def _personal(document: object) -> PersonalRecord:
     )
 
 
-def read_personal(root: Path, env: Mapping[str, str] | None = None) -> PersonalRecord:
-    return _personal(_document(written_state_path(root, env)))
+def read_personal(
+    root: Path, env: Mapping[str, str] | None = None, *, target: str | None = None
+) -> PersonalRecord:
+    return _personal(_document(written_state_path(root, env, target=target)))
 
 
 def roots_naming_stealth(name: str, env: Mapping[str, str] | None = None) -> tuple[Path, ...]:
-    return tuple(root for root in recorded_roots(env) if _mentions(read_personal(root, env), name))
+    """The projects whose record names stealth source `name`. A vanished root kept for what
+    it names elsewhere is no clone to work on."""
+    return tuple(
+        root
+        for root in recorded_roots(env)
+        if _mentions(read_personal(root, env), name)
+        and not (vanished(root) and _holds_claims(written_state_path(root, env), root))
+    )
 
 
 def _mentions(record: PersonalRecord, name: str) -> bool:

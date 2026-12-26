@@ -4,6 +4,7 @@ import json
 import os
 import re
 import time
+from collections.abc import Mapping
 from contextlib import AbstractContextManager
 from pathlib import Path
 
@@ -142,10 +143,12 @@ def test_a_pi_save_between_render_and_lock_fails_the_sync_and_keeps_pis_save(
     pi_save = (json.dumps(saved, indent=2) + "\n").encode()
     real_lock = files.harness_lock
 
-    def lock_after_pi_saves(path: Path) -> AbstractContextManager[None]:
+    def lock_after_pi_saves(
+        path: Path, environ: Mapping[str, str] | None = None
+    ) -> AbstractContextManager[None]:
         if path == document:
             document.write_bytes(pi_save)
-        return real_lock(path)
+        return real_lock(path, environ)
 
     monkeypatch.setattr(files, "harness_lock", lock_after_pi_saves)
     capsys.readouterr()

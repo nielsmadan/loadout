@@ -127,22 +127,24 @@ def _current_bytes(path: Path) -> bytes | None:
         return None
 
 
-def pi_settings_as_read() -> dict[Path, bytes | None]:
-    settings = pi_settings()
+def pi_settings_as_read(environ: Mapping[str, str] | None = None) -> dict[Path, bytes | None]:
+    settings = pi_settings(environ)
     return {} if settings is None else {settings: _current_bytes(settings)}
 
 
-def _write_locked(
+def _write_locked(  # noqa: PLR0913
     path: Path,
     content: Output,
     sources: Callable[[Path], str] | None,
     umask: int,
     read: Mapping[Path, bytes | None],
+    *,
+    environ: Mapping[str, str] | None,
 ) -> list[Path]:
     pending = _frozen(path, content)
     if all(_unchanged(target, text, sources) for target, text in pending.items()):
         return []
-    with harness_lock(path):
+    with harness_lock(path, environ):
         key = Path(os.path.abspath(path))
         if key in read and _current_bytes(path) != read[key]:
             raise LoadoutError(
@@ -155,9 +157,10 @@ def write_outputs(
     outputs: Mapping[Path, Output],
     sources: Callable[[Path], str] | None = None,
     read: Mapping[Path, bytes | None] | None = None,
+    environ: Mapping[str, str] | None = None,
 ) -> list[Path]:
     """`sources` is a digest of copied sources a caller already reads them through."""
-    locked = {path for path in outputs if locking_harness(path) is not None}
+    locked = {path for path in outputs if locking_harness(path, environ) is not None}
     frozen = {
         path: _frozen(path, content) for path, content in outputs.items() if path not in locked
     }
@@ -167,7 +170,9 @@ def write_outputs(
         if path in frozen:
             written.extend(_write_frozen(frozen[path], sources, umask))
         else:
-            written.extend(_write_locked(path, content, sources, umask, read or {}))
+            written.extend(
+                _write_locked(path, content, sources, umask, read or {}, environ=environ)
+            )
     return written
 
 

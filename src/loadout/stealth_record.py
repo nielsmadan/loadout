@@ -16,7 +16,7 @@ from .stealth_documents import DocumentRecord
 from .stealth_lock import path_key, same_path
 from .stealth_registry import load_registry, stealth_path
 from .written import VERSION as WRITTEN_VERSION
-from .written import WrittenEntry, written_state_path
+from .written import WrittenEntry, vanished, written_state_path
 
 RECORD_VERSION = 2
 RECORDS_DIR = "stealth-written"
@@ -576,7 +576,7 @@ def _project_claims() -> Iterator[tuple[Path, str]]:
         except (OSError, ValueError):
             continue
         root = _written_root(document)
-        if root is None or written_state_path(root) != record:
+        if root is None or written_state_path(root) != record or vanished(root):
             continue
         yield from ((Path(name), str(root)) for name in _written_names(document))
 

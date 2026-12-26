@@ -133,9 +133,10 @@ from .subagents import (
     render_agent,
 )
 from .surgery import concat_documents
+from .targets import load_targets, target_of_source
 from .toml_paths import key_name, leaf_values, overlapping_keys
 from .worktrees import linked_worktree_source
-from .written import WrittenEntry, codex_server_ownership, read_written
+from .written import WrittenEntry, codex_server_ownership, read_written, recorded_keys
 
 PERMISSIONS_SOURCE = "permissions.toml"
 PROJECT_DOCUMENTS = {"hooks": "hooks.json", "plugins": "plugins.json"}
@@ -152,6 +153,9 @@ class RenderContext:
     sources: SourceParser = parse_sources
     registration: Callable[[], Registration] = registration
     personal: PersonalTier = NO_PERSONAL
+    # A named target's render: global scope alone, its keys owned by its own record.
+    target: str | None = None
+    environ: Mapping[str, str] | None = None
 
 
 @dataclass(frozen=True)
@@ -204,6 +208,12 @@ def refuse_unregistered_manifest(
         return
     if (refusal := _stealth_refusal(root)) is not None:
         raise refusal
+    if names := target_of_source(root, load_targets().values()):
+        which = f"target {names[0]}" if len(names) == 1 else f"targets {', '.join(names)}"
+        raise LoadoutError(
+            f"{root} is the source of {which}, not this machine's registered source; "
+            f"run `loadout sync --target {names[0]}` or `loadout check --target {names[0]}`"
+        )
     if (source := linked_worktree_source(root, found)) is not None:
         raise LoadoutError(
             f"{root} is a linked worktree of the registered source {source}; run this from {source}"
@@ -636,6 +646,8 @@ def _attach_records(
     document: str | Merged,
     contributors: list[tuple[PermissionTarget, dict[str, Any], dict[str, Any]]],
     manifest: Manifest,
+    *,
+    previous: frozenset[str] | None = None,
 ) -> str | Merged:
     """Union the recorded keys into what gets stripped, and say what to record next.
 
@@ -648,10 +660,15 @@ def _attach_records(
     The record sits beside the fragment it belongs to. A slice composing several
     fragments keeps one record, beside the first, because the keys belong to the
     composed document rather than to any one fragment.
+
+    With `previous`, the keys a named target wrote to this document before, that fragment
+    record is neither read nor written: it sits in a source other configurations may
+    render, so it says nothing about what this one wrote.
     """
     if not isinstance(document, Merged):
         return document
 
+    shared = previous is None
     owned = document.owned
     evicted = document.evicted
     records: list[tuple[Path, str]] = []
@@ -661,7 +678,7 @@ def _attach_records(
             first = resolve_item(manifest.sources, target.settings[0], SETTINGS)
             path = first.path.with_suffix(".owned")
             present = _settings_leaves(target, residual, spec.owns, spec.reserved_settings)
-            recorded = read_record(path)
+            recorded = read_record(path) if shared else frozenset()
             if spec.reserved_settings and (
                 protected := overlapping_keys(recorded, spec.reserved_settings)
             ):
@@ -679,14 +696,17 @@ def _attach_records(
         # fragment's raw keys. `$remove` is vocabulary rather than a destination key,
         # and recording it would have loadout stripping a key named `$remove`.
         present = spec.owns(content)
-        recorded = read_record(path)
+        recorded = read_record(path) if shared else frozenset()
         clash = overlapping_keys(recorded, owned - present)
         if clash:
             raise LoadoutError(f"{path}: {sorted(clash)} is already owned by another slice")
         owned |= owned_now(recorded, present)
         evicted |= evicted_keys(content)
         records.append((path, render_record(present)))
-    if not records:
+    if previous is not None:
+        owned |= previous - overlapping_keys(previous, owned)
+        records = []
+    elif not records:
         return document
     return replace(document, owned=owned, records=tuple(records), evicted=evicted)
 
@@ -1040,7 +1060,7 @@ def render_global(
                 else:
                     _claim(path, _owner_label(target), claimed)
                 group.append((target, residual, content))
-        written = read_written(root)
+        written = read_written(root, target=context.target)
         for path, contributors in groups.items():
             group_rules = renderable_rules(
                 view(contributors[0][0]), (target.renderer for target, _, _ in contributors)
@@ -1049,6 +1069,7 @@ def render_global(
                 compose_permission_document(contributors, group_rules, path),
                 contributors,
                 manifest,
+                previous=None if context.target is None else recorded_keys(written.get(path)),
             )
             outputs[path] = (
                 codex_server_ownership(
@@ -1317,7 +1338,7 @@ def render_all_detailed(
 ) -> tuple[dict[Path, Output], ProjectRender | None]:
     outputs: dict[Path, Output] = {}
     has_global = manifest_path(root).is_file()
-    has_project = project_config_path(root).is_file()
+    has_project = context.target is None and project_config_path(root).is_file()
 
     if not has_global and not has_project:
         raise LoadoutError(

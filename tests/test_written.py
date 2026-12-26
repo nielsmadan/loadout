@@ -378,6 +378,21 @@ def test_a_contributor_with_no_personal_path_is_still_found(tmp_path: Path) -> N
     assert read_personal(root, env).contributors == ("alpha", "beta")
 
 
+def test_a_vanished_root_kept_for_its_claims_is_no_stealth_clone(tmp_path: Path) -> None:
+    env = _env(tmp_path)
+    gone = tmp_path / "gone"
+    gone.mkdir()
+    outside = tmp_path / "home" / "CLAUDE.md"
+    entries = {outside: text_entry(outside, "x\n")}
+    record_written(gone, entries, env, personal={gone / "a": "work"})
+    gone.rmdir()
+
+    prune_vanished(env)
+
+    assert written_state_path(gone, env).is_file()
+    assert roots_naming_stealth("work", env) == ()
+
+
 def test_roots_naming_stealth_lists_only_roots_whose_record_names_it(tmp_path: Path) -> None:
     env = _env(tmp_path)
     one, two = tmp_path / "one", tmp_path / "two"

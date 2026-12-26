@@ -920,10 +920,15 @@ def collect_notices(
 ) -> tuple[Notice, ...]:
     """Advisory findings about project setup and global slice fragments."""
     environ = os.environ if environ is None else environ
-    found: list[Notice] = [
-        *project_notices(root, environ, context.personal if context else NO_PERSONAL),
-        *kit_notices(root),
-    ]
+    # A named target renders global scope alone, whatever else its source holds.
+    found: list[Notice] = (
+        []
+        if context is not None and context.target is not None
+        else [
+            *project_notices(root, environ, context.personal if context else NO_PERSONAL),
+            *kit_notices(root),
+        ]
+    )
     if not manifest_path(root).is_file():
         return tuple(found)
     refuse_unregistered_global(root, context)

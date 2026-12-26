@@ -11,6 +11,7 @@ from typing import Any, NoReturn
 
 from . import __version__
 from .commands import (
+    cmd_check_target,
     cmd_kit_add,
     cmd_kit_list,
     cmd_kit_remove,
@@ -18,6 +19,7 @@ from .commands import (
     cmd_skill_install,
     cmd_skill_status,
     cmd_skill_uninstall,
+    cmd_sync_target,
 )
 from .completions import (
     SHELLS,
@@ -58,6 +60,7 @@ from .stealth_kit_commands import (
     cmd_stealth_kit_list,
     cmd_stealth_kit_remove,
 )
+from .target_guard import require_no_target_session
 
 
 class _ArgumentError(Exception):
@@ -120,21 +123,29 @@ def build_parser() -> argparse.ArgumentParser:
             )
         if stealth_help is not None:
             target.add_argument("--stealth", default=None, metavar="NAME", help=stealth_help)
+        if allow_global:
+            target.add_argument(
+                "--target",
+                default=None,
+                metavar="NAME",
+                help="only the named global target NAME from targets.toml, in its own homes",
+            )
 
     for name, help_text in (
         (
             "sync",
             (
                 "regenerate a project's generated files, or this machine's with --global and "
-                "then every stealth source's, or one stealth source's with --stealth; preview with "
-                "`loadout check`"
+                "then every stealth source's, or one stealth source's with --stealth, or one "
+                "named global target's with --target; preview with `loadout check`"
             ),
         ),
         (
             "check",
             (
                 "exit 1 if a project's generated files, or this machine's with --global and "
-                "then every stealth source's, or one stealth source's with --stealth, have drifted"
+                "then every stealth source's, or one stealth source's with --stealth, or one "
+                "named global target's with --target, have drifted"
             ),
         ),
     ):
@@ -449,6 +460,7 @@ def _resolve_global(profile: str | None) -> tuple[Path, str]:
     config_path = machine_config_path()
     config = load_machine_config(config_path)
     if config is None:
+        require_no_target_session()
         raise LoadoutError(f"no machine config at {config_path}; run `loadout init global` first")
     return config.source, profile_for(config.source, profile, config)
 
@@ -682,7 +694,21 @@ def _nearest_manifest(root: Path) -> Path:
     return manifest_root(root, resolve_destination("~", "HOME").resolve())
 
 
+def _dispatch_target(args: argparse.Namespace) -> int:
+    for given, flag, why in (
+        (args.profile is not None, "--profile", "whose profile is the one targets.toml names"),
+        (getattr(args, "staged", False), "--staged", "which has no Git index to read"),
+    ):
+        if given:
+            raise UsageError(f"{flag} cannot be used with --target, {why}")
+    if args.command == "sync":
+        return cmd_sync_target(args.target, args.force)
+    return cmd_check_target(args.target, as_json=args.json)
+
+
 def _dispatch_outputs(args: argparse.Namespace) -> int:
+    if args.target is not None:
+        return _dispatch_target(args)
     staged = getattr(args, "staged", False)
     root = args.root.resolve()
     if not args.use_global and args.stealth is None:

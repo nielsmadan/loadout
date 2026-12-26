@@ -8,7 +8,8 @@ the source. It is flagged rather than absorbed: porting it is the /loadout skill
 from __future__ import annotations
 
 import os
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
+from functools import partial
 from pathlib import Path, PurePosixPath
 
 from .containment import first_link, protected
@@ -38,7 +39,11 @@ Readers = frozenset[tuple[str, str]]
 
 
 def managed_folders(
-    root: Path, profile: str, *, project: bool
+    root: Path,
+    profile: str,
+    *,
+    project: bool,
+    resolve: Callable[[str, str], Path] = resolve_destination,
 ) -> tuple[dict[Path, Readers], tuple[Path, ...]]:
     """The folders a declared slice writes into and its harness reads whole, each with
     the slice and harnesses that read it, and the links found in the way of a project's
@@ -49,7 +54,7 @@ def managed_folders(
         manifest = load_profile(root, profile)
         folders += [
             (
-                resolve_destination(str(destination), f"{target.harness}.{slice_name}"),
+                resolve(str(destination), f"{target.harness}.{slice_name}"),
                 slice_name,
                 target.harness,
             )
@@ -63,10 +68,7 @@ def managed_folders(
             if target.renderer in WHOLE_FOLDER_RENDERERS
             for path in (
                 *((root / str(target.path),) if target.path is not None else ()),
-                *(
-                    resolve_destination(str(d), f"permissions.{target.name}")
-                    for d in target.destinations
-                ),
+                *(resolve(str(d), f"permissions.{target.name}") for d in target.destinations),
             )
         ]
     if project:
@@ -207,12 +209,20 @@ def unmanaged_entries(
     record of what it wrote accounts for. This root's record is the one `state` read."""
     from .stealth_record import every_stealth_recorded_path  # noqa: PLC0415
 
-    folders, links = managed_folders(state.root, profile, project=state.project)
+    resolve: Callable[[str, str], Path] = resolve_destination
+    if state.environ is not None:
+        resolve = partial(resolve_destination, environ=state.environ)
+    folders, links = managed_folders(state.root, profile, project=state.project, resolve=resolve)
     accounted = (
         frozenset(outputs)
-        | every_recorded_path(folders, known_root=state.root, known=state.written)
+        | every_recorded_path(
+            folders,
+            # A target's record is not the root's, which still counts.
+            known_root=state.root if state.target is None else None,
+            known=state.written,
+        )
         | every_stealth_recorded_path(folders)
-        | frozenset(harness_owned(resolve_destination))
+        | frozenset(harness_owned(resolve))
     )
     return [*links, *_scan(folders, accounted, follow_links=not state.project)]
 
