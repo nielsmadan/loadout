@@ -135,7 +135,27 @@ def test_codex_events_are_a_subset_of_claude_events_as_far_as_established() -> N
 
 def test_claude_event_list_carries_the_events_the_binary_documents() -> None:
     """A sample rather than the whole list: enough to catch a truncated table,
-    and the four beyond the eleven that a config file would have shown."""
-    for event in ("PreToolUse", "PermissionRequest", "PermissionDenied", "Setup", "TeammateIdle"):
+    and the additions beyond the eleven that a config file would have shown."""
+    for event in (
+        "PreToolUse",
+        "PermissionRequest",
+        "PermissionDenied",
+        "Setup",
+        "TeammateIdle",
+        "Interrupt",
+        "PostModelSwitch",
+    ):
         assert event in CLAUDE_EVENTS
-    assert len(CLAUDE_EVENTS) == 31
+    assert len(CLAUDE_EVENTS) == 33
+
+
+def test_refreshed_claude_and_codex_events_and_unknown_rendering() -> None:
+    document = {
+        "Interrupt": [entry("interrupt.sh")],
+        "PostModelSwitch": [entry("switch.sh")],
+        "UnknownEvent": [entry("unknown.sh")],
+    }
+    assert unrecognised_events(document, CLAUDE_EVENTS) == ("UnknownEvent",)
+    assert unrecognised_events(document, CODEX_EVENTS) == ("PostModelSwitch", "UnknownEvent")
+    assert list(render_claude_hooks(document)) == ["Interrupt", "PostModelSwitch", "UnknownEvent"]
+    assert list(render_codex_hooks(document)) == ["Interrupt", "PostModelSwitch", "UnknownEvent"]

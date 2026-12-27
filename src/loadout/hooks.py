@@ -59,10 +59,10 @@ __all__ = [
 # `type: "command"`. That is not evidence either way.
 ADAPTABLE_TYPES = frozenset({"command"})
 
-# Claude Code 2.1.226, extracted from the binary by matching the shape
-# `Name:{summary:"…"` rather than by naming candidates — see
-# docs/reference/config.md. A regex over guessed names returned 16 of these and
-# looked complete.
+# Claude Code 2.1.226 base enumeration (31 events, extracted from the binary by
+# matching `Name:{summary:"…"` rather than naming candidates — see
+# docs/reference/config.md), refreshed against Claude Code 2.1.355 to add
+# `Interrupt` and `PostModelSwitch` (both verified in the 2.1.355 binary).
 CLAUDE_EVENTS = frozenset(
     {
         "ConfigChange",
@@ -72,11 +72,13 @@ CLAUDE_EVENTS = frozenset(
         "ElicitationResult",
         "FileChanged",
         "InstructionsLoaded",
+        "Interrupt",
         "MessageDisplay",
         "Notification",
         "PermissionDenied",
         "PermissionRequest",
         "PostCompact",
+        "PostModelSwitch",
         "PostToolBatch",
         "PostToolUse",
         "PostToolUseFailure",
@@ -99,12 +101,13 @@ CLAUDE_EVENTS = frozenset(
     }
 )
 
-# codex-cli 0.147.0. **A lower bound, not an enumeration** — this came from a
-# query naming its own candidates, and no readable variant table was found in
-# the Rust binary. Every one is also in CLAUDE_EVENTS, which is a fact about the
-# query rather than about Codex.
+# codex-cli 0.179.0 (12 events: the 11 from 0.147.0 plus `Interrupt`, verified
+# in the 0.179.0 binary hook event table and `core/src/thread_input.rs`). Still
+# treated as a lower bound rather than a complete enumeration; every entry here
+# is also in CLAUDE_EVENTS.
 CODEX_EVENTS = frozenset(
     {
+        "Interrupt",
         "PermissionRequest",
         "PostCompact",
         "PostToolUse",
