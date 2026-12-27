@@ -31,13 +31,13 @@ Open [repository Settings → Pages](https://github.com/nielsmadan/loadout/setti
 Under **Build and deployment**, open the **Source** dropdown (initially **Deploy from a branch**)
 and select **GitHub Actions**.
 
-The Docs workflow validates pull requests. A successful build on `main` uploads the Pages
+The Docs workflow builds the site on every pull request. A successful build on `main` uploads the Pages
 artifact and deploys it through the `github-pages` environment. Manual runs are available in
 [Actions](https://github.com/nielsmadan/loadout/actions/workflows/docs.yml); deployment remains
 restricted to `main`.
 
-The workflow reacts to changes in public pages/assets, overrides, `mkdocs.yml`, dependencies,
-`Justfile`, and the workflow itself. It installs locked dependencies. Build and deployment
+Pushes to `main` trigger the workflow only when they change public pages/assets, overrides,
+`mkdocs.yml`, dependencies, `Justfile`, or the workflow itself. It installs locked dependencies. Build and deployment
 use separate jobs, with Pages write and OIDC permissions limited to deployment.
 
 See [GitHub's custom workflow guide](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages).
