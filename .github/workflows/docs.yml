@@ -2,14 +2,6 @@ name: Docs
 
 on:
   pull_request:
-    paths:
-      - "docs/user/**"
-      - "docs/overrides/**"
-      - "mkdocs.yml"
-      - "pyproject.toml"
-      - "uv.lock"
-      - "Justfile"
-      - ".github/workflows/docs.yml"
   push:
     branches: [main]
     paths:
