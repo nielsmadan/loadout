@@ -59,10 +59,10 @@ __all__ = [
 # `type: "command"`. That is not evidence either way.
 ADAPTABLE_TYPES = frozenset({"command"})
 
-# Claude Code 2.1.226 base enumeration (31 events, extracted from the binary by
-# matching `Name:{summary:"…"` rather than naming candidates — see
-# docs/reference/config.md), refreshed against Claude Code 2.1.355 to add
-# `Interrupt` and `PostModelSwitch` (both verified in the 2.1.355 binary).
+# Claude Code 2.1.355 (35 events): event table in
+# https://code.claude.com/docs/en/hooks.md (read 2026-12-27), verified against
+# the 2.1.355 binary. Historically seeded from 31 events extracted from the
+# 2.1.226 binary by matching `Name:{summary:"…"` — see docs/reference/config.md.
 CLAUDE_EVENTS = frozenset(
     {
         "ConfigChange",
@@ -83,6 +83,8 @@ CLAUDE_EVENTS = frozenset(
         "PostToolUse",
         "PostToolUseFailure",
         "PreCompact",
+        "PreModelSwitch",
+        "PreSkillShellCommand",
         "PreToolUse",
         "SessionEnd",
         "SessionStart",
@@ -101,17 +103,19 @@ CLAUDE_EVENTS = frozenset(
     }
 )
 
-# codex-cli 0.179.0 (12 events: the 11 from 0.147.0 plus `Interrupt`, verified
-# in the 0.179.0 binary hook event table and `core/src/thread_input.rs`). Still
-# treated as a lower bound rather than a complete enumeration; every entry here
-# is also in CLAUDE_EVENTS.
+# codex-cli 0.179.0 (14 events): complete `HOOK_EVENT_NAMES: [&str; 14]` in
+# `codex-rs/hooks/src/lib.rs` at tag `rust-v0.179.0` (read 2026-12-27). Complete
+# for that version only; `PreModelRequest` and `PostModelRequest` are Codex's
+# own and not in `CLAUDE_EVENTS`.
 CODEX_EVENTS = frozenset(
     {
         "Interrupt",
         "PermissionRequest",
         "PostCompact",
+        "PostModelRequest",
         "PostToolUse",
         "PreCompact",
+        "PreModelRequest",
         "PreToolUse",
         "SessionEnd",
         "SessionStart",
@@ -150,11 +154,11 @@ def _looks_like_an_event(key: str) -> bool:
 def unrecognised_events(document: Mapping[str, Any], known: frozenset[str]) -> tuple[str, ...]:
     """Event-shaped keys this harness is not known to support, in document order.
 
-    Deliberately *not* used to filter. No harness's event list here is
-    established as complete — Codex's is an admitted lower bound and Claude's
-    enumerates events carrying a summary — so an event missing from `known` may
-    still be honoured. Emitting a key the harness ignores is recoverable;
-    dropping one it honours is a hook the user believes is wired and is not.
+    Deliberately *not* used to filter. Each harness's event list here is a
+    versioned snapshot — newer harness versions may add events before loadout
+    refreshes its list — so an event missing from `known` may still be
+    honoured. Emitting a key the harness ignores is recoverable; dropping one
+    it honours is a hook the user believes is wired and is not.
 
     A deliberate departure from `render_codex`'s skip-globs behaviour, where the
     limitation is documented upstream rather than inferred from a search of our
@@ -481,7 +485,7 @@ def adaptable_document(
 
     **This filters, where `unrecognised_events` deliberately does not**, and the
     difference is the evidence behind each. An event missing from our list may
-    still be supported — that list is an admitted lower bound, so dropping risks
+    still be supported — that list is a versioned snapshot, so dropping risks
     silently unwiring a hook the user believes works. A `prompt` hook reaching an
     adapter that spawns commands has nothing to spawn: the limitation is
     structural, so emitting it would produce an adapter that cannot run. Skip the

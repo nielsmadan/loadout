@@ -127,10 +127,12 @@ def test_hook_types_without_a_command_survive() -> None:
     assert render_claude_hooks(document) == document
 
 
-def test_codex_events_are_a_subset_of_claude_events_as_far_as_established() -> None:
-    """Every Codex event found is also in Claude's list. This is a fact about
-    both extractions, not a proof that Codex lacks the rest — see config.md."""
-    assert CODEX_EVENTS <= CLAUDE_EVENTS
+def test_codex_events_match_v0_179_0_including_codex_only_events() -> None:
+    """Codex 0.179.0 publishes 14 events in `HOOK_EVENT_NAMES`, including two
+    Codex-only events (`PreModelRequest`, `PostModelRequest`) not in Claude's list."""
+    assert len(CODEX_EVENTS) == 14
+    codex_only = CODEX_EVENTS - CLAUDE_EVENTS
+    assert codex_only == {"PreModelRequest", "PostModelRequest"}
 
 
 def test_claude_event_list_carries_the_events_the_binary_documents() -> None:
@@ -143,19 +145,43 @@ def test_claude_event_list_carries_the_events_the_binary_documents() -> None:
         "Setup",
         "TeammateIdle",
         "Interrupt",
+        "PreModelSwitch",
         "PostModelSwitch",
+        "PreSkillShellCommand",
     ):
         assert event in CLAUDE_EVENTS
-    assert len(CLAUDE_EVENTS) == 33
+    assert len(CLAUDE_EVENTS) == 35
 
 
 def test_refreshed_claude_and_codex_events_and_unknown_rendering() -> None:
     document = {
         "Interrupt": [entry("interrupt.sh")],
-        "PostModelSwitch": [entry("switch.sh")],
+        "PreModelSwitch": [entry("pre-switch.sh")],
+        "PostModelSwitch": [entry("post-switch.sh")],
+        "PreSkillShellCommand": [entry("skill-shell.sh")],
+        "PreModelRequest": [entry("pre-model.sh")],
+        "PostModelRequest": [entry("post-model.sh")],
         "UnknownEvent": [entry("unknown.sh")],
     }
-    assert unrecognised_events(document, CLAUDE_EVENTS) == ("UnknownEvent",)
-    assert unrecognised_events(document, CODEX_EVENTS) == ("PostModelSwitch", "UnknownEvent")
-    assert list(render_claude_hooks(document)) == ["Interrupt", "PostModelSwitch", "UnknownEvent"]
-    assert list(render_codex_hooks(document)) == ["Interrupt", "PostModelSwitch", "UnknownEvent"]
+    assert unrecognised_events(document, CLAUDE_EVENTS) == (
+        "PreModelRequest",
+        "PostModelRequest",
+        "UnknownEvent",
+    )
+    assert unrecognised_events(document, CODEX_EVENTS) == (
+        "PreModelSwitch",
+        "PostModelSwitch",
+        "PreSkillShellCommand",
+        "UnknownEvent",
+    )
+    expected_order = [
+        "Interrupt",
+        "PreModelSwitch",
+        "PostModelSwitch",
+        "PreSkillShellCommand",
+        "PreModelRequest",
+        "PostModelRequest",
+        "UnknownEvent",
+    ]
+    assert list(render_claude_hooks(document)) == expected_order
+    assert list(render_codex_hooks(document)) == expected_order

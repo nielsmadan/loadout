@@ -189,10 +189,11 @@ class Notice:
         return f"{self.owner}.{self.slice}: {self.message}"
 
 
-# For Claude and Codex an event outside this set may still be honoured — both
-# lists are lower bounds, which is why `unrecognised_events` reports rather than
-# filters. For OpenCode and Pi the set is loadout's own translation table, so an
-# event outside it provably does not fire: there is no adapter branch to run it.
+# For Claude and Codex an event outside this set may still be honoured by a
+# newer harness version — each list is a versioned snapshot, which is why
+# `unrecognised_events` reports rather than filters. For OpenCode and Pi the set
+# is loadout's own translation table, so an event outside it provably does not
+# fire: there is no adapter branch to run it.
 _ADAPTED = {
     "opencode": frozenset(m.event for m in OPENCODE_MAPPINGS),
     "pi": frozenset(m.event for m in PI_MAPPINGS),

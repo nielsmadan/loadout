@@ -272,16 +272,17 @@ map under a `hooks` key; Droid's standalone `hooks.json` is the map itself, and 
 `HooksFile` (`codex-rs/config/src/hook_config.rs`), `deny_unknown_fields` with `description` and
 `hooks`. Observed events:
 
-**Claude — 33 hook events**, based on the 31 enumerated from the 2.1.226 binary by *shape*
-(`Name:{summary:"…"`), not by naming candidates, plus `Interrupt` and `PostModelSwitch` verified
-against the Claude Code 2.1.355 binary:
+**Claude — 35 hook events**, from the event table in `https://code.claude.com/docs/en/hooks.md`
+(read 2026-12-27) and verified against the Claude Code 2.1.355 binary (historically seeded from 31
+events extracted from the 2.1.226 binary by *shape*, `Name:{summary:"…"`):
 
 `ConfigChange`, `CwdChanged`, `DirectoryAdded`, `Elicitation`, `ElicitationResult`,
 `FileChanged`, `InstructionsLoaded`, `Interrupt`, `MessageDisplay`, `Notification`,
 `PermissionDenied`, `PermissionRequest`, `PostCompact`, `PostModelSwitch`, `PostToolBatch`,
-`PostToolUse`, `PostToolUseFailure`, `PreCompact`, `PreToolUse`, `SessionEnd`, `SessionStart`,
-`Setup`, `Stop`, `StopFailure`, `SubagentStart`, `SubagentStop`, `TaskCompleted`, `TaskCreated`,
-`TeammateIdle`, `UserPromptExpansion`, `UserPromptSubmit`, `WorktreeCreate`, `WorktreeRemove`
+`PostToolUse`, `PostToolUseFailure`, `PreCompact`, `PreModelSwitch`, `PreSkillShellCommand`,
+`PreToolUse`, `SessionEnd`, `SessionStart`, `Setup`, `Stop`, `StopFailure`, `SubagentStart`,
+`SubagentStop`, `TaskCompleted`, `TaskCreated`, `TeammateIdle`, `UserPromptExpansion`,
+`UserPromptSubmit`, `WorktreeCreate`, `WorktreeRemove`
 
 Each carries a description — `PermissionDenied` is "After auto mode classifier denies a tool
 call", `Setup` is "Repo setup hooks for init and maintenance", `InstructionsLoaded` is "When an
@@ -289,17 +290,16 @@ instruction file (CLAUDE.md or rule) is loaded". **20 of the 31 additionally hav
 event-specific output schema** (`hookEventName:<fn>("…")`), and those 20 are a clean subset — no
 event has a schema without a summary.
 
-**Codex — at least 12, and the real number is not established.** `Interrupt`, `PermissionRequest`,
-`PostCompact`, `PostToolUse`, `PreCompact`, `PreToolUse`, `SessionEnd`, `SessionStart`, `Stop`,
-`SubagentStart`, `SubagentStop`, `UserPromptSubmit`. `Interrupt` was verified in the `codex-cli`
-0.179.0 binary hook event table and `core/src/thread_input.rs` (verified negative: `PostModelSwitch`
-has 0 occurrences in the 0.179.0 binary). Every one is also in Claude's list.
+**Codex — 14 hook events** in `codex-cli` 0.179.0, from `HOOK_EVENT_NAMES: [&str; 14]` in
+`codex-rs/hooks/src/lib.rs` at tag `rust-v0.179.0` (read 2026-12-27): `Interrupt`,
+`PermissionRequest`, `PostCompact`, `PostModelRequest`, `PostToolUse`, `PreCompact`,
+`PreModelRequest`, `PreToolUse`, `SessionEnd`, `SessionStart`, `Stop`, `SubagentStart`,
+`SubagentStop`, `UserPromptSubmit`.
 
-That earlier figure came from a query naming its own candidates against 0.147.0, so the list is
-still treated as a **lower bound, not an enumeration** — Codex is a Rust binary with no JS-style
-container to read openly. So **"Codex has no events Claude lacks" is unsupported**: it holds only
-within the verified set. An earlier version of this page asserted a strict subset. It should not
-have.
+This is the complete list for `rust-v0.179.0` only; newer Codex releases may add events.
+`PreModelRequest` and `PostModelRequest` are Codex's own and are not in Claude's list, and
+`PostModelSwitch` is absent from `HOOK_EVENT_NAMES` in 0.179.0. (An earlier 0.147.0 survey used a
+seeded binary query that found 11 events and could not establish completeness.)
 
 Codex does carry Claude's hook *I/O* vocabulary — `hookSpecificOutput`, `permissionDecision`,
 `permissionDecisionReason`, `updatedInput`, `additionalContext`, `hook_event_name`, `tool_input`
