@@ -40,6 +40,8 @@ names. [Hooks](https://antigravity.google/docs/hooks) groups events under a hook
 `run_command` and `read_file`. `SessionStart`, `PreInvocation`, `PostInvocation` and
 `Stop` take handler lists directly. “Hooks in `~/.gemini/antigravity-cli/settings.json` aren’t loaded.”
 
+Do not rely on the order between named hooks. Antigravity CLI 1.6.1 was seen running a `SessionStart` hook before one listed ahead of it in the rendered hooks file, while a later check on 1.6.2 saw the listed order once. A hook that depends on another should check for that hook's result.
+
 ## Permissions
 
 [Permissions](https://antigravity.google/docs/permissions) use deny before ask before
