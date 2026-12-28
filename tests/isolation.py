@@ -1,5 +1,4 @@
-"""The variables that redirect where loadout or a harness reads and writes. The suite
-and the benchmark helpers clear the same ones, so neither can reach a real config."""
+"""Harness configuration redirects cleared by the benchmark helpers."""
 
 from __future__ import annotations
 

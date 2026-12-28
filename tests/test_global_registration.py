@@ -4,7 +4,6 @@ anywhere else is refused before any of it is read or written (ADR 0031)."""
 from __future__ import annotations
 
 import json
-import os
 import subprocess
 import sys
 from pathlib import Path
@@ -141,9 +140,8 @@ def test_a_project_holding_a_pr_added_global_setup_is_refused(
 
 def test_a_staged_global_setup_in_a_project_is_refused(tmp_path: Path, capsys) -> None:
     project = _project_with_a_pr_manifest(tmp_path / "p")
-    environment = {**os.environ, "GIT_CONFIG_NOSYSTEM": "1"}
     for command in (["init", "-q"], ["add", "-A"]):
-        subprocess.run(["git", "-C", str(project), *command], check=True, env=environment)
+        subprocess.run(["git", "-C", str(project), *command], check=True)
     (project / "loadout.toml").unlink()
 
     assert loadout.main(["check", "--staged", "--root", str(project)]) == 3
@@ -206,10 +204,9 @@ def test_a_relative_registration_registers_no_folder(
 
 
 def _staged_only(project: Path, name: str) -> None:
-    environment = {**os.environ, "GIT_CONFIG_NOSYSTEM": "1"}
-    subprocess.run(["git", "-C", str(project), "init", "-q"], check=True, env=environment)
+    subprocess.run(["git", "-C", str(project), "init", "-q"], check=True)
     (project / "loadout.toml").rename(project / name)
-    subprocess.run(["git", "-C", str(project), "add", "-A"], check=True, env=environment)
+    subprocess.run(["git", "-C", str(project), "add", "-A"], check=True)
     (project / name).unlink()
 
 
@@ -303,7 +300,6 @@ def test_a_hook_refused_by_the_guard_repeats_a_profile_it_was_given(
 def test_the_commit_removing_a_pr_added_global_setup_passes(tmp_path: Path, capsys) -> None:
     """Review 3, batch 2.7: HEAD still held the manifest, so the fix itself was refused."""
     project = _project_with_a_pr_manifest(tmp_path / "p")
-    environment = {**os.environ, "GIT_CONFIG_NOSYSTEM": "1"}
     git = ["git", "-C", str(project), "-c", "user.email=t@e", "-c", "user.name=t"]
     for command in (
         ["init", "-q"],
@@ -311,7 +307,7 @@ def test_the_commit_removing_a_pr_added_global_setup_passes(tmp_path: Path, caps
         ["commit", "-qm", "pr"],
         ["rm", "-q", "loadout.toml"],
     ):
-        subprocess.run([*git, *command], check=True, env=environment)
+        subprocess.run([*git, *command], check=True)
     capsys.readouterr()
 
     assert loadout.main(["check", "--staged", "--root", str(project)]) == 0
