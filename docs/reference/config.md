@@ -272,16 +272,17 @@ map under a `hooks` key; Droid's standalone `hooks.json` is the map itself, and 
 `HooksFile` (`codex-rs/config/src/hook_config.rs`), `deny_unknown_fields` with `description` and
 `hooks`. Observed events:
 
-**Claude — 31 hook events**, from the 2.1.226 binary. Extracted by *shape*
-(`Name:{summary:"…"`), not by naming candidates, so the query could return names nobody
-predicted — and it did:
+**Claude — 35 hook events**, from the event table in `https://code.claude.com/docs/en/hooks.md`
+(read 2026-12-27) and verified against the Claude Code 2.1.355 binary (historically seeded from 31
+events extracted from the 2.1.226 binary by *shape*, `Name:{summary:"…"`):
 
 `ConfigChange`, `CwdChanged`, `DirectoryAdded`, `Elicitation`, `ElicitationResult`,
-`FileChanged`, `InstructionsLoaded`, `MessageDisplay`, `Notification`, `PermissionDenied`,
-`PermissionRequest`, `PostCompact`, `PostToolBatch`, `PostToolUse`, `PostToolUseFailure`,
-`PreCompact`, `PreToolUse`, `SessionEnd`, `SessionStart`, `Setup`, `Stop`, `StopFailure`,
-`SubagentStart`, `SubagentStop`, `TaskCompleted`, `TaskCreated`, `TeammateIdle`,
-`UserPromptExpansion`, `UserPromptSubmit`, `WorktreeCreate`, `WorktreeRemove`
+`FileChanged`, `InstructionsLoaded`, `Interrupt`, `MessageDisplay`, `Notification`,
+`PermissionDenied`, `PermissionRequest`, `PostCompact`, `PostModelSwitch`, `PostToolBatch`,
+`PostToolUse`, `PostToolUseFailure`, `PreCompact`, `PreModelSwitch`, `PreSkillShellCommand`,
+`PreToolUse`, `SessionEnd`, `SessionStart`, `Setup`, `Stop`, `StopFailure`, `SubagentStart`,
+`SubagentStop`, `TaskCompleted`, `TaskCreated`, `TeammateIdle`, `UserPromptExpansion`,
+`UserPromptSubmit`, `WorktreeCreate`, `WorktreeRemove`
 
 Each carries a description — `PermissionDenied` is "After auto mode classifier denies a tool
 call", `Setup` is "Repo setup hooks for init and maintenance", `InstructionsLoaded` is "When an
@@ -289,15 +290,16 @@ instruction file (CLAUDE.md or rule) is loaded". **20 of the 31 additionally hav
 event-specific output schema** (`hookEventName:<fn>("…")`), and those 20 are a clean subset — no
 event has a schema without a summary.
 
-**Codex — at least 11, and the real number is not established.** `PermissionRequest`,
-`PostCompact`, `PostToolUse`, `PreCompact`, `PreToolUse`, `SessionEnd`, `SessionStart`, `Stop`,
-`SubagentStart`, `SubagentStop`, `UserPromptSubmit`. Every one is also in Claude's list.
+**Codex — 14 hook events** in `codex-cli` 0.179.0, from `HOOK_EVENT_NAMES: [&str; 14]` in
+`codex-rs/hooks/src/lib.rs` at tag `rust-v0.179.0` (read 2026-12-27): `Interrupt`,
+`PermissionRequest`, `PostCompact`, `PostModelRequest`, `PostToolUse`, `PreCompact`,
+`PreModelRequest`, `PreToolUse`, `SessionEnd`, `SessionStart`, `Stop`, `SubagentStart`,
+`SubagentStop`, `UserPromptSubmit`.
 
-That figure came from a query naming its own candidates, so it is a **lower bound, not an
-enumeration** — it could only return names already guessed. Codex is a Rust binary with no
-JS-style container to read openly, and locating its variant table was attempted and failed. So
-**"Codex has no events Claude lacks" is unsupported**: it holds only within the seeded
-intersection. An earlier version of this page asserted a strict subset. It should not have.
+This is the complete list for `rust-v0.179.0` only; newer Codex releases may add events.
+`PreModelRequest` and `PostModelRequest` are Codex's own and are not in Claude's list, and
+`PostModelSwitch` is absent from `HOOK_EVENT_NAMES` in 0.179.0. (An earlier 0.147.0 survey used a
+seeded binary query that found 11 events and could not establish completeness.)
 
 Codex does carry Claude's hook *I/O* vocabulary — `hookSpecificOutput`, `permissionDecision`,
 `permissionDecisionReason`, `updatedInput`, `additionalContext`, `hook_event_name`, `tool_input`
@@ -309,7 +311,8 @@ perfectly well; it is completeness a seeded query cannot establish.
 Loadout writes the document directly and accepts the `FACTORY_` and `DROID_` variable
 namespaces.
 
-Only 11 of Claude's 31 and 9 of Codex's 11 are configured on this machine. **Configuration is a
+Only 11 of Claude's 31 (in the 2.1.226 snapshot) and 9 of Codex's 11 (in the 0.147.0 snapshot)
+were configured on this machine at the time of that survey. **Configuration is a
 lower bound on capability, and so is a search that names what it expects to find.**
 
 `matcher` appears only on Claude: every entry in `~/.codex/hooks.json` is `{hooks: [...]}` alone
