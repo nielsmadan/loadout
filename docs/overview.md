@@ -9,7 +9,6 @@ Which doc to open. [AGENTS.md](../AGENTS.md) holds the always-loaded rules; this
 | [tech/](tech/overview.md) | how loadout is built: architecture, sync, init, extraction, kits, and each slice's mechanism | builders |
 | [reference/](reference/overview.md) | how the external harnesses behave: matchers, destinations, verified quirks with date and version | builders |
 | [decisions/](decisions/) | ADRs; append-only, superseded rather than edited | builders |
-| [product/](product/onboarding-walkthroughs.md) | design targets for flows not yet built | builders |
 | [tests/](tests/) | occasional manual procedures and their recorded runs: the init corpus, init migration QA, kit catalog regression, release verification | builders |
 | [releasing.md](releasing.md) | versioned packages and Homebrew distribution | maintainers |
 | [publishing.md](publishing.md) | previewing, building and publishing the site | maintainers |
