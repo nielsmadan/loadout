@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 import re
+import sys
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -149,7 +150,12 @@ def _double_quoted(inner: str) -> str | None:
         digits = inner[index + 2 : index + 2 + width]
         if escape in _YAML_ESCAPES:
             out.append(_YAML_ESCAPES[escape])
-        elif width and len(digits) == width and set(digits) <= _HEX:
+        elif (
+            width
+            and len(digits) == width
+            and set(digits) <= _HEX
+            and int(digits, 16) <= sys.maxunicode
+        ):
             out.append(chr(int(digits, 16)))
         else:
             return None

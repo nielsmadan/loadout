@@ -8,7 +8,7 @@ macOS, 2026-12-20**. The July 2026 failure and the 1.1.11 investigation remain i
 
 | Content | User | Project |
 | --- | --- | --- |
-| Instructions | `~/.gemini/config/AGENTS.md` | `AGENTS.md` |
+| Instructions | `~/.gemini/config/AGENTS.md`, then `GEMINI.md` and `rules/loadout-NN.md` beside it [when one file is too small](#instruction-limits) | `AGENTS.md` |
 | Skills | `~/.gemini/config/skills/<name>/SKILL.md` | `.agents/skills/<name>/SKILL.md` |
 | Agents | `~/.gemini/config/agents/<name>.md` | `.agents/agents/<name>.md` |
 | MCP definitions | `~/.gemini/config/mcp_config.json` | `.agents/mcp_config.json` |
@@ -41,6 +41,41 @@ names. [Hooks](https://antigravity.google/docs/hooks) groups events under a hook
 `Stop` take handler lists directly. “Hooks in `~/.gemini/antigravity-cli/settings.json` aren’t loaded.”
 
 Do not rely on the order between named hooks. Antigravity CLI 1.6.1 was seen running a `SessionStart` hook before one listed ahead of it in the rendered hooks file, while a later check on 1.6.2 saw the listed order once. A hook that depends on another should check for that hook's result.
+
+## Instruction limits
+
+Checked on 1.6.2 for macOS, 2026-12-30, by reading the first model request of `agy --print` against
+a loopback gateway, in a sandbox with a temporary home and synthetic files. The
+[rules page](https://antigravity.google/docs/rules#size-limits-and-token-budgets) documents both
+limits; the counting and the order below are from the probes.
+
+| Limit | Documented | Observed |
+| --- | --- | --- |
+| One file | “Antigravity truncates any single rule file over 24,000 bytes” | 24,000 bytes arrive whole and 24,001 end in `<truncated 1 bytes>`. The same for the global files, the project's `AGENTS.md` and `rules/`, and for multibyte text: it counts bytes. |
+| All active rules together | 20,000 tokens; “demotes the largest rule files from inline text to lightweight pointers” | Each file counts as its bytes divided by three, rounded up. A sum of 20,000 arrives whole; at 20,001 one file is replaced by its bare path. |
+
+- **A file in `rules/` is measured without its frontmatter,** up to the end of the closing `---` line.
+- **The rounding is per file,** so equal totals can differ: 20,001 + 20,001 + 19,998 bytes arrive
+  whole, 20,000 + 20,001 + 19,999 do not. Text dense in short words made no difference, so it is not
+  a real token count.
+- **The project's `AGENTS.md` shares the budget.** With a project file of 24,000 bytes beside
+  global files of 22,000, 21,000 and 10,000, the 22,000 one was demoted, not the larger project file.
+- **Only active rules count.** A `trigger: model_decision` rule of 23,000 bytes changed nothing.
+- **A rule without frontmatter is not loaded,** nor is one in a folder below `rules/`, or one whose
+  name does not end in exactly `.md`: `.MD`, `.Md`, `.mdc` and `.txt` are ignored.
+- **The frontmatter is read as YAML,** so CRLF line endings, a byte-order mark, a quoted or indented
+  key, `{trigger: always_on}`, a block scalar, an anchor and a trailing comment all work. A nested or
+  commented key, a key given twice, `ALWAYS_ON` and `always_on-x` do not. Nor does anything in a rule
+  whose YAML is broken, whose lines are all indented, or whose `description` or `globs` is a list.
+- **One file under two names counts once,** as when `GEMINI.md` links to `AGENTS.md`.
+- **A linked `rules/` folder is read,** and its files are cut at the same size.
+- **Load order:** `~/.gemini/AGENTS.md`, `~/.gemini/GEMINI.md`, `~/.gemini/config/AGENTS.md`,
+  `~/.gemini/config/GEMINI.md`, the project's `AGENTS.md`, then `~/.gemini/config/rules/*.md` by name.
+
+Loadout's side is [composition](../tech/composition.md#antigravitys-limits). It cannot see two things.
+A global render does not know the project it will meet, so together they can still pass the budget.
+And `@[label](path)` in a rule is expanded before the documented size check, so a fragment using it
+is longer to Antigravity than to Loadout.
 
 ## Permissions
 

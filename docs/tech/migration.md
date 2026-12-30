@@ -75,6 +75,7 @@ Global scope:
 | `${XDG_CONFIG_HOME:-~/.config}/opencode`, and `$OPENCODE_CONFIG_DIR` as well when it is set | `AGENTS.md`, `opencode.json`, `opencode.jsonc`, `skills/`, `agents/`, `plugins/`, `plugin/`, `hooks/`, `rules/`, `scripts/` |
 | `$OPENCODE_CONFIG` | the file itself |
 | `${PI_CODING_AGENT_DIR:-~/.pi/agent}` | `AGENTS.md`, `settings.json`, `mcp.json`, `extensions/pi-permission-system/config.json`, `skills/`, `agents/`, `plugins/`, `hooks/`, `rules/`, `scripts/` |
+| `~/.gemini/config` | `AGENTS.md`, `GEMINI.md`, `hooks.json`, `mcp_config.json`, `skills/`, `agents/`, `hooks/`, `rules/`, `scripts/` |
 | `~/.agents` | `skills/` is left in place, see below |
 
 OpenCode's `plugin/` is read because OpenCode scans `"{plugin,plugins}/*.{ts,js}"` in every config
@@ -108,6 +109,19 @@ and versioned skills with their dependencies. When Antigravity is selected, both
 limit imported servers using `auth_env_var` to their original harnesses. An empty shared
 hook file stays in place if only native Antigravity hooks would be generated.
 Keep trust state out of versioned settings.
+
+Some of Antigravity's global instruction files stay out of the source, mostly for
+[its limits](composition.md#antigravitys-limits). Each is kept in place, with a note, and init adopts
+the rest:
+
+- an `AGENTS.md` or a file in `rules/` that would be cut once rendered;
+- every always-on rule, when they and `AGENTS.md` together exceed the shared budget;
+- `GEMINI.md`, since a harness has one instruction original. Loadout writes that file itself when it
+  divides a long document, so a source rebuilt from a deployment needs its text added back. A third
+  part, `rules/loadout-01.md`, is adopted as `module-config`: make it a fragment too, since that copy
+  occupies the path a later split needs.
+
+A project's `AGENTS.md` past the limit refuses the init instead, as it would refuse every later sync.
 
 With Antigravity or Codex selected, loadout renders one `.agents/skills` copy for each reader of
 that folder whose copy would be the same bytes, which an adopted skill's always are. So a skill

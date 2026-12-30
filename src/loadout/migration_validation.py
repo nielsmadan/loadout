@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import traceback
+from collections.abc import Mapping
 from dataclasses import replace
 from pathlib import Path
 from typing import Any, assert_never
@@ -70,6 +71,14 @@ def _beneath_link(path: Path, root: Path) -> bool:
     return any(parent.is_symlink() for parent in path.parents if parent.is_relative_to(root))
 
 
+def _naming(originals: Mapping[str, Path], message: str) -> str:
+    """The refusal with the real files in place of the scratch copies, which are gone by
+    the time it is read. The longest copy goes first, so none is taken for its own prefix."""
+    for copy in sorted(originals, key=len, reverse=True):
+        message = message.replace(copy, str(originals[copy]))
+    return message
+
+
 def _reconstruct(plan: MigrationPlan) -> tuple[GeneratedWrite, ...]:
     with tempfile.TemporaryDirectory(prefix="loadout-migration-check-") as scratch_name:
         scratch = Path(scratch_name).resolve()
@@ -121,7 +130,12 @@ def _reconstruct(plan: MigrationPlan) -> tuple[GeneratedWrite, ...]:
             env=environment,
         )
         if result.returncode == REFUSED:
-            raise SourceRefused(json.loads(result.stdout)["refused"])
+            project = plan.inventory.scope == "project"
+            originals = {
+                str(root): plan.inventory.root if project else plan.inventory.source_root,
+                **reverse,
+            }
+            raise SourceRefused(_naming(originals, json.loads(result.stdout)["refused"]))
         if result.returncode:
             raise LoadoutError(
                 "Isolated migration reconstruction failed: "

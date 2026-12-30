@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from . import stealth_seams
+from . import antigravity_limits, stealth_seams
 from .composition import for_destination
 from .emit import (
     skill_agents,
@@ -307,8 +307,15 @@ def render_stealth(
     placed: list[tuple[Path, str, StealthOutput]] = []
     for harness in ("antigravity", "claude", "droid", "pi"):
         if (text := _instructions(stealth, harness, facts)) is not None:
-            relative = str(STEALTH_PRESET[harness]["instructions"].output)
-            placed.append((target_root / relative, f"{harness}.instructions", text))
+            path = target_root / str(STEALTH_PRESET[harness]["instructions"].output)
+            if harness == "antigravity":
+                antigravity_limits.refuse_cut(
+                    path,
+                    text.encode(),
+                    f"stealth {name}",
+                    "shorten its antigravity instructions or move detail into a skill",
+                )
+            placed.append((path, f"{harness}.instructions", text))
     placed.extend(_json_outputs(stealth, target_root))
     codex_placed, notes = _codex_outputs(stealth, name, target_root)
     opencode_placed, shared = _opencode_outputs(stealth, target_root)

@@ -8,6 +8,7 @@ from itertools import takewhile
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
+from . import antigravity_limits
 from .composition import for_destination
 from .errors import LoadoutError
 from .json_paths import JsonPath, display_path, with_path
@@ -632,11 +633,37 @@ def personal_parts(tier: PersonalTier, harnesses: Sequence[str]) -> PersonalPart
                     continue
                 owners[(harness, path)] = name
                 settings.setdefault(harness, []).append(PersonalSetting(name, path, value))
+    kept, cut = _antigravity_parts(instructions.get("antigravity", ()))
+    instructions["antigravity"] = kept
+    refusals.extend(cut)
     return PersonalParts(
-        {harness: tuple(parts) for harness, parts in instructions.items()},
+        {harness: tuple(parts) for harness, parts in instructions.items() if parts},
         {harness: tuple(found) for harness, found in settings.items()},
         tuple(refusals),
     )
+
+
+def _antigravity_parts(
+    parts: Sequence[InstructionPart],
+) -> tuple[list[InstructionPart], list[str]]:
+    """The sources whose instructions fit Antigravity's one shared document, taken in order,
+    and a refusal for each one that no longer does."""
+    path = Path(str(STEALTH_PRESET["antigravity"]["instructions"].output))
+    kept: list[InstructionPart] = []
+    refusals: list[str] = []
+    for part in parts:
+        texts = tuple(item.text for item in (*kept, part))
+        document = instruction_document("antigravity", texts, NO_FACTS)
+        reason = antigravity_limits.cut_reason(path, document.encode())
+        if reason is None:
+            kept.append(part)
+            continue
+        beside = f" with those of {', '.join(item.source for item in kept)}" if kept else ""
+        refusals.append(
+            f"refused: stealth {part.source}: {reason}{beside}; none of its instructions render "
+            "for antigravity until they are shorter or detail moves into a skill"
+        )
+    return kept, refusals
 
 
 def opencode_instruction_paths(parts: PersonalParts) -> tuple[str, ...]:

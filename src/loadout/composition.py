@@ -19,8 +19,9 @@ HEADER = (
 )
 
 
-# Cursor and Devin ignore a rule's frontmatter unless it is the first thing in the
-# file, and without it neither loads the rule in every session.
+# Antigravity, Cursor and Devin ignore a rule's frontmatter unless it is the first thing
+# in the file, and without it none of them loads the rule in every session.
+ANTIGRAVITY_RULE = "---\ntrigger: always_on\n---\n\n"
 CURSOR_RULE = "---\nalwaysApply: true\n---\n\n"
 DEVIN_RULE = "---\ntrigger: always_on\n---\n\n"
 
@@ -30,6 +31,8 @@ def for_destination(path: Path, content: str) -> str:
         return CURSOR_RULE + content
     if path.parent.name == "rules" and path.parent.parent.name == ".devin":
         return DEVIN_RULE + content
+    if path.parts[-4:-1] == (".gemini", "config", "rules") and path.suffix == ".md":
+        return ANTIGRAVITY_RULE + content
     return content
 
 
@@ -56,4 +59,8 @@ def joined(paths: Iterable[Path]) -> str:
 
 
 def document(paths: Iterable[Path]) -> str:
-    return "\n\n".join([HEADER, *(load_fragment(path) for path in paths)]) + "\n"
+    return compose(load_fragment(path) for path in paths)
+
+
+def compose(texts: Iterable[str]) -> str:
+    return "\n\n".join([HEADER, *texts]) + "\n"

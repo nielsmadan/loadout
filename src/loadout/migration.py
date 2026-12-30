@@ -3,13 +3,14 @@ from __future__ import annotations
 import json
 from collections import defaultdict
 from collections.abc import Iterable, Mapping
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Literal
 
 import tomlkit
 
-from .composition import HEADER
+from . import antigravity_limits
+from .composition import HEADER, compose
 from .containment import PROJECT_DIR
 from .credentials import credential_material
 from .discovery import (
@@ -33,6 +34,7 @@ from .extract import (
     states_catch_all,
 )
 from .harnesses import (
+    ANTIGRAVITY_CONFIG,
     ANTIGRAVITY_SETTINGS,
     DIRECTORY_SLICES,
     GLOBAL_PRESET,
@@ -396,6 +398,7 @@ class _PlanBuilder:
         self.stated_catch_alls: set[str] = set()
         self.refused: list[Issue] = []
         self.selected: tuple[Candidate, ...] = ()
+        self.left: dict[Path, _Left] = {}
         self.project_values: dict[str, list[tuple[str, object]]] = defaultdict(list)
         self.project_instructions: list[Candidate] = []
         self.global_values: dict[str, list[tuple[str, object]]] = defaultdict(list)
@@ -708,7 +711,7 @@ class _PlanBuilder:
         assert candidate.destination is not None
         agent = candidate.harnesses[0]
         if candidate.category == "instructions":
-            if existing:
+            if existing and not self.leave(candidate):
                 self.global_instructions[agent] = candidate
                 self.global_slices[agent].add("instructions")
                 self.records[candidate.destination] = self.record(
@@ -726,6 +729,15 @@ class _PlanBuilder:
             return
         if existing:
             self.retained.update(_original_paths(candidate))
+
+    def leave(self, candidate: Candidate) -> bool:
+        """Whether this Antigravity instruction file stays out of the source."""
+        left = self.left.get(candidate.destination) if candidate.destination else None
+        if left is None:
+            return False
+        self.retained.update(left.paths)
+        self.notes.append(left.note)
+        return True
 
     def project_opaque(self, candidate: Candidate) -> None:
         assert candidate.destination is not None
@@ -941,6 +953,9 @@ class _PlanBuilder:
 
     def originals(self, candidates: tuple[Candidate, ...]) -> None:
         self.selected = candidates
+        for mapping in self.inventory.mappings:
+            if mapping.destination_template == ANTIGRAVITY_CONFIG:
+                self.left = _left_by_antigravity(candidates, mapping.destination)
         remaining = {c.destination: c for c in candidates}
         for mapping in self.inventory.mappings:
             self.original_mapping(mapping, remaining)
@@ -1015,8 +1030,11 @@ class _PlanBuilder:
                 path for candidate in entries for path in _original_paths(candidate)
             )
             return
+        adopted = [candidate for candidate in entries if not self.leave(candidate)]
+        if not adopted:
+            return
         for agent in supported:
-            for candidate in entries:
+            for candidate in adopted:
                 assert candidate.destination is not None
                 relative = candidate.destination.relative_to(mapping.destination)
                 self.write(
@@ -1654,6 +1672,88 @@ def _item_path(kind: UnadoptedKind, name: str, candidate: Candidate) -> Path:
     while path.name != name:
         path = path.parent
     return path
+
+
+@dataclass(frozen=True)
+class _Left:
+    """An instruction file init keeps in place, and the note that says why."""
+
+    note: str
+    paths: tuple[Path, ...]
+
+
+def _left_by_antigravity(candidates: Iterable[Candidate], config: Path) -> dict[Path, _Left]:
+    """Antigravity's global instruction files that stay out of the source, by destination:
+    what it would not read whole once rendered, and GEMINI.md, since a harness has one
+    instruction original."""
+    every = tuple(candidates)
+    found = {c.destination: c for c in every if c.destination is not None}
+    named = frozenset(entry_path(c.path) for c in every)
+    places = antigravity_limits.instruction_places(found, config)
+    first = next((found[path] for path, p in places.items() if p == config / "AGENTS.md"), None)
+    left: dict[Path, _Left] = {}
+    active: dict[Path, int] = {}
+    for path, place in places.items():
+        candidate = found[path]
+        rule = place.parent.name == antigravity_limits.RULES_FOLDER
+        if place.name == "GEMINI.md" and not rule:
+            continue
+        content = candidate.content
+        if not rule:
+            text = content.decode("utf-8").replace("\r\n", "\n").strip()
+            content = compose([text]).encode()
+        size = antigravity_limits.measured(place, content)
+        if size > antigravity_limits.FILE_BYTES:
+            remedy = (
+                "shorten it, then copy it to module-config/antigravity/rules/"
+                if rule
+                else "divide it into fragments under instructions/ and list them in order as "
+                "antigravity's instructions"
+            )
+            note = (
+                f"{path}: not adopted, since it would be {size:,} bytes, and Antigravity drops "
+                f"everything after {antigravity_limits.FILE_BYTES:,}; {remedy}"
+            )
+            left[path] = _Left(note, _own_paths(candidate, named))
+        elif antigravity_limits.always_on(place, content):
+            active[path] = size
+    total = antigravity_limits.tokens(active.values())
+    if total > antigravity_limits.BUDGET_TOKENS:
+        for path in active:
+            if places[path].parent.name == antigravity_limits.RULES_FOLDER:
+                note = (
+                    f"{path}: not adopted, since the global instructions come to {total:,} tokens "
+                    f"as Antigravity counts them, and past {antigravity_limits.BUDGET_TOKENS:,} it "
+                    "replaces the largest files with bare paths; shorten the instructions, then "
+                    "copy it to module-config/antigravity/rules/"
+                )
+                left[path] = _Left(note, _own_paths(found[path], named))
+    for path, place in places.items():
+        if place == config / "GEMINI.md":
+            adopted = first is not None and first.destination not in left
+            note = _second_file_note(found[path], first, adopted=adopted)
+            left[path] = _Left(note, _own_paths(found[path], named))
+    return left
+
+
+def _own_paths(candidate: Candidate, named: frozenset[Path]) -> tuple[Path, ...]:
+    """The candidate's originals, bar a linked file that is another candidate's own."""
+    return tuple(
+        path
+        for path in _original_paths(candidate)
+        if path == candidate.path or entry_path(path) not in named
+    )
+
+
+def _second_file_note(candidate: Candidate, first: Candidate | None, *, adopted: bool) -> str:
+    path = candidate.destination
+    if first is not None and candidate.path.resolve() == first.path.resolve():
+        when = "delete it" if adopted else "delete it once its text is in instructions/"
+        return f"{path}: not adopted, since it is the same file as {first.destination}; {when}"
+    return (
+        f"{path}: not adopted, since only AGENTS.md is read into the source; Antigravity still "
+        "loads it after AGENTS.md, so add its text to instructions/ as a fragment and delete it"
+    )
 
 
 def _imports_agents_md(candidate: Candidate) -> bool:

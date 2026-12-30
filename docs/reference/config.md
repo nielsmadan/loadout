@@ -202,7 +202,7 @@ does not translate.
 | Droid | `~/.factory/AGENTS.md` | `AGENTS.md` |
 | OpenCode | `~/.config/opencode/AGENTS.md` | `AGENTS.md`; also `CLAUDE.md`, `opencode.md` |
 | Pi | `~/.pi/agent/AGENTS.md` | `AGENTS.md` |
-| Antigravity | `~/.gemini/config/AGENTS.md` | `AGENTS.md`, `.agents/rules/` |
+| Antigravity | `~/.gemini/config/AGENTS.md`, `~/.gemini/config/GEMINI.md`, `~/.gemini/config/rules/` ([limits](antigravity.md#instruction-limits)) | `AGENTS.md`, `.agents/rules/` |
 
 **OpenCode has two mechanisms and they are not alternatives.** The table row is the global rules
 document — upstream: *"You can also have global rules in a `~/.config/opencode/AGENTS.md` file.
