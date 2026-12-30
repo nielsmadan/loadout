@@ -251,8 +251,12 @@ def test_instruction_places_are_antigravitys_own_paths_in_any_letter_case() -> N
     spelled = {
         Path("/home/Config/agents.md"): folder / "AGENTS.md",
         folder / "rules/one.md": folder / "rules/one.md",
+        folder / "Rules/two.md": folder / "rules/two.md",
     }
-    others = [folder / "scripts/AGENTS.md", folder / "rules/sub/one.md", folder / "rules/one.txt"]
+    others = [
+        folder / name
+        for name in ("scripts/AGENTS.md", "rules/sub/a.md", "rules/a.MD", "rules/a.txt")
+    ]
     assert instruction_places([*spelled, *others], folder) == spelled
 
 
@@ -270,18 +274,19 @@ def test_another_harness_is_not_held_to_the_limits_in_a_folder_antigravity_links
     assert copied.read_bytes().decode() == long
 
 
+@pytest.mark.parametrize("folder", ["rules", "Rules"])
 def test_an_explicit_rule_destination_gets_the_frontmatter_antigravity_needs(
-    tmp_path: Path, fake_home: Path
+    tmp_path: Path, fake_home: Path, folder: str
 ) -> None:
     register(tmp_path)
     write(tmp_path / "instructions/one.md", "One.\n")
     write(
         tmp_path / "loadout.toml",
         f'{SOURCE}[instructions.one]\norder = ["one"]\n'
-        'destinations = ["~/.gemini/config/rules/one.md"]\n',
+        f'destinations = ["~/.gemini/config/{folder}/one.md"]\n',
     )
     assert rendered(tmp_path, fake_home) == {
-        "rules/one.md": f"---\ntrigger: always_on\n---\n\n{HEADER}\n\nOne.\n"
+        f"{folder}/one.md": f"---\ntrigger: always_on\n---\n\n{HEADER}\n\nOne.\n"
     }
 
 
@@ -336,7 +341,31 @@ def test_the_files_of_one_split_share_the_budget(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize(
-    "line", ["trigger : always_on", "trigger: 'always_on'", "trigger: always_on # note"]
+    "line",
+    [
+        "trigger : always_on",
+        "trigger: 'always_on'",
+        "trigger: always_on # note",
+        '"trigger": always_on',
+        "'trigger': always_on",
+        '"\\u0074rigger": "always\\u005fon"',
+        "  trigger: always_on",
+        "\ttrigger: always_on",
+        "{trigger: always_on}",
+        '{"trigger": "always_on", description: Mine.}',
+        "trigger: >-\n  always_on",
+        "trigger: | # note\n  always_on",
+        "trigger:\n  # note\n  always_on",
+        "trigger: always_on\n  # note",
+        "trigger: # note\n  always_on",
+        "# see: *.md\ntrigger: always_on",
+        "trigger: always_on\ntags: [a, b] # note\n  # note",
+        "tags:\n- a\n- 'b c' # note\ntrigger: always_on",
+        "trigger: always_on\nmeta:\n  # note\n  a: b\n  c:",
+        "trigger: always_on\ntags: []",
+        "trigger: always_on\ndescription: Use when: testing",
+        "# note\ndescription: |\n  One.\n\n  Two.\n\ntrigger: always_on\n...",
+    ],
 )
 @pytest.mark.parametrize("mark", ["", "\ufeff"])
 def test_every_spelling_antigravity_loads_counts_toward_the_budget(
@@ -347,12 +376,98 @@ def test_every_spelling_antigravity_loads_counts_toward_the_budget(
 
 
 @pytest.mark.parametrize(
-    "later", ["---\ntrigger: model_decision\ndescription: Later.\n---\n", ""], ids=["later", "bare"]
+    "later",
+    [
+        "",
+        "---\ntrigger: model_decision\ndescription: Later.\n---\n",
+        "---\n# trigger: always_on\n---\n",
+        "---\ntrigger: manual\nglobs: [a]\ndescription: Not always_on.\n---\n",
+        "---\ntrigger: # always_on\n---\n",
+        "---\nmeta:\n  trigger: always_on\n---\n",
+        "---\ndescription: |\n  trigger: always_on\n---\n",
+        '---\ndescription: "trigger: always_on"\n---\n',
+        "---\ntrigger: ALWAYS_ON\n---\n",
+        "---\ntrigger: always_on\ntrigger: manual\n---\n",
+        "---\ntrigger: always_on\ndescription: a\ndescription: b\n---\n",
+        '---\ntrigger: "always_on # note"\n---\n',
+    ],
 )
 def test_a_rule_antigravity_does_not_always_load_is_outside_the_shared_budget(
     tmp_path: Path, fake_home: Path, later: str
 ) -> None:
-    assert len(rendered(budgeted(tmp_path, 23_000, 23_000, 23_000, later), fake_home)) == 3
+    root = budgeted(tmp_path, 23_000, 23_000, 23_000, later)
+    for name, text in rendered(root, fake_home).items():
+        write(config(fake_home) / name, text)
+    assert len(files(fake_home)) == 3
+    assert limit_notes(root) == []
+
+
+def test_a_rule_whose_extension_antigravity_does_not_read_counts_nowhere(
+    tmp_path: Path, fake_home: Path
+) -> None:
+    root = budgeted(tmp_path, 23_000, 23_000, 100)
+    write(root / "module-config/antigravity/rules/inert.MD", ALWAYS_ON + prose("i", 30_000))
+    for name, text in rendered(root, fake_home).items():
+        write(config(fake_home) / name, text)
+    write(config(fake_home) / "rules/foreign.Md", ALWAYS_ON + prose("f", 30_000))
+    assert "rules/inert.MD" in files(fake_home)
+    assert limit_notes(root) == []
+
+
+@pytest.mark.parametrize("beside", ["", "[antigravity]\nmodule-config = true\n"])
+@pytest.mark.parametrize("name", ["one.MD", "one.txt", "sub/one.md"])
+def test_an_explicit_rule_antigravity_never_loads_is_written_as_named_and_reported(
+    tmp_path: Path, fake_home: Path, name: str, beside: str
+) -> None:
+    register(tmp_path)
+    write(tmp_path / "instructions/one.md", "One.\n")
+    write(
+        tmp_path / "loadout.toml",
+        f"{SOURCE}{beside}[instructions.mine]\norder = ['one']\n"
+        f"destinations = ['~/.gemini/config/rules/{name}']\n",
+    )
+    assert rendered(tmp_path, fake_home) == {f"rules/{name}": f"{HEADER}\n\nOne.\n"}
+    (note,) = limit_notes(tmp_path)
+    assert f"instructions.mine writes {config(fake_home) / 'rules' / name}, which" in note
+
+
+@pytest.mark.parametrize(
+    "unsure",
+    [
+        "trigger: &a always_on",
+        "trigger: !!str always_on",
+        "x: &a always_on\ntrigger: *a",
+        "? trigger\n: always_on",
+        "base: &b\n  trigger: always_on\n<<: *b",
+        "trigger: |2\n  always_on",
+        "globs:\n- a\ntrigger: always_on",
+        "trigger: always_on\nglobs: ['*.ts']",
+        "trigger: always_on\ndescription:\n  a: b",
+        "trigger: always_on\ndescription: @foo",
+        "trigger: always_on\ndescription: 'it's'",
+        'trigger: always_on\ndescription: "\\UFFFFFFFF"',
+        "&a trigger: always_on",
+        "trigger: always_on\ndescription: a\n\tb",
+        "trigger: always_on\ntags:\n\t- a",
+        "trigger: always_on\ntags: [a, b]\n  c: d",
+        "trigger: always_on\nowners:\n  - @team",
+        "trigger: always_on\ntags:\n  - a: b: c",
+        "trigger: always_on\ntags: [a,, b]",
+        "trigger: always_on\nmeta:\n  a: @b",
+        "trigger: always_on\nmeta:\n    a: b\n  c: d",
+        "{trigger: always_on} # note",
+        '{description: "one, trigger: always_on, two"}',
+    ],
+)
+def test_a_trigger_that_cannot_be_read_for_certain_is_reported_not_refused(
+    tmp_path: Path, fake_home: Path, unsure: str
+) -> None:
+    root = budgeted(tmp_path, 23_000, 23_000, 23_000, f"---\n{unsure}\n---\n")
+    for name, text in rendered(root, fake_home).items():
+        write(config(fake_home) / name, text)
+    (note,) = limit_notes(root)
+    rule = config(fake_home) / "rules/mine.md"
+    assert f"counting {rule}, whose frontmatter loadout cannot read for certain" in note
 
 
 @pytest.mark.integration

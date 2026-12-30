@@ -61,9 +61,12 @@ limits; the counting and the order below are from the probes.
 - **The project's `AGENTS.md` shares the budget.** With a project file of 24,000 bytes beside
   global files of 22,000, 21,000 and 10,000, the 22,000 one was demoted, not the larger project file.
 - **Only active rules count.** A `trigger: model_decision` rule of 23,000 bytes changed nothing.
-- **A rule without frontmatter is not loaded,** nor is one in a folder below `rules/`. CRLF line
-  endings, a byte-order mark, `trigger : always_on`, a quoted value and a trailing comment all work;
-  `always_on-x` does not.
+- **A rule without frontmatter is not loaded,** nor is one in a folder below `rules/`, or one whose
+  name does not end in exactly `.md`: `.MD`, `.Md`, `.mdc` and `.txt` are ignored.
+- **The frontmatter is read as YAML,** so CRLF line endings, a byte-order mark, a quoted or indented
+  key, `{trigger: always_on}`, a block scalar, an anchor and a trailing comment all work. A nested or
+  commented key, a key given twice, `ALWAYS_ON` and `always_on-x` do not. Nor does anything in a rule
+  whose YAML is broken, whose lines are all indented, or whose `description` or `globs` is a list.
 - **One file under two names counts once,** as when `GEMINI.md` links to `AGENTS.md`.
 - **A linked `rules/` folder is read,** and its files are cut at the same size.
 - **Load order:** `~/.gemini/AGENTS.md`, `~/.gemini/GEMINI.md`, `~/.gemini/config/AGENTS.md`,

@@ -34,9 +34,9 @@ target that also writes another harness's file keeps that one whole.
   a source that needs a third file has its last fragments read after the project's.
 - **Refused before anything is written:** a fragment too large for a file of its own; a part that would
   land in a source fragment or in a file another output writes, also through a link or another letter
-  case; an overflow into a link to nothing, or a `rules` that is no folder; any other instruction file
-  there past the limit, such as an explicit destination or a `module-config` rule; and global files
-  that together exceed the shared budget.
+  case; an overflow into a link to nothing, a folder, or a `rules` that is no folder; any other
+  instruction file there past the limit, such as an explicit destination or a `module-config` rule;
+  and global files that together exceed the shared budget.
 - **Project.** `AGENTS.md` is shared, so it is never divided: past the limit it is refused when
   `antigravity` is among the project's harnesses, and rendered as ever when it is not.
 - **`.agents/AGENTS.md`.** A stealth source past the limit is refused for that target. In an adopted
@@ -46,6 +46,10 @@ target that also writes another harness's file keeps that one whole.
   when the source writes Antigravity instructions or `module-config`, `sync` and `check` end with a
   note if the global files on the machine exceed a limit. The note also covers `~/.gemini/AGENTS.md`
   and `~/.gemini/GEMINI.md`, which are never refused: Gemini CLI reads the second one too.
+- **Which rules count.** Only a `.md` directly in `rules/` that Antigravity always loads. The common
+  ways to write `trigger` are read. A rule in rarer YAML, such as an anchor, is not refused, but the
+  note counts it and says so. An instruction target whose destination Antigravity never loads, for its
+  folder or its extension, is written as named and gets a note.
 
 The extra files are ordinary outputs: the guard protects a file already there, and a source that
 shrinks has them retired. See [ADR 0068](../decisions/0068-long-antigravity-instructions-are-split-at-fragments.md).

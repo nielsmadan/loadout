@@ -920,12 +920,14 @@ def antigravity_limit_notice(files: Mapping[Path, bytes]) -> Notice | None:
     """What Antigravity does not read whole of the instruction files on this machine, those
     loadout did not write included: the render refuses only its own."""
     limits = antigravity_limits
+    active = {path: limits.always_on(path, content) for path, content in files.items()}
     sizes = {
         path: limits.measured(path, content)
         for path, content in files.items()
-        if limits.always_on(path, content)
+        if active[path] is not False
     }
     total = limits.tokens(sizes.values())
+    unsure = [str(path) for path in sizes if active[path] is None]
     cut = [path for path, size in sizes.items() if size > limits.FILE_BYTES]
     problems = [
         *(
@@ -939,6 +941,12 @@ def antigravity_limit_notice(files: Mapping[Path, bytes]) -> Notice | None:
                 f"Antigravity counts them, and past {limits.BUDGET_TOKENS:,} it replaces the "
                 "largest with bare paths: "
                 + ", ".join(f"{path} ({size:,} bytes)" for path, size in sizes.items())
+                + (
+                    f" (counting {', '.join(unsure)}, whose frontmatter loadout cannot read for "
+                    "certain; keep it to unindented `key: value` lines, and quote special characters)"
+                    if unsure
+                    else ""
+                )
             ]
             if total > limits.BUDGET_TOKENS
             else []
@@ -954,16 +962,25 @@ def _antigravity_limit_notices(
 ) -> list[Notice]:
     resolve = context.destination if context else partial(resolve_destination, environ=environ)
     config = resolve(ANTIGRAVITY_CONFIG, "antigravity.instructions")
-    written = [
-        resolve(str(destination), f"instructions.{target.name}")
+    written = {
+        resolve(str(destination), f"instructions.{target.name}"): target.name
         for target in manifest.targets
         if selected_target(target, profile)
         for destination in target.destinations
+    }
+    unread = [
+        Notice(
+            "antigravity",
+            "instructions",
+            f"instructions.{written[path]} writes {path}, which Antigravity does not load: it "
+            "reads only files directly in rules/ whose names end in .md; rename the destination",
+        )
+        for path in antigravity_limits.unread_rules(written, config)
     ]
     if not antigravity_limits.instruction_places(written, config) and not any(
         target.harness == "antigravity" for target in manifest.module_config
     ):
-        return []
+        return unread
     # Two names for one file count once, as they do for Antigravity.
     found = {
         path.resolve(): path
@@ -979,7 +996,7 @@ def _antigravity_limit_notices(
         with suppress(OSError):
             files[path] = path.read_bytes()
     notice = antigravity_limit_notice(files)
-    return [notice] if notice else []
+    return [*unread, *([notice] if notice else [])]
 
 
 def collect_notices(

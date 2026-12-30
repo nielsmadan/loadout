@@ -118,6 +118,11 @@ def test_one_model_for_every_harness_is_refused(tmp_path: Path) -> None:
         _agent(tmp_path, "---\ndescription: D.\nmodel: sonnet\n---\nBody.\n")
 
 
+def test_an_escape_past_the_last_character_is_refused(tmp_path: Path) -> None:
+    with pytest.raises(LoadoutError, match="unreadable double-quoted value"):
+        _agent(tmp_path, '---\ndescription: "\\UFFFFFFFF"\n---\nBody.\n')
+
+
 def test_an_opencode_model_without_a_provider_is_refused(tmp_path: Path) -> None:
     text = "---\ndescription: D.\nmodel:\n  opencode: sonnet\n---\nBody.\n"
 

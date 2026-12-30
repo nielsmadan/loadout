@@ -31,7 +31,7 @@ def for_destination(path: Path, content: str) -> str:
         return CURSOR_RULE + content
     if path.parent.name == "rules" and path.parent.parent.name == ".devin":
         return DEVIN_RULE + content
-    if path.parts[-4:-1] == (".gemini", "config", "rules"):
+    if path.parts[-4:-1] == (".gemini", "config", "rules") and path.suffix == ".md":
         return ANTIGRAVITY_RULE + content
     return content
 
