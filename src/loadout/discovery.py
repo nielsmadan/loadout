@@ -120,6 +120,7 @@ MANAGED_PATHS: dict[str, dict[str, tuple[str, ...]]] = {
     "global": {
         "antigravity": (
             "AGENTS.md",
+            "GEMINI.md",
             "hooks.json",
             "mcp_config.json",
             "skills/",
@@ -421,6 +422,8 @@ def _category(relative: Path, agent: str) -> str | None:
     if first in AGENT_DIRECTORIES and len(relative.parts) > 1:
         return None if agent == "antigravity" and relative.parent != Path(first) else "agents"
     if relative.name in INSTRUCTION_FILES or first == "commands":
+        return "instructions"
+    if agent == "antigravity" and first == "GEMINI.md":
         return "instructions"
     if first == "rules":
         return "permissions" if agent == "codex" else "instructions"

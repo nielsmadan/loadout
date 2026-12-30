@@ -24,10 +24,13 @@ import json
 import os
 import re
 from collections.abc import Iterable, Mapping
+from contextlib import suppress
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 from typing import Any
 
+from . import antigravity_limits
 from .adapters import OPENCODE_MAPPINGS, PI_MAPPINGS
 from .agent_policy import AgentPolicy, agent_reaches
 from .composition import fragment_paths, load_fragment
@@ -59,6 +62,7 @@ from .emit import (
 )
 from .errors import LoadoutError
 from .harnesses import (
+    ANTIGRAVITY_CONFIG,
     CLAUDE_IMPORTS,
     DISPLAY_NAMES,
     GLOBAL_PRESET,
@@ -912,6 +916,72 @@ def kit_notices(root: Path) -> tuple[Notice, ...]:
     )
 
 
+def antigravity_limit_notice(files: Mapping[Path, bytes]) -> Notice | None:
+    """What Antigravity does not read whole of the instruction files on this machine, those
+    loadout did not write included: the render refuses only its own."""
+    limits = antigravity_limits
+    sizes = {
+        path: limits.measured(path, content)
+        for path, content in files.items()
+        if limits.always_on(path, content)
+    }
+    total = limits.tokens(sizes.values())
+    cut = [path for path, size in sizes.items() if size > limits.FILE_BYTES]
+    problems = [
+        *(
+            f"{path} is {sizes[path]:,} bytes, and Antigravity drops everything after "
+            f"{limits.FILE_BYTES:,}"
+            for path in cut
+        ),
+        *(
+            [
+                f"the global instruction files on this machine come to {total:,} tokens as "
+                f"Antigravity counts them, and past {limits.BUDGET_TOKENS:,} it replaces the "
+                "largest with bare paths: "
+                + ", ".join(f"{path} ({size:,} bytes)" for path, size in sizes.items())
+            ]
+            if total > limits.BUDGET_TOKENS
+            else []
+        ),
+    ]
+    if not problems:
+        return None
+    return Notice("antigravity", "instructions", f"{'; '.join(problems)}; shorten or remove some")
+
+
+def _antigravity_limit_notices(
+    manifest: Manifest, profile: str, context: RenderContext | None, environ: Mapping[str, str]
+) -> list[Notice]:
+    resolve = context.destination if context else partial(resolve_destination, environ=environ)
+    config = resolve(ANTIGRAVITY_CONFIG, "antigravity.instructions")
+    written = [
+        resolve(str(destination), f"instructions.{target.name}")
+        for target in manifest.targets
+        if selected_target(target, profile)
+        for destination in target.destinations
+    ]
+    if not antigravity_limits.instruction_places(written, config) and not any(
+        target.harness == "antigravity" for target in manifest.module_config
+    ):
+        return []
+    # Two names for one file count once, as they do for Antigravity.
+    found = {
+        path.resolve(): path
+        for path in (
+            *sorted((config / antigravity_limits.RULES_FOLDER).glob("*.md")),
+            *(config / name for name in antigravity_limits.STANDALONE),
+            *(config.parent / name for name in antigravity_limits.STANDALONE),
+        )
+        if path.is_file()
+    }
+    files: dict[Path, bytes] = {}
+    for path in found.values():
+        with suppress(OSError):
+            files[path] = path.read_bytes()
+    notice = antigravity_limit_notice(files)
+    return [notice] if notice else []
+
+
 def collect_notices(
     root: Path,
     profile: str = "default",
@@ -999,6 +1069,7 @@ def collect_notices(
             root, fragment_paths(target, manifest), target.name or "all"
         )
     )
+    found.extend(_antigravity_limit_notices(manifest, profile, context, environ))
     found.extend(_permission_notices(manifest, profile))
     for target in manifest.permissions:
         # A legacy `[permissions.*]` target names no agent and carries no slice

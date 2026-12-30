@@ -141,6 +141,9 @@ settings fragment. Keep trust local. Use global permissions only. A command pref
 match extra arguments, even with anchored regex tokens. Leave plugin enablement to agy.
 Exclude Antigravity from servers requiring `auth_env_var`. Never inline a secret as a workaround.
 Global instructions, skills, agents, MCP, hooks and module files live under `~/.gemini/config/`.
+Antigravity reads 24,000 bytes of an instruction file. Longer global instructions continue in
+`GEMINI.md` and then `rules/loadout-NN.md`, divided only between fragments, so keep fragments small
+and leave those paths free. A longer project `AGENTS.md` is refused while `antigravity` is selected.
 The CLI settings file lives in `~/.gemini/antigravity-cli/`. Projects share `AGENTS.md`
 and `.agents/skills/` with Codex. Keep skill bytes identical. Review `.agents/hooks.json`
 before a headless run. Project agents in `.agents/agents/` may need workspace trust.

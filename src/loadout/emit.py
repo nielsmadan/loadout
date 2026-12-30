@@ -6,14 +6,15 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path, PurePosixPath
 from typing import Any
 
-from . import json_text
+from . import antigravity_limits, json_text
 from .agent_policy import agents_for, refuse_unknown_agents, refuse_unreached_agents
-from .composition import HEADER, for_destination, load_fragment, render
+from .composition import HEADER, compose, for_destination, fragment_paths, load_fragment, render
 from .containment import is_read_through, refuse_escaping, refuse_external_links
 from .destinations import resolve_destination
 from .documents import merge_documents
 from .errors import LoadoutError
 from .harnesses import (
+    ANTIGRAVITY_CONFIG,
     ANTIGRAVITY_SETTINGS,
     DIRECTORY_SLICES,
     MODEL_KEYS,
@@ -133,7 +134,7 @@ from .subagents import (
     render_agent,
 )
 from .surgery import concat_documents
-from .targets import load_targets, target_of_source
+from .targets import Identity, identities, load_targets, target_of_source
 from .toml_paths import key_name, leaf_values, overlapping_keys
 from .worktrees import linked_worktree_source
 from .written import WrittenEntry, codex_server_ownership, read_written, recorded_keys
@@ -853,17 +854,6 @@ def _owner_label(target: InstructionTarget | PermissionTarget) -> str:
     return _target_label(target)
 
 
-def _fixed(content: str) -> Callable[[Path], str]:
-    """An instruction document reads nothing from the file it overwrites, so it is
-    rendered once and every path it expands to gets the same bytes, bar the
-    frontmatter a Cursor rule needs."""
-
-    def render_for(path: Path) -> str:
-        return for_destination(path, content)
-
-    return render_for
-
-
 def _target_paths(
     target: InstructionTarget | PermissionTarget, root: Path, context: RenderContext
 ) -> list[Path]:
@@ -888,21 +878,120 @@ def _require_same_owner(first: PermissionTarget, second: PermissionTarget, path:
         )
 
 
-def _expand(
-    target: InstructionTarget | PermissionTarget,
-    render_for: Callable[[Path], str],
+@dataclass(frozen=True)
+class _Oversized:
+    """An instruction document past what Antigravity reads of one file."""
+
+    path: Path
+    fragments: tuple[Path, ...]
+    owner: str
+    reason: str
+
+
+def _expand_instructions(
+    target: InstructionTarget,
+    manifest: Manifest,
     root: Path,
     state: _Expansion,
     context: RenderContext,
-) -> None:
-    outputs, claimed = state.outputs, state.claimed
-    owner = _owner_label(target)
-    # own_output is claimed too, not just tracked in outputs, so a later target's
-    # destination that happens to name this exact path collides like any other.
-    # A target with no `output` contributes no output path — only destinations.
-    for path in _target_paths(target, root, context):
-        _claim(path, owner, claimed)
-        outputs[path] = render_for(path)
+) -> list[_Oversized]:
+    """Every file the target names, bar one Antigravity would cut. That one is claimed here
+    and written by `_expand_oversized`, once every other output has claimed its path."""
+    content = render(target, manifest)
+    owner = _target_label(target)
+    config = context.destination(ANTIGRAVITY_CONFIG, owner)
+    oversized: list[_Oversized] = []
+    paths = _target_paths(target, root, context)
+    places = antigravity_limits.instruction_places(paths, config)
+    for path in paths:
+        _claim(path, _owner_label(target), state.claimed)
+        place = places.get(path)
+        text = for_destination(place or path, content)
+        reason = antigravity_limits.cut_reason(place, text.encode()) if place else None
+        if reason is None:
+            state.outputs[path] = text
+        elif path.name != "AGENTS.md":
+            raise LoadoutError(f"{owner}: {reason}; shorten it, or give the target fewer fragments")
+        else:
+            oversized.append(_Oversized(path, fragment_paths(target, manifest), owner, reason))
+    return oversized
+
+
+def _expand_oversized(oversized: Sequence[_Oversized], state: _Expansion) -> None:
+    """Each document as several files, none of them one another output already writes,
+    through a link or under another spelling included."""
+    if not oversized:
+        return
+    first = {item.path for item in oversized}
+    taken: dict[Identity, tuple[Path, str]] = {
+        identity: (path, owner)
+        for path, owner in state.claimed.items()
+        if path not in first
+        for identity in identities(path)
+    }
+    for item in oversized:
+        fragments = [(path, load_fragment(path)) for path in item.fragments]
+        sources = {identity: path for path in item.fragments for identity in identities(path)}
+        parts = antigravity_limits.split(item.path.parent, fragments, item.owner)
+        for path, text in parts.items():
+            found = identities(path)
+            problem = _occupied(path, found, taken, sources)
+            if problem is None and path != item.path:
+                problem = _unwritable(path)
+            if problem is not None:
+                raise LoadoutError(
+                    f"{item.owner}: {item.reason}, so it is divided, but {problem}; shorten the "
+                    "instructions or free that path"
+                )
+            if path != item.path:
+                _claim(path, item.owner, state.claimed)
+            taken.update(dict.fromkeys(found, (path, item.owner)))
+            state.outputs[path] = text
+
+
+def _occupied(
+    path: Path,
+    found: frozenset[Identity],
+    taken: Mapping[Identity, tuple[Path, str]],
+    sources: Mapping[Identity, Path],
+) -> str | None:
+    if (source := next((sources[i] for i in found if i in sources), None)) is not None:
+        return f"{path} is the same file as {source}, which it is rendered from"
+    if (written := next((taken[i] for i in found if i in taken), None)) is None:
+        return None
+    other, owner = written
+    if path == other:
+        return f"{path} is already written by {owner}"
+    return f"{path} is the same file as {other}, which {owner} writes"
+
+
+def _unwritable(path: Path) -> str | None:
+    """Why a part cannot be created, found before the parts ahead of it are written."""
+    for place in (path, path.parent):
+        if place.is_symlink() and not place.exists():
+            return f"{place} is a link to something that does not exist"
+    if path.is_dir():
+        return f"{path} is a folder"
+    if path.parent.exists() and not path.parent.is_dir():
+        return f"{path.parent} is not a folder"
+    return None
+
+
+def _refuse_unread_instructions(state: _Expansion, context: RenderContext) -> None:
+    config = context.destination(ANTIGRAVITY_CONFIG, "antigravity.instructions")
+    places = antigravity_limits.instruction_places(state.outputs, config)
+    antigravity_limits.refuse_past_limits(
+        [
+            antigravity_limits.InstructionFile(
+                path,
+                place,
+                output.encode() if isinstance(output, str) else output.read_bytes(),
+                state.claimed[path],
+            )
+            for path, place in places.items()
+            if isinstance(output := state.outputs[path], str | Copied)
+        ]
+    )
 
 
 def declared_profiles(root: Path) -> set[str]:
@@ -1022,9 +1111,10 @@ def render_global(
     outputs: dict[Path, Output] = {}
     claimed: dict[Path, str] = {}
     expansion = _Expansion(outputs, claimed)
+    oversized: list[_Oversized] = []
     for t in manifest.targets:
         if selected_target(t, profile):
-            _expand(t, _fixed(render(t, manifest)), root, expansion, context)
+            oversized.extend(_expand_instructions(t, manifest, root, expansion, context))
 
     selected_permissions = [t for t in manifest.permissions if selected_target(t, profile)]
     if selected_permissions:
@@ -1089,6 +1179,8 @@ def render_global(
     # destination collides with it rather than depending on which ran first.
     for module_config_target in manifest.module_config:
         _expand_module_config(module_config_target, manifest, expansion, context)
+    _expand_oversized(oversized, expansion)
+    _refuse_unread_instructions(expansion, context)
     return outputs
 
 
@@ -2163,4 +2255,13 @@ def project_instructions(root: Path, config: ProjectConfig, kits: ProjectKits) -
     blocks = [load_fragment(path) for path in project_instruction_sources(root, config, kits)]
     if not blocks:
         return None
-    return "\n\n".join([HEADER, *blocks]) + "\n"
+    content = compose(blocks)
+    if "antigravity" in config.harnesses:
+        antigravity_limits.refuse_cut(
+            root / str(PROJECT_PRESET["antigravity"]["instructions"].output),
+            content.encode(),
+            "project instructions",
+            "shorten them, move detail into a skill, or leave antigravity out of the project: "
+            f"`harnesses` in {project_config_path(root)}, or `--harness` for `loadout init`",
+        )
+    return content

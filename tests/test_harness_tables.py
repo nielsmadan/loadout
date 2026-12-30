@@ -10,10 +10,11 @@ from pathlib import Path
 
 import pytest
 
-from loadout import discovery, migration, stealth_check, stealth_sync
+from loadout import antigravity_limits, discovery, migration, stealth_check, stealth_sync
 from loadout.destinations import resolve_destination
 from loadout.discovery import AGENTS_MD_READERS, discover
 from loadout.harnesses import (
+    ANTIGRAVITY_CONFIG,
     CLAUDE_IMPORTS,
     DISPLAY_NAMES,
     GLOBAL_PRESET,
@@ -201,6 +202,14 @@ def test_every_renderer_of_shell_rules_says_where_its_catch_all_lives() -> None:
     stating = {name for name in RENDERERS if _states_shell_rules(name)}
     assert stating == CATCH_ALL_RENDERERS | set(CATCH_ALL_ELSEWHERE)
     assert CATCH_ALL_RENDERERS.isdisjoint(CATCH_ALL_ELSEWHERE)
+
+
+def test_antigravitys_first_instruction_file_is_the_global_preset_s() -> None:
+    first = f"{ANTIGRAVITY_CONFIG}/{antigravity_limits.STANDALONE[0]}"
+    assert GLOBAL_PRESET["antigravity"]["instructions"].destination == first
+    assert set(antigravity_limits.STANDALONE) <= set(
+        discovery.MANAGED_PATHS["global"]["antigravity"]
+    )
 
 
 def test_whole_folder_renderers_are_those_writing_into_a_rules_folder() -> None:

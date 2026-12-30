@@ -22,6 +22,34 @@ strings. Pattern overlap still follows the harness matcher, `claude.extra` is a 
 Claude resolves itself, and `opencode.extra` keeps last-tier precedence. Instruction ordering arranges
 prose; loadout does not interpret contradictory sentences.
 
+## Antigravity's limits
+
+Antigravity [cuts an instruction file after 24,000 bytes](../reference/antigravity.md#instruction-limits)
+without an error. `antigravity_limits.py` holds its limits, and `emit.py` applies them by path, so a
+target that also writes another harness's file keeps that one whole.
+
+- **Global.** A document past the limit at `~/.gemini/config/AGENTS.md` is written as `AGENTS.md`, then
+  `GEMINI.md`, then `rules/loadout-01.md` and so on. Each takes whole fragments, in order, until the
+  next one does not fit. The first two load before a project's instructions and the rules after them, so
+  a source that needs a third file has its last fragments read after the project's.
+- **Refused before anything is written:** a fragment too large for a file of its own; a part that would
+  land in a source fragment or in a file another output writes, also through a link or another letter
+  case; an overflow into a link to nothing, or a `rules` that is no folder; any other instruction file
+  there past the limit, such as an explicit destination or a `module-config` rule; and global files
+  that together exceed the shared budget.
+- **Project.** `AGENTS.md` is shared, so it is never divided: past the limit it is refused when
+  `antigravity` is among the project's harnesses, and rendered as ever when it is not.
+- **`.agents/AGENTS.md`.** A stealth source past the limit is refused for that target. In an adopted
+  project the personal sources are taken in order, and one whose instructions no longer fit beside
+  the earlier ones is refused by name while the others render.
+- **Beside files Loadout did not write.** They share the budget, and a render does not read them. So
+  when the source writes Antigravity instructions or `module-config`, `sync` and `check` end with a
+  note if the global files on the machine exceed a limit. The note also covers `~/.gemini/AGENTS.md`
+  and `~/.gemini/GEMINI.md`, which are never refused: Gemini CLI reads the second one too.
+
+The extra files are ordinary outputs: the guard protects a file already there, and a source that
+shrinks has them retired. See [ADR 0068](../decisions/0068-long-antigravity-instructions-are-split-at-fragments.md).
+
 ## Inheritance boundaries
 
 `extends` accepts one parent profile and chains within the same source root. A parent names a
