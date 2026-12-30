@@ -514,7 +514,7 @@ def delinked_notice(delinked: Delinked, *, project: bool = False) -> str:
     if not delinked.directory:
         return (
             f"{delinked.link} was a symlink to {delinked.target}. It is now a real file "
-            f"written by loadout; {delinked.target} is no longer used."
+            f"written by loadout and no longer links to {delinked.target}."
         )
     notice = (
         f"{delinked.link} was a symlink into {delinked.target}. loadout's files are now real "
@@ -522,7 +522,9 @@ def delinked_notice(delinked: Delinked, *, project: bool = False) -> str:
     )
     if delinked.superseded:
         copies = ", ".join(p.relative_to(delinked.target).as_posix() for p in delinked.superseded)
-        notice = f"{notice} {delinked.target}'s copies of {copies} are no longer used."
+        notice = (
+            f"{notice} {delinked.link} no longer links to {delinked.target}'s copies of {copies}."
+        )
     directories = ", ".join(f"{name}/" for name in delinked.written_into)
     inside = f", or inside {directories}," if directories else ""
     return (

@@ -116,8 +116,8 @@ def test_a_symlinked_claude_directory_is_adopted_by_de_linking(
     out = capsys.readouterr().out
     assert (
         f"{claude} was a symlink into {dotfiles}. loadout's files are now real files here; "
-        f"everything else still links into {dotfiles}. {dotfiles}'s copies of CLAUDE.md, "
-        "agents/helper.md, settings.json, skills/review/SKILL.md are no longer used. Entries "
+        f"everything else still links into {dotfiles}. {claude} no longer links to {dotfiles}'s "
+        "copies of CLAUDE.md, agents/helper.md, settings.json, skills/review/SKILL.md. Entries "
         f"added later to {dotfiles}'s top level, or inside agents/, skills/, will not appear here."
     ) in out
     assert not claude.is_symlink()
@@ -148,14 +148,14 @@ def test_stow_style_per_file_links_are_adopted_by_de_linking(
     out = capsys.readouterr().out
     assert (
         f"{claude / 'settings.json'} was a symlink to {dotfiles / 'settings.json'}. It is now a "
-        f"real file written by loadout; {dotfiles / 'settings.json'} is no longer used."
+        f"real file written by loadout and no longer links to {dotfiles / 'settings.json'}."
     ) in out
     assert (
         f"{claude / 'skills/review'} was a symlink into {dotfiles / 'skills/review'}. loadout's "
         f"files are now real files here; everything else still links into "
-        f"{dotfiles / 'skills/review'}. {dotfiles / 'skills/review'}'s copies of SKILL.md are no "
-        f"longer used. Entries added later to {dotfiles / 'skills/review'}'s top level will not "
-        "appear here."
+        f"{dotfiles / 'skills/review'}. {claude / 'skills/review'} no longer links to "
+        f"{dotfiles / 'skills/review'}'s copies of SKILL.md. Entries added later to "
+        f"{dotfiles / 'skills/review'}'s top level will not appear here."
     ) in out
     _assert_adopted(claude, dotfiles)
     for unmanaged in ("commands", "projects", ".credentials.json"):
