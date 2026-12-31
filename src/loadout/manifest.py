@@ -13,7 +13,7 @@ from .harnesses import DIRECTORY_SLICES, GLOBAL_PRESET, KNOWN_HARNESSES, SliceOu
 from .item_harnesses import refuse_unoffered
 from .overlay_leftovers import FIRST_REMOVE
 from .server_policy import ServerPolicy, parse_server_policies
-from .skill_policy import SkillPolicy, parse_skill_policies
+from .skill_policy import SkillPolicy, parse_skill_policies, with_exclusions
 from .sources import Source, SourceParser, parse_sources
 from .toml_paths import contains, key_path
 
@@ -530,7 +530,8 @@ def _agent_slice_names(
     return named + automatic
 
 
-AGENT_EXTRAS = ("settings", "preserve", "substitute")
+EXCLUDE_SKILLS = "exclude-skills"
+AGENT_EXTRAS = ("settings", "preserve", "substitute", EXCLUDE_SKILLS)
 
 RULE_SELECTING_SLICES = frozenset({"permissions", "mcp-permissions", "mcp"})
 
@@ -730,6 +731,55 @@ def _parse_agents(
     )
 
 
+def _skill_exclusions(
+    data: dict[str, object], skill_harnesses: set[str]
+) -> dict[str, tuple[str, ...]]:
+    """Each skill-rendering harness's `exclude-skills`, from its own table or `[all]`."""
+    raw_common = data.get(COMMON_BLOCK, {})
+    common = raw_common if isinstance(raw_common, dict) else {}
+    tables = {
+        COMMON_BLOCK: common,
+        **{h: t for h in sorted(KNOWN_HARNESSES) if isinstance(t := data.get(h), dict)},
+    }
+    lists = {
+        name: _exclusion_list(
+            table[EXCLUDE_SKILLS], name, skills_off={**common, **table}.get("skills") is False
+        )
+        for name, table in tables.items()
+        if EXCLUDE_SKILLS in table
+    }
+    return {
+        harness: lists[harness] if harness in lists else lists[COMMON_BLOCK]
+        for harness in sorted(skill_harnesses)
+        if harness in lists or COMMON_BLOCK in lists
+    }
+
+
+def _exclusion_list(value: object, name: str, *, skills_off: bool) -> tuple[str, ...]:
+    label = exclusion_label(name)
+    names = _str_list(value, label, EXCLUDE_SKILLS)
+    if not all(names):
+        raise LoadoutError(f"{label}: a skill name must be non-empty")
+    if len(names) != len(set(names)):
+        raise LoadoutError(f"{label} contains duplicates")
+    if skills_off:
+        raise exclusion_contradiction(label)
+    return names
+
+
+def exclusion_label(name: str) -> str:
+    return (
+        f"[{COMMON_BLOCK}] {EXCLUDE_SKILLS}" if name == COMMON_BLOCK else f"{name}.{EXCLUDE_SKILLS}"
+    )
+
+
+def exclusion_contradiction(label: str) -> LoadoutError:
+    return LoadoutError(
+        f"{label} contradicts skills = false: with no skills there is nothing to exclude; "
+        "remove one of them"
+    )
+
+
 def _add_directory_target(
     slice_name: str,
     agent: str,
@@ -783,7 +833,10 @@ def _build_manifest(
             f"{path}: no [<harness>], [instructions.<harness>] or [permissions.<name>] targets declared"
         )
     try:
-        skill_policies = parse_skill_policies(data.get("skills"))
+        skill_policies = with_exclusions(
+            parse_skill_policies(data.get("skills")),
+            _skill_exclusions(data, {target.harness for target in agent_skills}),
+        )
         server_policies = parse_server_policies(data.get("servers"))
         agent_policies = parse_agent_policies(data.get("agents"))
         skill_harnesses = {target.harness for target in agent_skills}

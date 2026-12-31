@@ -230,7 +230,13 @@ that harness; deny and ask rules stay, except for Codex, which cannot hold polic
 does not get. A project refuses a limited kit with instructions unless it lists
 every declared harness. The old skill key `agents` is refused: rename it to `harnesses`. Cursor and
 Devin (and OpenCode, for skills) read Claude's copies through their imports, so an item that
-reaches Claude and not them still reaches them; sync notes it. A `[skills.<name>]` table needs at least one key. `[skills.<name>] name = "<new>"`
+reaches Claude and not them still reaches them; sync notes it. To keep skills from one harness in a
+global or stealth manifest, set `exclude-skills = ["plan"]` in its harness table, or in `[all]` for
+every declared harness; a skill reaches a harness only when both that list and
+`[skills.<name>] harnesses` allow it, though an importer of Claude's skills still gets one Claude
+gets, and in stealth a reader of `.agents/skills` still sees Codex's or Antigravity's copy. A name
+no source or kit supplies, or `exclude-skills` for a harness with `skills = false`, exits 3. A project `config.toml` has no harness tables: use
+`[skills.<name>] harnesses` there. A `[skills.<name>]` table needs at least one key. `[skills.<name>] name = "<new>"`
 renames a skill, and `[servers.<name>] name = "<new>"` renames an MCP server, in a global manifest, a
 project `config.toml` or a stealth manifest. Kits are
 listed by name; use `loadout kit add <name> --linked`, `--vendored`, or

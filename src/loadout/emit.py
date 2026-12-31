@@ -107,6 +107,7 @@ from .skill_policy import (
     SkillPolicy,
     aliased_skill,
     reaching_skill_harnesses,
+    refuse_unknown_skill_names,
     refuse_unknown_skills,
     render_skill_for,
     selected_skill_harnesses,
@@ -1227,7 +1228,7 @@ def _expand_every_skill(
         return
     trees = skill_trees(manifest)
     try:
-        refuse_unknown_skills(manifest.skill_policies, (s.name for s in trees), "no source")
+        refuse_unknown_skill_names(manifest.skill_policies, (s.name for s in trees), "no source")
     except LoadoutError as error:
         raise LoadoutError(f"{declaring_file(manifest)}: {error}") from error
     _check_skill_agents(trees, manifest.skill_policies, source_agents(manifest))

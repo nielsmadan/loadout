@@ -11,7 +11,7 @@ from .errors import LoadoutError
 from .gitignore import escape
 from .harnesses import DROID_AGENTS_DIRECTORY, KNOWN_HARNESSES, SHARED_PROJECT_SKILLS, SliceOutput
 from .item_harnesses import parse_harnesses, refuse_unoffered
-from .manifest import misplaced_sync_table
+from .manifest import COMMON_BLOCK, EXCLUDE_SKILLS, misplaced_sync_table
 from .server_policy import ServerPolicy, parse_server_policies
 from .skill_policy import SkillPolicy, parse_skill_policies
 
@@ -162,10 +162,19 @@ def load_project_config(path: Path) -> ProjectConfig:
         }
     )
     if unknown:
+        harness_keys = any(
+            key in KNOWN_HARNESSES | {COMMON_BLOCK, EXCLUDE_SKILLS} for key in unknown
+        )
         raise LoadoutError(
             f"{path}: unrecognised key(s) {', '.join(unknown)}; 'harnesses', "
             f"'kits', 'instructions', 'skills', 'servers', 'agents' and [kit.<name>] are the "
             f"keys this file accepts"
+            + (
+                "; a project config has no harness tables, so to keep a skill from a harness, "
+                "list the harnesses that get it in [skills.<name>] harnesses"
+                if harness_keys
+                else ""
+            )
         )
 
     raw = data.get("harnesses")

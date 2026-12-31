@@ -219,6 +219,7 @@ so a manifest never spells out a machine path.
 | `hooks` | Hook fragment name or ordered list |
 | `plugins` | Plugin fragment name or ordered list, for supporting harnesses |
 | `substitute` | Map from selected instruction name to replacement name |
+| `exclude-skills` | Skills this harness does not get; see [skill policy](#skill-policy) |
 | `preserve` | Foreign top-level keys to carry forward where the target supports them; an error under `[codex]`, where loadout already leaves the keys it does not own alone |
 | `permissions`, `mcp-permissions`, `mcp`, `skills`, `agents`, `module-config` | Automatic; `true` is the same as leaving the key out, `false` opts out, and `permissions = []` (or `mcp-permissions = []`, `mcp = []`) selects no rules. Any other value, such as a list of names, is an error |
 
@@ -557,6 +558,31 @@ supporting files are copied byte for byte, except the top-level frontmatter `nam
 that also has a `name`. Init writes `render = false` for every skill it adopts, so each harness
 keeps reading the skill exactly as it was. Before 1.0 the key was `agents`; it is refused with
 "`agents` is now `harnesses`; rename the key".
+
+**Excluding skills per harness.** In a global or stealth manifest, `exclude-skills` in a harness
+table, or in `[all]` for every declared harness, keeps the named skills from that harness:
+
+```toml
+[cursor]
+exclude-skills = ["plan", "review"]
+```
+
+- A skill reaches a harness only when both its `[skills.<name>]` harnesses and the harness's
+  `exclude-skills` allow it.
+- A harness's own list replaces the `[all]` list, and a [profile](#profiles)'s list replaces the
+  one it inherits.
+- A name that no source or kit supplies exits 3, listing the skill names.
+- `exclude-skills` in a table whose harness has `skills = false`, set there or in `[all]`, exits 3
+  as contradictory. An `[all]` list does not reach a harness with `skills = false`.
+- A skill excluded from a harness that reads Claude's skills (Cursor always, Devin and OpenCode
+  when their import is on) still reaches it through Claude's copy while Claude gets it; `check`
+  says so.
+- In a stealth manifest, a skill excluded from a harness that reads `.agents/skills` (Cursor,
+  Devin, OpenCode, Pi) still reaches it through Codex's or Antigravity's copy there; `check` names
+  the excluding harness that still sees it.
+
+A project's `config.toml` has no harness tables, so `exclude-skills` is global and stealth only;
+in a project, list the harnesses that get a skill in `[skills.<name>] harnesses`.
 
 ### Harness limits
 
@@ -933,7 +959,8 @@ compared by file identity, so spelling and case do not matter.
 
 A stealth source renders four slices, for every harness: `instructions`, `mcp` (server definitions),
 `permissions` and `skills`. Claude and Droid also accept `settings`, which names a fragment of
-the rest of their settings file, and every harness accepts `substitute`. A key in `[all]` applies to
+the rest of their settings file, and every harness accepts `substitute` and
+[`exclude-skills`](#skill-policy). A key in `[all]` applies to
 each declared harness that allows it, and is refused only when none does.
 
 | Named in the manifest | Result |

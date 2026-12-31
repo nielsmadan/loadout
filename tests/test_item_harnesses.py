@@ -1003,7 +1003,7 @@ def test_a_codex_skill_other_harnesses_read_is_noted(tmp_path: Path) -> None:
 
     assert (
         "codex.skills: the skill review is written to .agents/skills for Codex, and OpenCode "
-        "read that folder too, although the skill's harnesses leave them out; list them in "
+        "reads that folder too, although the skill's harnesses leave it out; list it in "
         "[skills.review] harnesses, or leave Codex out"
     ) in _notices(tmp_path)
 
@@ -1303,7 +1303,7 @@ def test_a_stealth_check_reports_a_refusal_instead_of_failing(tmp_path: Path) ->
 
 @pytest.mark.parametrize(
     ("environ", "readers"),
-    [({}, "Cursor, OpenCode"), ({"OPENCODE_DISABLE_EXTERNAL_SKILLS": "1"}, "Cursor")],
+    [({}, "Cursor, OpenCode read"), ({"OPENCODE_DISABLE_EXTERNAL_SKILLS": "1"}, "Cursor reads")],
 )
 def test_the_shared_folder_note_follows_opencodes_external_skills_flag(
     tmp_path: Path, environ: dict[str, str], readers: str
@@ -1321,7 +1321,7 @@ def test_the_shared_folder_note_follows_opencodes_external_skills_flag(
 
     lines = [notice.render() for notice in project_notices(tmp_path, environ)]
 
-    assert any(f"for Codex, and {readers} read that folder too" in line for line in lines)
+    assert any(f"for Codex, and {readers} that folder too" in line for line in lines)
 
 
 @pytest.mark.parametrize(("own", "noted"), [(False, True), (True, False)])

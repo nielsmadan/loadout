@@ -420,7 +420,9 @@ def _limit_notes(
             ),
             notices.importing_harnesses(environ, notices.devin_user_config(environ)),
         ),
-        *notices.shared_skill_readers(placements, available, SHARED_SKILLS, environ),
+        *notices.shared_skill_readers(
+            placements, available, SHARED_SKILLS, environ, manifest.manifest.skill_policies
+        ),
     )
 
 

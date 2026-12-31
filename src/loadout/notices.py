@@ -23,7 +23,7 @@ from __future__ import annotations
 import json
 import os
 import re
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from contextlib import suppress
 from dataclasses import dataclass
 from functools import partial
@@ -113,10 +113,11 @@ from .project import (
 )
 from .servers import Server
 from .skill_policy import (
+    SkillPolicy,
     render_skill_for,
     selected_skill_harnesses,
 )
-from .skills import loose_skill_files, render_skill
+from .skills import Skill, loose_skill_files, render_skill
 from .subagents import AGENTS_SUBDIR, Agent, agent_notes, discover_agents
 
 __all__ = [
@@ -776,6 +777,7 @@ def shared_skill_readers(
     declared: Iterable[str],
     folder: str,
     environ: Mapping[str, str],
+    policies: tuple[SkillPolicy, ...],
 ) -> tuple[Notice, ...]:
     """A skill written to the shared folder reaches its other readers too."""
     reading = tuple(
@@ -783,19 +785,71 @@ def shared_skill_readers(
         for h in declared
         if h in SHARED_SKILL_READERS and (h != "opencode" or opencode_external_skills_race(environ))
     )
+    excluded = {policy.name: policy.excluded_from for policy in policies}
     return tuple(
-        Notice(
-            writer,
-            "skills",
-            f"the skill {skill.name} is written to {folder} for {DISPLAY_NAMES[writer]}, and "
-            f"{', '.join(DISPLAY_NAMES[h] for h in readers)} read that folder too, although "
-            f"the skill's harnesses leave them out; list them in "
-            f"[skills.{skill.original or skill.name}] harnesses, or leave {DISPLAY_NAMES[writer]} out",
-        )
+        notice
         for skill, harnesses, _ in placements
-        if (writer := next((h for h in harnesses if writes_shared_skills(h)), None)) is not None
-        and (readers := [h for h in reading if h not in harnesses])
+        if (writers := tuple(h for h in harnesses if writes_shared_skills(h)))
+        for notice in _shared_reader_notices(
+            skill,
+            writers,
+            folder,
+            [h for h in reading if h not in harnesses],
+            excluded.get(skill.original or skill.name, ()),
+        )
     )
+
+
+def _shared_reader_notices(
+    skill: Skill,
+    writers: tuple[str, ...],
+    folder: str,
+    readers: list[str],
+    excluded: tuple[str, ...],
+) -> tuple[Notice, ...]:
+    name = skill.original or skill.name
+    writer = writers[0]
+    written = f"the skill {skill.name} is written to {folder} for {DISPLAY_NAMES[writer]}, and"
+    limited = [h for h in readers if h not in excluded]
+    excluding = [h for h in readers if h in excluded]
+    tables = " and ".join(f"[{h}]" for h in writers)
+    return (
+        *(
+            (
+                Notice(
+                    writer,
+                    "skills",
+                    f"{written} {_names(limited)} {_by_count(limited, 'reads', 'read')} that folder "
+                    f"too, although the skill's harnesses leave {_by_count(limited, 'it', 'them')} "
+                    f"out; list {_by_count(limited, 'it', 'them')} in [skills.{name}] harnesses, "
+                    f"or leave {DISPLAY_NAMES[writer]} out",
+                ),
+            )
+            if limited
+            else ()
+        ),
+        *(
+            (
+                Notice(
+                    writer,
+                    "skills",
+                    f"{written} {_names(excluding)} {_by_count(excluding, 'sees', 'see')} it there "
+                    f"too, although {_by_count(excluding, 'its', 'their')} exclude-skills names "
+                    f"it; add {name} to {tables} exclude-skills too to keep it out of that folder",
+                ),
+            )
+            if excluding
+            else ()
+        ),
+    )
+
+
+def _names(harnesses: Sequence[str]) -> str:
+    return ", ".join(DISPLAY_NAMES[h] for h in harnesses)
+
+
+def _by_count(harnesses: Sequence[str], one: str, many: str) -> str:
+    return one if len(harnesses) == 1 else many
 
 
 def codex_withheld_policy(rules: Rules, withheld: frozenset[str]) -> tuple[Notice, ...]:
@@ -1186,7 +1240,13 @@ def project_notices(
         *_repeated_heading_notices(root, project_instruction_sources(root, config, kits)),
         *_claude_skill_race(placements, environ, ".claude/skills"),
         *_opencode_shared_skill_race(placements, environ),
-        *shared_skill_readers(placements, skill_harnesses(config), SHARED_PROJECT_SKILLS, environ),
+        *shared_skill_readers(
+            placements,
+            skill_harnesses(config),
+            SHARED_PROJECT_SKILLS,
+            environ,
+            config.skill_policies,
+        ),
     )
 
 

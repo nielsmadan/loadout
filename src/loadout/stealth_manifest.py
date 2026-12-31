@@ -21,9 +21,12 @@ from .harnesses import KNOWN_HARNESSES
 from .item_harnesses import refuse_unoffered
 from .manifest import (
     COMMON_BLOCK,
+    EXCLUDE_SKILLS,
     MANIFEST_NAME,
     Manifest,
     PermissionTarget,
+    exclusion_contradiction,
+    exclusion_label,
     misplaced_sync_table,
     renamed_overlay_table,
 )
@@ -31,7 +34,7 @@ from .permissions.rules import Rules
 from .project import parse_kit_harnesses
 from .server_policy import HarnessView, harness_view, refuse_unknown_servers
 from .servers import Server
-from .skill_policy import refuse_unknown_skills
+from .skill_policy import refuse_unknown_skill_names
 from .skills import Skill
 from .sources import SourceParser, parse_stealth_sources
 from .stealth_kits import (
@@ -54,7 +57,9 @@ STEALTH_SLICES["antigravity"] = frozenset(STEALTH_PRESET["antigravity"])
 
 STEALTH_EXTRAS: dict[str, frozenset[str]] = {
     harness: frozenset(
-        {"settings", "substitute"} if harness in ("claude", "droid") else {"substitute"}
+        {"settings", "substitute", EXCLUDE_SKILLS}
+        if harness in ("claude", "droid")
+        else {"substitute", EXCLUDE_SKILLS}
     )
     for harness in KNOWN_HARNESSES
 }
@@ -105,11 +110,9 @@ class StealthManifest:
         own = (skill.name for skill in skill_trees(self.manifest))
         harnesses = (item.harness for item in self.manifest.skills)
         try:
-            refuse_unknown_skills(
-                self.manifest.skill_policies,
-                (skill.name for skill in self.skill_trees),
-                "neither the source nor its kits",
-            )
+            names = tuple(skill.name for skill in self.skill_trees)
+            where = "neither the source nor its kits"
+            refuse_unknown_skill_names(self.manifest.skill_policies, names, where)
             return kit_skill_limits(self.kits, own, harnesses)
         except LoadoutError as error:
             raise LoadoutError(f"{self.folder / MANIFEST_NAME}: {error}") from error
@@ -312,6 +315,8 @@ def _filtered_data(data: dict[str, object], path: Path) -> dict[str, object]:
             )
         if key == "mcp" and value is not False:
             raise LoadoutError(f"{path}: [{COMMON_BLOCK}] mcp: {_MCP_REFUSAL}")
+    if EXCLUDE_SKILLS in common and common.get("skills") is False:
+        raise LoadoutError(f"{path}: {exclusion_contradiction(exclusion_label(COMMON_BLOCK))}")
     rest = {k: v for k, v in data.items() if k != COMMON_BLOCK}
     return {
         **rest,
@@ -321,6 +326,7 @@ def _filtered_data(data: dict[str, object], path: Path) -> dict[str, object]:
                     k: v
                     for k, v in common.items()
                     if k in STEALTH_SLICES[harness] | STEALTH_EXTRAS[harness]
+                    and not (k == EXCLUDE_SKILLS and {**common, **block}.get("skills") is False)
                 },
                 **block,
             }

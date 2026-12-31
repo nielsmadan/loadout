@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from .errors import LoadoutError
@@ -18,6 +18,7 @@ class SkillPolicy:
     harnesses: tuple[str, ...] | None
     render: bool = True
     alias: str | None = None
+    excluded_from: tuple[str, ...] = ()
 
 
 def parse_alias(block: dict[str, object], label: str) -> str | None:
@@ -126,10 +127,64 @@ def _render(block: dict[str, object], label: str) -> bool:
 def selected_skill_harnesses(
     name: str, available: tuple[str, ...], policies: tuple[SkillPolicy, ...]
 ) -> tuple[str, ...]:
-    for policy in policies:
-        if policy.name == name and policy.harnesses is not None:
-            return tuple(harness for harness in available if harness in policy.harnesses)
-    return available
+    policy = next((policy for policy in policies if policy.name == name), None)
+    if policy is None:
+        return available
+    return tuple(
+        harness
+        for harness in available
+        if reaches(policy.harnesses, harness) and harness not in policy.excluded_from
+    )
+
+
+def with_exclusions(
+    policies: tuple[SkillPolicy, ...], exclusions: Mapping[str, tuple[str, ...]]
+) -> tuple[SkillPolicy, ...]:
+    """Fold each harness's `exclude-skills` into the skill policies, so every reader of a
+    policy filters by both."""
+    excluding = {
+        name: tuple(harness for harness, names in exclusions.items() if name in names)
+        for name in dict.fromkeys(name for names in exclusions.values() for name in names)
+    }
+    known = {policy.name for policy in policies}
+    return (
+        *(
+            replace(policy, excluded_from=excluding[policy.name])
+            if policy.name in excluding
+            else policy
+            for policy in policies
+        ),
+        *(
+            SkillPolicy(name, None, excluded_from=harnesses)
+            for name, harnesses in excluding.items()
+            if name not in known
+        ),
+    )
+
+
+def refuse_unknown_skill_names(
+    policies: tuple[SkillPolicy, ...], defined: Iterable[str], where: str
+) -> None:
+    """Refuse a policy that names a skill nothing defines. Exclusions go first: folding
+    them in gives an unknown name a policy of its own."""
+    names = tuple(defined)
+    _refuse_unknown_exclusions(policies, names, where)
+    refuse_unknown_skills(policies, names, where)
+
+
+def _refuse_unknown_exclusions(
+    policies: tuple[SkillPolicy, ...], defined: tuple[str, ...], where: str
+) -> None:
+    unknown = [policy for policy in policies if policy.excluded_from and policy.name not in defined]
+    if unknown:
+        listed = ", ".join(
+            f"{policy.name} ({', '.join(policy.excluded_from)})" for policy in unknown
+        )
+        known = ", ".join(sorted(defined)) or "none"
+        raise LoadoutError(
+            f"exclude-skills names a skill {where} defines: {listed}; check the name, or "
+            f"remove it from exclude-skills (known: {known})"
+        )
 
 
 def reaching_skill_harnesses(
