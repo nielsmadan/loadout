@@ -661,6 +661,18 @@ field. Omitted fields inherit, including `output`, `destinations` and the render
 field replaces its complete value: lists do not append, and maps such as `substitute` replace as a
 unit. `[]` means empty. A cycle in `extends` is an error naming the cycle.
 
+`[skills.<name>]`, `[servers.<name>]` and `[agents.<name>]` tables merge per field the same way,
+so a profile can narrow an item or leave it out: `harnesses = []` leaves it out in this profile.
+
+```toml title="focused.toml"
+extends = "default"
+
+[skills.review]
+harnesses = []
+```
+
+`[kit.<name>]` tables belong to project and stealth configs, which have no profiles.
+
 Top-level `remove` deletes inherited keys before the child profile's fields apply:
 
 ```toml
@@ -672,7 +684,8 @@ destinations = ["~/.claude/CLAUDE.md"]
 ```
 
 Paths use TOML key syntax, including quoted names. Missing paths, overlapping removals and paths
-through lists are errors. `remove` requires `extends`. To replace a target wholesale, remove
+through lists are errors. `remove = ["skills.review"]` fails when the profile it extends has no
+`[skills.review]` table; the error names `harnesses = []` as the way to leave the skill out. `remove` requires `extends`. To replace a target wholesale, remove
 `instructions.claude` and then declare its complete replacement. Removing a harness field exposes
 any applicable `[all]` default; existing slice `false` values still disable automatic slices.
 

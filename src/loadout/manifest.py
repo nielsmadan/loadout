@@ -387,17 +387,26 @@ def _remove_inherited(merged: dict[str, object], data: dict[str, object]) -> Non
     for index, path in enumerate(paths):
         if any(contains(other, path) or contains(path, other) for other in paths[:index]):
             raise LoadoutError(f"profile remove paths overlap: {names[index]!r}")
+        missing = f"profile remove path does not exist: {names[index]!r}{_leave_out_hint(path)}"
         parent = merged
         for key in path[:-1]:
             if key not in parent:
-                raise LoadoutError(f"profile remove path does not exist: {names[index]!r}")
+                raise LoadoutError(missing)
             child = parent[key]
             if not isinstance(child, dict):
                 raise LoadoutError(f"profile remove path must traverse tables: {names[index]!r}")
             parent = child
         if path[-1] not in parent:
-            raise LoadoutError(f"profile remove path does not exist: {names[index]!r}")
+            raise LoadoutError(missing)
         del parent[path[-1]]
+
+
+def _leave_out_hint(path: tuple[str, ...]) -> str:
+    match path:
+        case ("skills" | "servers" | "agents") as kind, name:
+            return f"; to leave {kind}.{name} out of this profile, set `[{kind}.{name}] harnesses = []`"
+        case _:
+            return ""
 
 
 def _inherit_fields(existing: object, value: object) -> object:

@@ -320,7 +320,9 @@ Harness blocks and each legacy instruction/permission target inherit per field. 
 map replaces the entire field. Top-level `remove = ["instructions.claude.output"]` deletes an
 inherited TOML key path before child fields apply; remove a whole target before redeclaring it
 for wholesale replacement. Missing/overlapping paths and traversal through lists are errors.
-Removing a harness field exposes applicable `[all]` defaults. Legacy instruction targets also
+Removing a harness field exposes applicable `[all]` defaults. `[skills.<name>]`, `[servers.<name>]`
+and `[agents.<name>]` tables also merge per field, so `harnesses = []` in a profile leaves that item
+out in the profile; `remove` cannot do it for a table the parent profile does not declare. Legacy instruction targets also
 accept `substitute`. Reuse shared fragments across profiles and vary only the final fragment, as
 in `settings = ["pi", "pi-autonomous"]`. Project configs and kit catalogs have no
 `extends`; catalogs compose selected parts.
