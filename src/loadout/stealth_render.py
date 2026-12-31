@@ -33,10 +33,10 @@ from .servers import (
     render_pi_servers,
 )
 from .skill_policy import (
-    aliased_skill,
+    check_skill_aliases,
+    named_placements,
     reaching_skill_harnesses,
     render_skill_for,
-    skill_aliases_in,
 )
 from .skills import SKILL_DOCUMENT, Skill, check_skill_agents, render_skill, skill_source
 from .stealth_documents import OwnedJson
@@ -112,14 +112,15 @@ def stealth_skill_selection(
     policies = manifest.skill_policies
     trees = stealth.skill_trees
     available = tuple(item.harness for item in manifest.skills)
-    aliases = skill_aliases_in(declaring_file(manifest), trees, policies)
+    check_skill_aliases(declaring_file(manifest), trees, policies)
     return tuple(
-        (
-            aliased_skill(original, aliases),
-            reaching_skill_harnesses(original.name, available, policies, stealth.skill_limits),
-            render_skill_for(original.name, policies),
-        )
+        (placed, harnesses, render_skill_for(original.name, policies))
         for original in trees
+        for placed, harnesses in named_placements(
+            original,
+            reaching_skill_harnesses(original.name, available, policies, stealth.skill_limits),
+            policies,
+        )
     )
 
 

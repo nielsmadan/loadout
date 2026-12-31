@@ -290,6 +290,11 @@ rename together, so the rule still applies to the server it was written for.
 - **A rendered skill is renamed everywhere it appears:** its folder and its frontmatter `name`. With
   `render = false` it keeps every byte except that top-level `name:` line, and the banner still
   points at the source folder under its original name.
+- **A skill can take a name per harness.** `[skills.<name>] name = { cursor = "plan-lite" }` splits
+  the skill into one placement per name (`skill_policy.named_placements`); the clash checks run once
+  per renamed harness as well as for the string form, and an `exclude-skills` naming the skill for
+  that harness wins. Notices read the split placements, so a harness that still sees the original
+  through Claude's folder or `.agents/skills` is reported. Servers take only the string form.
 
 ## Bundled kits and native projects
 

@@ -66,6 +66,12 @@ class ProjectConfig:
             refuse_unoffered(
                 f"skills.{policy.name}", policy.harnesses, self.harnesses, "this project lacks"
             )
+            refuse_unoffered(
+                f"skills.{policy.name}.name",
+                policy.renamed_for,
+                self.harnesses,
+                "this project lacks",
+            )
         for server in self.server_policies:
             refuse_unoffered(
                 f"servers.{server.name}", server.harnesses, self.harnesses, "this project lacks"

@@ -38,6 +38,11 @@ def parse_server_policies(raw: object, label: str = "servers") -> tuple[ServerPo
                 f"{label}.{name}: unrecognised key(s) {', '.join(unknown_keys)}; "
                 "'name' and 'harnesses' are the keys it accepts"
             )
+        if isinstance(block.get("name"), dict):
+            raise LoadoutError(
+                f"{label}.{name}.name: a server takes one name for every harness; a table "
+                "keyed by harness works only for skills"
+            )
         policies.append(
             ServerPolicy(
                 name,

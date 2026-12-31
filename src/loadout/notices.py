@@ -23,12 +23,12 @@ from __future__ import annotations
 import json
 import os
 import re
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Container, Iterable, Mapping, Sequence
 from contextlib import suppress
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 from . import antigravity_limits
 from .adapters import OPENCODE_MAPPINGS, PI_MAPPINGS
@@ -114,6 +114,7 @@ from .project import (
 from .servers import Server
 from .skill_policy import (
     SkillPolicy,
+    named_placements,
     render_skill_for,
     selected_skill_harnesses,
 )
@@ -430,12 +431,11 @@ def global_skill_placements(manifest: Manifest) -> tuple[TeamSkill, ...]:
     available = tuple(target.harness for target in manifest.skills)
     policies = manifest.skill_policies
     return tuple(
-        (
-            skill,
-            selected_skill_harnesses(skill.name, available, policies),
-            render_skill_for(skill.name, policies),
-        )
+        (placed, harnesses, render_skill_for(skill.name, policies))
         for skill in skill_trees(manifest)
+        for placed, harnesses in named_placements(
+            skill, selected_skill_harnesses(skill.name, available, policies), policies
+        )
     )
 
 
@@ -786,34 +786,70 @@ def shared_skill_readers(
         if h in SHARED_SKILL_READERS and (h != "opencode" or opencode_external_skills_race(environ))
     )
     excluded = {policy.name: policy.excluded_from for policy in policies}
+    placed = tuple(placements)
+    reached: dict[str, set[str]] = {}
+    for skill, harnesses, _ in placed:
+        reached.setdefault(skill.original or skill.name, set()).update(harnesses)
     return tuple(
         notice
-        for skill, harnesses, _ in placements
+        for skill, harnesses, _ in placed
         if (writers := tuple(h for h in harnesses if writes_shared_skills(h)))
         for notice in _shared_reader_notices(
             skill,
             writers,
             folder,
-            [h for h in reading if h not in harnesses],
-            excluded.get(skill.original or skill.name, ()),
+            _SharedReaders.of(
+                [h for h in reading if h not in harnesses],
+                excluded.get(skill.original or skill.name, ()),
+                reached[skill.original or skill.name],
+            ),
         )
     )
+
+
+class _SharedReaders(NamedTuple):
+    renaming: list[str]
+    limited: list[str]
+    excluding: list[str]
+
+    @classmethod
+    def of(
+        cls, readers: list[str], excluded: Container[str], renamed: Container[str]
+    ) -> _SharedReaders:
+        return cls(
+            [h for h in readers if h in renamed],
+            [h for h in readers if h not in excluded and h not in renamed],
+            [h for h in readers if h in excluded],
+        )
 
 
 def _shared_reader_notices(
     skill: Skill,
     writers: tuple[str, ...],
     folder: str,
-    readers: list[str],
-    excluded: tuple[str, ...],
+    readers: _SharedReaders,
 ) -> tuple[Notice, ...]:
     name = skill.original or skill.name
     writer = writers[0]
     written = f"the skill {skill.name} is written to {folder} for {DISPLAY_NAMES[writer]}, and"
-    limited = [h for h in readers if h not in excluded]
-    excluding = [h for h in readers if h in excluded]
+    renaming, limited, excluding = readers
     tables = " and ".join(f"[{h}]" for h in writers)
     return (
+        *(
+            (
+                Notice(
+                    writer,
+                    "skills",
+                    f"{written} {_names(renaming)} {_by_count(renaming, 'reads', 'read')} that "
+                    f"folder too, so {_by_count(renaming, 'it sees', 'they see')} {skill.name} "
+                    f"besides the name [skills.{name}] name gives "
+                    f"{_by_count(renaming, 'it', 'them')}; rename it for "
+                    f"{DISPLAY_NAMES[writer]} too, or leave {DISPLAY_NAMES[writer]} out",
+                ),
+            )
+            if renaming
+            else ()
+        ),
         *(
             (
                 Notice(

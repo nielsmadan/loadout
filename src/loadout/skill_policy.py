@@ -6,6 +6,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 
 from .errors import LoadoutError
+from .harnesses import KNOWN_HARNESSES
 from .item_harnesses import parse_harnesses, reaches
 from .skills import Skill, renamed_skill
 
@@ -19,20 +20,29 @@ class SkillPolicy:
     render: bool = True
     alias: str | None = None
     excluded_from: tuple[str, ...] = ()
+    harness_aliases: tuple[tuple[str, str], ...] = ()
+
+    def alias_for(self, harness: str) -> str | None:
+        return next((alias for h, alias in self.harness_aliases if h == harness), self.alias)
+
+    @property
+    def renamed_for(self) -> tuple[str, ...]:
+        return tuple(harness for harness, _ in self.harness_aliases)
 
 
 def parse_alias(block: dict[str, object], label: str) -> str | None:
-    if "name" not in block:
-        return None
-    alias = block["name"]
+    return _alias(block["name"], f"{label}.name") if "name" in block else None
+
+
+def _alias(alias: object, key: str) -> str:
     if not isinstance(alias, str) or not ALIAS.fullmatch(alias):
         raise LoadoutError(
-            f"{label}.name {alias!r} is not a usable name; use letters, digits, '.', '_' and "
+            f"{key} {alias!r} is not a usable name; use letters, digits, '.', '_' and "
             "'-', starting with a letter or digit"
         )
     if alias.endswith(".local"):
         raise LoadoutError(
-            f"{label}.name {alias!r} ends in '.local', which marks a replacement, not a name; "
+            f"{key} {alias!r} ends in '.local', which marks a replacement, not a name; "
             "pick another name"
         )
     return alias
@@ -105,16 +115,46 @@ def parse_skill_policies(raw: object, label: str = "skills") -> tuple[SkillPolic
                 f"{label}.{name}: unrecognised key(s) {', '.join(unknown_keys)}; "
                 f"'harnesses', 'render' and 'name' are the keys it accepts"
             )
+        per_harness = isinstance(block.get("name"), dict)
         policies.append(
             SkillPolicy(
                 name,
                 parse_harnesses(block, f"{label}.{name}.harnesses"),
                 _render(block, f"{label}.{name}"),
-                parse_alias(block, f"{label}.{name}"),
+                None if per_harness else parse_alias(block, f"{label}.{name}"),
+                harness_aliases=_harness_aliases(block, f"{label}.{name}") if per_harness else (),
             )
         )
+    for pairs in _per_harness_aliases(policies):
+        refuse_alias_clashes(label, pairs)
     refuse_alias_clashes(label, [(policy.name, policy.alias) for policy in policies])
     return tuple(policies)
+
+
+def _harness_aliases(block: dict[str, object], label: str) -> tuple[tuple[str, str], ...]:
+    table = block["name"]
+    assert isinstance(table, dict)
+    if not table:
+        raise LoadoutError(f"{label}.name is an empty table; name a harness, or remove the key")
+    unknown = sorted(set(table) - KNOWN_HARNESSES)
+    if unknown:
+        known = ", ".join(sorted(KNOWN_HARNESSES))
+        raise LoadoutError(
+            f"{label}.name: unknown harness(es) {', '.join(unknown)} (known: {known})"
+        )
+    return tuple(
+        (harness, _alias(value, f"{label}.name.{harness}")) for harness, value in table.items()
+    )
+
+
+def _per_harness_aliases(
+    policies: Sequence[SkillPolicy],
+) -> tuple[list[tuple[str, str | None]], ...]:
+    """Each harness a `name` table renames for, as the names every skill gets there."""
+    harnesses = dict.fromkeys(harness for policy in policies for harness in policy.renamed_for)
+    return tuple(
+        [(policy.name, policy.alias_for(harness)) for policy in policies] for harness in harnesses
+    )
 
 
 def _render(block: dict[str, object], label: str) -> bool:
@@ -222,18 +262,36 @@ def render_skill_for(name: str, policies: tuple[SkillPolicy, ...]) -> bool:
     return True
 
 
-def skill_aliases(names: Iterable[str], policies: tuple[SkillPolicy, ...]) -> dict[str, str]:
-    return aliased_names("skill", names, [(policy.name, policy.alias) for policy in policies])
-
-
-def skill_aliases_in(
+def check_skill_aliases(
     declared: Path, trees: tuple[Skill, ...], policies: tuple[SkillPolicy, ...]
-) -> dict[str, str]:
+) -> None:
+    """Refuse a rename onto the name of another skill, under any harness."""
+    names = tuple(skill.name for skill in trees)
     try:
-        return skill_aliases((skill.name for skill in trees), policies)
+        for pairs in (*_per_harness_aliases(policies), [(p.name, p.alias) for p in policies]):
+            aliased_names("skill", names, pairs)
     except LoadoutError as error:
         raise LoadoutError(f"{declared}: {error}") from error
 
 
-def aliased_skill(skill: Skill, aliases: Mapping[str, str]) -> Skill:
-    return renamed_skill(skill, aliases[skill.name]) if skill.name in aliases else skill
+def placed_skill(skill: Skill, harness: str, policies: tuple[SkillPolicy, ...]) -> Skill:
+    """The skill under the name `harness` gets it by."""
+    policy = next((p for p in policies if p.name == skill.name), None)
+    name = (policy.alias_for(harness) if policy else None) or skill.name
+    return skill if name == skill.name else renamed_skill(skill, name)
+
+
+def named_placements(
+    skill: Skill, harnesses: tuple[str, ...], policies: tuple[SkillPolicy, ...]
+) -> tuple[tuple[Skill, tuple[str, ...]], ...]:
+    """The skill under each name it is placed by, with the harnesses that get that name. A
+    per-harness `name` table splits one skill into several placements; reaching no harness, it
+    keeps one placement under its default name."""
+    if not harnesses:
+        return ((placed_skill(skill, "", policies), ()),)
+    groups: dict[str, list[str]] = {}
+    for harness in harnesses:
+        groups.setdefault(placed_skill(skill, harness, policies).name, []).append(harness)
+    return tuple(
+        (placed_skill(skill, named[0], policies), tuple(named)) for named in groups.values()
+    )

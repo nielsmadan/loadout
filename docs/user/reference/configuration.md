@@ -550,7 +550,7 @@ name = "figma-work"
 | --- | --- |
 | `harnesses` | Optional. The harnesses that get the skill; see [harness limits](#harness-limits) |
 | `render` | Optional, default `true`. `false` copies the skill as written to each harness instead of rendering it per harness |
-| `name` | Optional. Renders the skill under this name: its folder and its frontmatter `name`. See [aliases](#aliases) |
+| `name` | Optional. Renders the skill under this name: its folder and its frontmatter `name`. A table keyed by harness renames it for those harnesses only. See [aliases](#aliases) |
 
 A table needs at least one key. A rendered skill has its `::: <harness>` sections, `:concept[…]` and
 frontmatter selected per harness (see [skills](#skills)). With `render = false`, `SKILL.md` and its
@@ -650,6 +650,22 @@ accepts `name` and [`harnesses`](#harness-limits):
 [servers.figma]
 name = "figma-work"
 ```
+
+A skill's `name` also takes a table keyed by harness. The harnesses it names get the skill under
+the new folder and frontmatter `name`, which Cursor requires to match; every other harness keeps the
+original:
+
+```toml
+[skills.plan]
+name = { cursor = "plan-lite" }
+```
+
+A key that is not a known harness exits 3, as does a harness the scope does not declare with an
+active skills slice. When a harness's [`exclude-skills`](#skill-policy) names the same skill, the
+exclusion wins and that harness gets neither name. A harness that also reads another harness's
+copy, Cursor through Claude's skills or a reader of `.agents/skills` through Codex's or Antigravity's
+copy, sees both names; `check` says so. Server names take the string form only, and a table there
+exits 3.
 
 An alias matches `[A-Za-z0-9][A-Za-z0-9_.-]*` and may not end in `.local`. It may not repeat its
 own name or the name of another table, or be claimed by two tables; those are refused when the

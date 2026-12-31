@@ -105,13 +105,14 @@ from .server_policy import (
 from .servers import SERVERS_SOURCE, Server, parse_servers
 from .skill_policy import (
     SkillPolicy,
-    aliased_skill,
+    check_skill_aliases,
+    named_placements,
+    placed_skill,
     reaching_skill_harnesses,
     refuse_unknown_skill_names,
     refuse_unknown_skills,
     render_skill_for,
     selected_skill_harnesses,
-    skill_aliases_in,
 )
 from .skills import (
     EXCLUDED_DIRECTORIES,
@@ -1254,7 +1255,7 @@ def _expand_skills(
     context: RenderContext,
 ) -> None:
     available = tuple(item.harness for item in manifest.skills)
-    aliases = skill_aliases_in(declaring_file(manifest), trees, manifest.skill_policies)
+    check_skill_aliases(declaring_file(manifest), trees, manifest.skill_policies)
     owned = harness_owned(context.destination)
     for destination in target.destinations:
         base = context.destination(str(destination), f"{target.harness}.skills")
@@ -1263,7 +1264,7 @@ def _expand_skills(
                 skill.name, available, manifest.skill_policies
             ):
                 continue
-            placed = aliased_skill(skill, aliases)
+            placed = placed_skill(skill, target.harness, manifest.skill_policies)
             _refuse_owned(base / placed.name, "skill", placed.name, owned)
             render = render_skill_for(skill.name, manifest.skill_policies)
             _write_skill(placed, target.harness, base, state, render=render)
@@ -2088,14 +2089,15 @@ def team_skills(
         limits = _kit_skill_limits(offerings, kits, (s.name for s in own), available)
     except LoadoutError as error:
         raise LoadoutError(f"{project_config_path(root)}: {error}") from error
-    aliases = skill_aliases_in(project_config_path(root), trees, config.skill_policies)
+    check_skill_aliases(project_config_path(root), trees, config.skill_policies)
     return trees, tuple(
-        (
-            aliased_skill(original, aliases),
-            reaching_skill_harnesses(original.name, available, config.skill_policies, limits),
-            render_skill_for(original.name, config.skill_policies),
-        )
+        (placed, harnesses, render_skill_for(original.name, config.skill_policies))
         for original in trees
+        for placed, harnesses in named_placements(
+            original,
+            reaching_skill_harnesses(original.name, available, config.skill_policies, limits),
+            config.skill_policies,
+        )
     )
 
 

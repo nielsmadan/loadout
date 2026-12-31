@@ -237,7 +237,8 @@ every declared harness; a skill reaches a harness only when both that list and
 gets, and in stealth a reader of `.agents/skills` still sees Codex's or Antigravity's copy. A name
 no source or kit supplies, or `exclude-skills` for a harness with `skills = false`, exits 3. A project `config.toml` has no harness tables: use
 `[skills.<name>] harnesses` there. A `[skills.<name>]` table needs at least one key. `[skills.<name>] name = "<new>"`
-renames a skill, and `[servers.<name>] name = "<new>"` renames an MCP server, in a global manifest, a
+renames a skill (`name = { cursor = "plan-lite" }` renames it for the named harnesses only; an
+`exclude-skills` naming the same skill wins), and `[servers.<name>] name = "<new>"` renames an MCP server, in a global manifest, a
 project `config.toml` or a stealth manifest. Kits are
 listed by name; use `loadout kit add <name> --linked`, `--vendored`, or
 `kit sync <name>` when that command exactly expresses the request, and `loadout kit remove <name>`

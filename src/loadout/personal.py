@@ -25,10 +25,10 @@ from .project import load_project_config, project_config_path, project_slices
 from .server_policy import without_allows
 from .servers import Server, render_claude_servers
 from .skill_policy import (
-    aliased_skill,
+    check_skill_aliases,
+    named_placements,
     reaching_skill_harnesses,
     render_skill_for,
-    skill_aliases_in,
 )
 from .skills import Skill, check_skill_agents
 from .stealth_git import GitFailure, identity
@@ -496,21 +496,15 @@ def _source_skills(
     policies = manifest.skill_policies
     trees = stealth.skill_trees
     check_skill_agents(tuple(s for s in trees if render_skill_for(s.name, policies)), frozenset())
-    aliases = skill_aliases_in(declaring_file(manifest), trees, policies)
+    check_skill_aliases(declaring_file(manifest), trees, policies)
     offered = tuple(item.harness for item in manifest.skills if item.harness in available)
     return tuple(
-        PersonalSkill(
-            name,
-            aliased_skill(skill, aliases),
-            harnesses,
-            render_skill_for(skill.name, policies),
-        )
+        PersonalSkill(name, placed, harnesses, render_skill_for(skill.name, policies))
         for skill in trees
         if (
-            harnesses := reaching_skill_harnesses(
-                skill.name, offered, policies, stealth.skill_limits
-            )
+            reached := reaching_skill_harnesses(skill.name, offered, policies, stealth.skill_limits)
         )
+        for placed, harnesses in named_placements(skill, reached, policies)
     )
 
 

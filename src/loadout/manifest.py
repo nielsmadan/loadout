@@ -847,6 +847,12 @@ def _build_manifest(
                 skill_harnesses,
                 "without an active skills slice",
             )
+            refuse_unoffered(
+                f"skills.{policy.name}.name",
+                policy.renamed_for,
+                skill_harnesses,
+                "without an active skills slice",
+            )
         mcp_harnesses = mcp_slice_harnesses(permissions)
         for server in server_policies:
             refuse_unoffered(
