@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import json
 from collections import defaultdict
-from collections.abc import Iterable, Mapping
+from collections.abc import Container, Iterable, Mapping
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Literal
@@ -24,6 +24,7 @@ from .discovery import (
 from .emit import PROJECT_SETTINGS_DIR, project_owned_keys, refuse_project_inputs
 from .errors import LoadoutError
 from .extract import (
+    Extraction,
     Note,
     extract,
     extract_codex_mcp,
@@ -536,11 +537,12 @@ class _PlanBuilder:
             if agent != "antigravity" or category == "hooks" or any(key in document for key in keys)
         }
         moved = existing and self.droid_settings_hooks(candidate, document)
-        residual = {
-            key: value
-            for key, value in document.items()
-            if key not in claimed and not (moved and key == "hooks")
-        }
+        kept = (
+            {}
+            if special
+            else _rule_container_rest(_permission_renderer(candidate, False), candidate, document)
+        )
+        residual = _residual(document, claimed, kept, moved=bool(moved))
         if not special or residual:
             values = {RESIDUAL_SLICE.get(agent, "settings"): residual, **values}
         self.available_categories.update(
@@ -648,11 +650,8 @@ class _PlanBuilder:
             ):
                 continue
             owned = project_owned_keys(self.inventory.harnesses, str(spec.output))
-            residual = {
-                key: value
-                for key, value in document.items()
-                if key not in owned and not (moved and key == "hooks")
-            }
+            kept = _rule_container_rest(spec.renderer, candidate, document)
+            residual = _residual(document, owned, kept, moved=bool(moved))
             if residual:
                 self.write(
                     Path(PROJECT_SETTINGS_DIR) / f"{agent}.json",
@@ -789,10 +788,7 @@ class _PlanBuilder:
     def extracted_rules(
         self, renderer: str, candidate: Candidate, document: Any, *, existing: bool = True
     ) -> Rules:
-        try:
-            extracted = extract(renderer, document)
-        except LoadoutError as error:
-            raise LoadoutError(f"{candidate.destination}: {error}") from None
+        extracted = _extraction(renderer, candidate, document)
         if renderer in SEEDED_CATCH_ALLS and states_catch_all(document):
             self.stated_catch_alls.add(renderer)
         if not existing:
@@ -1252,6 +1248,38 @@ class _PlanBuilder:
             )
             self.available_categories.add((agent, "hooks"))
             self.dormant(root / "mcp.json", (agent,), "mcp", "json")
+
+
+def _extraction(renderer: str, candidate: Candidate, document: Any) -> Extraction:
+    try:
+        return extract(renderer, document)
+    except LoadoutError as error:
+        raise LoadoutError(f"{candidate.destination}: {error}") from None
+
+
+_RULE_CONTAINERS = {"claude": "permissions", "claude-project": "permissions"}
+
+
+def _rule_container_rest(
+    renderer: str | None, candidate: Candidate, document: Any
+) -> dict[str, Any]:
+    """The rest of the object a renderer writes its rules into, such as Claude's defaultMode:
+    the renderer carries it from the settings base, so init puts it there."""
+    container = _RULE_CONTAINERS.get(renderer or "")
+    if container is None or not isinstance(document.get(container), dict):
+        return {}
+    rest = _extraction(renderer or "", candidate, document).base.get(container)
+    return {container: rest} if isinstance(rest, dict) and rest else {}
+
+
+def _residual(
+    document: dict[str, Any], owned: Container[str], kept: dict[str, Any], *, moved: bool
+) -> dict[str, Any]:
+    return {
+        key: kept.get(key, value)
+        for key, value in document.items()
+        if (key not in owned or key in kept) and not (moved and key == "hooks")
+    }
 
 
 def _permission_renderer(candidate: Candidate, project: bool) -> str | None:

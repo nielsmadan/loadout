@@ -108,8 +108,8 @@ Global paths are under `${CLAUDE_CONFIG_DIR:-~/.claude}` unless shown otherwise.
 | module config | authored paths beneath the root, such as a hook script the hooks slice registers by path | not in the project preset |
 
 `permissions` is written as `allow`, `deny`, `ask` globally and `allow`, `ask`, `deny` in a
-project. Any other key inside it, such as `defaultMode`, comes from the settings fragment, or at
-project scope from the existing file.
+project. Any other key inside it, such as `defaultMode`, comes from the settings fragment, which
+init fills at both scopes; a project with no fragment carries it from the existing file.
 
 An autonomous variant is a profile, not a second output: a sibling such as `autonomous.toml`
 that `extends` the default, sets `permissions = []` under `[claude]` so all three lists render

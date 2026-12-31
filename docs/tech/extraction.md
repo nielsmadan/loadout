@@ -160,11 +160,15 @@ composes the slices into one file, applied once, where it can see every owner:
 | permissions | `permissions.allow` / `deny` / `ask` |
 | hooks | `hooks` |
 | plugins | `enabledPlugins` |
-| settings | everything else |
+| settings | everything else, including the other `permissions` keys such as `defaultMode` |
 
 A value renderer's inverse produces no base at all — it was handed no residual, so it has none
 to return — which is what keeps the residual produced exactly once rather than once per owner.
-The boundary is pinned by `test_the_base_keeps_keys_other_slices_own`.
+The boundary is pinned by `test_the_base_keeps_keys_other_slices_own`. Init applies the map
+at both scopes: what the base keeps inside `permissions`, such as `defaultMode`,
+`additionalDirectories` and `disableBypassPermissionsMode`, goes into `settings/claude.json` under
+`permissions`, and the renderer writes it back after the three lists
+(`tests/test_init_permission_settings.py`).
 
 ## Collapsing the lossy pattern forms
 
