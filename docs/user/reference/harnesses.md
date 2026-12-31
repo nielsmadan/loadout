@@ -17,7 +17,7 @@ An absent output is an implementation limit of Loadout.
 
 | Configuration | Claude Code | Codex | Cursor CLI | Devin CLI | Factory Droid | OpenCode | Pi | Antigravity |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Instructions | Yes | Yes | The rule `~/.cursor/rules/loadout.mdc` | Yes | Yes | Yes | Yes | `~/.gemini/config/AGENTS.md` |
+| Instructions | Yes | Yes | The rule `~/.cursor/rules/loadout.mdc` | Yes | Yes | Yes | Yes | `~/.gemini/config/AGENTS.md`, [split when too long](#antigravity) |
 | Shell permissions | Yes | Yes | `permissions` in `cli-config.json` | `permissions` in `config.json` | Yes | Yes | Permission extension | Global `permissions` |
 | MCP tool policy | Yes | Yes, with server config | Yes, in the permission lists | Yes, in the permission lists | Not rendered | Yes | Permission extension | `mcp(server/tool)` |
 | MCP server definitions | Yes | Yes | Yes | Yes | Yes | Yes | Yes | `mcp_config.json` |
@@ -97,6 +97,36 @@ Review project hooks before opening a checkout. Headless runs can execute hooks 
 before you trust the workspace. Project agents may require trust. To verify MCP startup,
 check the running session. In 1.6.1, `agy mcp list` showed only the global server even
 when both servers started.
+
+Antigravity reads only the first 24,000 bytes of an instruction file and drops the rest
+without an error, and all its active rules share a budget of 20,000 tokens, past which it
+replaces the largest files with their bare paths. In `agy` 1.6.2 a file counted as its bytes
+divided by three, rounded up — a file in `rules/` without its YAML frontmatter — and a
+project's `AGENTS.md` counted towards the budget too.
+
+Loadout splits the global instructions between source fragments when they are too long for
+one file, over `~/.gemini/config/AGENTS.md`, then `GEMINI.md`, then `rules/loadout-01.md` and
+so on. Each file takes whole fragments, in order, until the next one does not fit; cutting
+elsewhere could separate a rule from its heading. In `agy` 1.6.2, `AGENTS.md` and `GEMINI.md`
+load before a project's instructions and the `rules/` files after them, so a source that
+needs a third file has its last fragments read after the project's. A `GEMINI.md` that is
+already taken is refused rather than skipped for `rules/`, since skipping it would reorder
+the text.
+
+Loadout refuses, before anything is written:
+
+- a project's `AGENTS.md` past the byte limit, when Antigravity is one of the project's
+  harnesses. It can be shared with other harnesses, so it is never divided: shorten it,
+  move detail into a skill, or leave Antigravity out of the project's `harnesses`
+- a global fragment too large for a file of its own: divide the source into smaller
+  fragments and list them in order
+- global files Loadout renders that together exceed the budget: shorten what they are
+  rendered from, or move detail into a skill
+
+Files Loadout did not write, `~/.gemini/AGENTS.md` and `~/.gemini/GEMINI.md` included, get a
+note from `sync` and `check` when they pass a limit, if the source writes Antigravity
+instructions. No single render can compare the global files with a project's, so leave room
+for the project's instructions yourself.
 
 Use [global settings](configuration.md#antigravity-settings) for the model and review mode.
 An anchored command regex can still allow extra arguments. Project permissions live under
