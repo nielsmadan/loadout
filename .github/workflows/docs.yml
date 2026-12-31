@@ -12,20 +12,41 @@ on:
       - "uv.lock"
       - "Justfile"
       - ".github/workflows/docs.yml"
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: pages-${{ github.ref }}
+  group: docs-${{ (github.event_name == 'pull_request' || github.event_name == 'push') && github.ref || github.run_id }}
   cancel-in-progress: false
 
 jobs:
   build:
+    # v0.15.0 lacks documentation that is already public.
+    if: >-
+      github.event_name == 'pull_request' ||
+      github.event_name == 'push' ||
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'workflow_run' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      startsWith(github.event.workflow_run.head_branch, 'v') &&
+      github.event.workflow_run.head_branch != 'v0.15.0')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ github.event_name == 'workflow_run' && format('refs/tags/{0}', github.event.workflow_run.head_branch) || '' }}
+      - name: Verify release commit
+        if: github.event_name == 'workflow_run'
+        env:
+          RELEASE_COMMIT: ${{ github.event.workflow_run.head_sha }}
+        run: test "$(git rev-parse HEAD)" = "$RELEASE_COMMIT"
       - uses: astral-sh/setup-uv@v10.4.2
         with:
           version: "0.8.10"
@@ -35,22 +56,48 @@ jobs:
       - name: Build documentation
         run: uv run --no-sync zensical build -f mkdocs.yml --strict
       - name: Upload Pages artifact
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        if: github.event_name == 'workflow_run' || github.event_name == 'workflow_dispatch'
         uses: actions/upload-pages-artifact@v5.0.1
         with:
           path: site
 
   deploy:
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    if: github.event_name == 'workflow_run' || github.event_name == 'workflow_dispatch'
     needs: build
     runs-on: ubuntu-latest
+    concurrency:
+      group: docs-publish
+      queue: max
     permissions:
+      contents: read
       pages: write
       id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      - name: Check that this build is still current
+        id: current
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.event.workflow_run.head_branch }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = workflow_run ]; then
+            BUILT=$RELEASE_TAG
+            # Retrying an older, never-published release can move GitHub's "Latest" label to it.
+            CURRENT=$(gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --exclude-pre-releases \
+              --limit 100 --json tagName --jq '[.[].tagName | select(test("^v[0-9]+\\.[0-9]+\\.[0-9]+$"))]
+                | max_by(ltrimstr("v") | split(".") | map(tonumber))')
+          else
+            BUILT=$GITHUB_SHA
+            CURRENT=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
+          fi
+          if [ "$BUILT" = "$CURRENT" ]; then
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::Not publishing $BUILT: the current version is $CURRENT"
+          fi
       - name: Deploy to GitHub Pages
         id: deployment
+        if: steps.current.outputs.publish == 'true'
         uses: actions/deploy-pages@v5.0.1

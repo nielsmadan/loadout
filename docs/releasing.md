@@ -107,6 +107,9 @@ Steps 1 and 2 run in parallel; publishing waits for both.
    a draft, the assets are uploaded, and it is published once all of them are present.
 5. Copy the tested formula into the real tap, creating or updating it in a separate job.
 
+When all of this has succeeded, the Docs workflow publishes loadoutai.dev from the release's tag. See
+[publishing.md](publishing.md#when-the-site-is-published).
+
 The formula installs Python 3.13 and includes runtime dependency resources from `uv.lock`.
 The generator follows runtime dependencies only, including shared transitive dependencies.
 Ambiguous or conditional lock entries stop generation for explicit handling. This avoids

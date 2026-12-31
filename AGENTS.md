@@ -186,8 +186,10 @@ The implementation path, renderer ownership boundaries, extraction flow, and sou
 ## Docs
 
 - `README.md` — pitch, install, quick start, command list, exit codes; links into the site
-- `docs/user/` — the published site (loadoutai.dev). `reference/cli.md` is canonical for commands,
-  flags, init behaviour, `--json` statuses, drift kinds and exit codes;
+- `docs/user/` — the published site (loadoutai.dev). Merging publishes nothing; a successful release
+  publishes its tag, and corrections go out with a patch release (see `docs/publishing.md`).
+  `reference/cli.md` is canonical for commands, flags, init behaviour, `--json` statuses, drift
+  kinds and exit codes;
   `reference/configuration.md` is canonical for the schema at both scopes
 - `src/loadout/_skills/loadout/` — the bundled skill; agents follow it literally, so it is
   behaviour-sensitive and changes with the behaviour it describes

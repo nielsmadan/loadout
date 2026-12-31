@@ -31,16 +31,41 @@ Open [repository Settings → Pages](https://github.com/nielsmadan/loadout/setti
 Under **Build and deployment**, open the **Source** dropdown (initially **Deploy from a branch**)
 and select **GitHub Actions**.
 
-The Docs workflow builds the site on every pull request. A successful build on `main` uploads the Pages
-artifact and deploys it through the `github-pages` environment. Manual runs are available in
-[Actions](https://github.com/nielsmadan/loadout/actions/workflows/docs.yml); deployment remains
-restricted to `main`.
-
-Pushes to `main` trigger the workflow only when they change public pages/assets, overrides,
-`mkdocs.yml`, dependencies, `Justfile`, or the workflow itself. It installs locked dependencies. Build and deployment
-use separate jobs, with Pages write and OIDC permissions limited to deployment.
+Keep the `github-pages` environment restricted to `main`: release publishes also run there, although
+they build the release's tag.
 
 See [GitHub's custom workflow guide](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages).
+
+## When the site is published
+
+The site describes the latest release. The Docs workflow (`.github/workflows/docs.yml`) handles three cases:
+
+- **Pull requests and `main`:** a strict build that publishes nothing. On `main` it runs only when public
+  pages or assets, overrides, `mkdocs.yml`, dependencies, `Justfile` or the workflow itself change.
+- **A release:** when the Release workflow succeeds for a tag, the site is built from that tag and
+  published. The build fails if the tag no longer points at the released commit. Only the
+  highest published version is deployed, so rerunning an older release does not roll the site back.
+- **By hand:** a maintainer can start the
+  [Docs workflow](https://github.com/nielsmadan/loadout/actions/workflows/docs.yml) from `main`, which
+  publishes `main` as it is. A run from any other branch does nothing. If `main` moves before the
+  deployment, nothing is published; start it again.
+
+The workflow never publishes `v0.15.0`, because the site already had documentation newer than that tag.
+
+### Correct the site between releases
+
+Merge the correction, then release a patch version with `just release patch`. If nothing in the
+site's sources on `main` describes unreleased behavior, a maintainer can start the workflow by hand
+instead. Check with the following; unrelated dependency changes can appear too:
+
+```sh
+git fetch origin --tags
+git diff "$(gh release view --json tagName --jq .tagName)" origin/main -- \
+  docs/user docs/overrides mkdocs.yml pyproject.toml uv.lock
+```
+
+After a publish by hand, do not rerun the latest release's Release or Docs run: that publishes the tag
+again, without the correction.
 
 ## Verify ownership of loadoutai.dev
 
@@ -147,6 +172,11 @@ The `.superpowers/` visual-comparison files are local scratch and are gitignored
 ## Deployment troubleshooting
 
 - **Build fails:** read the full strict-build output and fix its named page, link, or configuration.
+- **A release did not publish:** the whole Release run must succeed, including the Homebrew job. Rerun its
+  failed jobs; the site is published once they pass. If the Docs run says "Not publishing", a newer release
+  or commit has replaced its build; GitHub still lists that run as a deployment.
+- **Deployment failed:** rerun the failed job within a day. After that the built site has expired, so
+  rerun all jobs of the Docs run.
 - **Pages environment rejects deployment:** check that Pages uses GitHub Actions and that the
   environment permits deployment from `main`.
 - **DNS check fails:** compare the apex and www records with the tables and remove conflicting
