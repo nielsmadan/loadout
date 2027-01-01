@@ -317,3 +317,16 @@ def test_a_tree_holding_a_git_folder_is_refused(tmp_path: Path) -> None:
         tree_entries(root, tree)
 
     assert str(error.value) == "invalid staged path: .git/config"
+
+
+def test_audit_rejects_reads_outside_the_snapshot(tmp_path: Path) -> None:
+    tree = tmp_path / "index"
+    tree.mkdir()
+    outside = tmp_path / "outside.txt"
+    outside.write_text("secret\n")
+    snapshot = Snapshot(tree, tmp_path / "repo", Path("."), {}, (), registered=False)
+
+    with pytest.raises(LoadoutError) as error:
+        snapshot.audit("open", (str(outside), "r"))
+
+    assert str(error.value) == f"dependency read outside staged tree: {outside.absolute()}"

@@ -47,7 +47,9 @@ components; the whole walk also stops after a fixed amount of work. A link whose
 holds a NUL byte cannot be written out, so the staged check refuses it by name. A source at the repository root therefore does not write the repository out. Large unrelated assets elsewhere in the
 repository are listed by path, which is all the staged-output comparison needs, and never read.
 Renderers run in a fresh process with isolated global destinations and a read boundary around
-the snapshot. Repository scripts and skill programs are read as data and never executed.
+the snapshot. `tomllib` is primed before installing that boundary so Python 3.15's lazy
+`tomllib._re` import is not treated as an out-of-snapshot read. Repository scripts and skill
+programs are read as data and never executed.
 The [2026-09-06 corpus run](../tests/init-corpus/runs/2026-09-06-migration.md) measured a
 11.796-second staged check on Sentry's 20,842 tracked input paths; this is a local observation,
 not a size-independent latency guarantee. The [many-file comparison](../tests/init-corpus/runs/2026-09-06-performance-comparison.md)

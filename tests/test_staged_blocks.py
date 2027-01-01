@@ -222,3 +222,39 @@ def test_a_staged_manifest_in_another_case_is_advised_out_of_the_index(
     err = capsys.readouterr().err
     assert "unstage it with `git rm --cached -- Loadout.toml`" in err
     assert "--registration" not in err
+
+
+def test_a_numeric_project_config_key_reports_the_schema_error(tmp_path: Path, capsys) -> None:
+    root = tmp_path / "repo"
+    _write(root, {"loadout/config.toml": 'harnesses = ["claude"]\nkits = []\nversion = 1\n'})
+    _staged(root)
+    capsys.readouterr()
+
+    assert loadout.main(["check", "--staged", "--root", str(root)]) == 3
+
+    err = capsys.readouterr().err
+    assert "unrecognised key(s) version" in err
+    assert "dependency read outside staged tree" not in err
+
+
+def test_a_global_profile_remove_passes_staged_check(tmp_path: Path, capsys) -> None:
+    root = tmp_path / "repo"
+    _write(
+        root,
+        {
+            "loadout.toml": (
+                '[[source]]\nname = "s"\npath = "."\n\n'
+                '[instructions.mine]\ndestinations = ["~/mine.md"]\norder = ["x"]\n\n'
+                '[instructions.other]\ndestinations = ["~/other.md"]\norder = ["x"]\n'
+            ),
+            "work.toml": 'extends = "default"\nremove = ["instructions.other"]\n',
+            "instructions/x.md": "Rules.\n",
+        },
+    )
+    register(_staged(root))
+    capsys.readouterr()
+
+    assert loadout.main(["check", "--staged", "--root", str(root), "--profile", "work"]) == 0, (
+        capsys.readouterr().err
+    )
+    assert capsys.readouterr().out == "staged loadout dependency snapshot is valid\n"

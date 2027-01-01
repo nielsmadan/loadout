@@ -4,6 +4,7 @@ import json
 import os
 import shlex
 import sys
+import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, assert_never
@@ -163,6 +164,8 @@ class Snapshot:
         return owned
 
     def inspect(self, profile: str, *, render: bool) -> tuple[str, ...]:
+        # Prime Python 3.15's lazy tomllib._re import before the audit hook blocks stdlib reads.
+        tomllib.loads("n = 1\n")
         sys.addaudithook(self.audit)
         self.inside(self.root)
         owned = self.project_ownership(render=render) | self.global_ownership(
